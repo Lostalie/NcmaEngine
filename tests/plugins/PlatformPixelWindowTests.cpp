@@ -26,7 +26,11 @@ int main()
         Check(ncma_plugin_get_api(1,2,&api,sizeof(api),&error)==NCMA_OK);
         Check(api.base.base.module.minor==2&&api.base.base.module.struct_size==152);
         Check(ncma_plugin_get_api(1,2,&api,144,&error)==NCMA_BUFFER_TOO_SMALL&&error.required_bytes==152);
-        Check(ncma_plugin_get_api(1,3,&api,sizeof(api),&error)==NCMA_ABI_MISMATCH);
+        Check(ncma_plugin_get_api(1,3,&api,sizeof(api),&error)==NCMA_BUFFER_TOO_SMALL&&error.required_bytes==160);
+        Check(ncma_plugin_get_api(1,4,&api,sizeof(api),&error)==NCMA_ABI_MISMATCH);
+        NcmaPlatformApiV1_3 closing{};
+        Check(ncma_plugin_get_api(1,3,&closing,sizeof(closing),&error)==NCMA_OK&&
+            closing.base.base.base.module.minor==3&&closing.base.base.base.module.struct_size==160&&closing.cancel_close);
         Check(ncma_plugin_get_api(2,2,&api,sizeof(api),&error)==NCMA_ABI_MISMATCH);
         uint64_t context=0,identity=123;
         Check(api.base.base.module.initialize(nullptr,0,&context,&error)==NCMA_OK);
@@ -86,12 +90,29 @@ int main()
         Check(api.base.destroy_precision_wait(context,timer,&error)==NCMA_OK);status(0);
         auto ordinary=description.window;ordinary.struct_size=sizeof(ordinary);
         Check(api.base.base.create_window(context,&ordinary,&identity,&error)==NCMA_OK);
+        NcmaWindowStateV1 closeState{};
+        auto requireClose=[&](uint32_t expected) {
+            Check(api.base.base.get_window_state(context,identity,&closeState,&error)==NCMA_OK&&closeState.close_requested==expected);
+        };
+        requireClose(0);
+        Check(closing.cancel_close(context,identity,&error)==NCMA_OK);requireClose(0);
+        Check(api.base.base.request_close(context,identity,&error)==NCMA_OK);requireClose(1);
+        Check(closing.cancel_close(0,identity,&error)==NCMA_INVALID_HANDLE);requireClose(1);
+        Check(closing.cancel_close(context,0,&error)==NCMA_INVALID_HANDLE);requireClose(1);
+        std::thread closeWorker([&]{NcmaErrorV1 local{};wrong=closing.cancel_close(context,identity,&local);});
+        closeWorker.join();Check(wrong==NCMA_WRONG_THREAD);requireClose(1);
+        Check(closing.cancel_close(context,identity,&error)==NCMA_OK);requireClose(0);
+        Check(api.base.base.request_close(context,identity,&error)==NCMA_OK);requireClose(1);
+        Check(closing.cancel_close(context,identity,&error)==NCMA_OK);requireClose(0);status(1);
         GLFWwindow* pointer=nullptr;
         Check(ncma_platform_borrow_window_v1(context,identity,&pointer,&error)==NCMA_OK);
         Check(glfwGetWindowAttrib(pointer,GLFW_DECORATED)==GLFW_TRUE&&glfwGetWindowAttrib(pointer,GLFW_RESIZABLE)==GLFW_TRUE);
         Check(ncma_platform_release_window_v1(context,identity,&error)==NCMA_OK);
         Check(api.base.base.destroy_window(context,identity,&error)==NCMA_OK);status(0);
+        Check(closing.cancel_close(context,identity,&error)==NCMA_INVALID_HANDLE);
         Check(api.base.base.module.shutdown(context,&error)==NCMA_OK);
+        Check(closing.cancel_close(context,identity,&error)==NCMA_INVALID_HANDLE);
+        std::cout<<"PASS Platform1.3 close acknowledgement: request/cancel/repeat/thread/invalid/stale; no human acceptance\n";
         std::cout<<"PASS Platform1.2 pixel windows "<<checks<<" checks; injected mismatch cleaned; no performance acceptance\n";
         return 0;
     }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

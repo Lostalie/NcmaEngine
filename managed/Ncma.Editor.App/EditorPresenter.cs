@@ -345,13 +345,14 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
     public bool Shortcut(uint key,bool control,bool shift,bool captured,bool focused)
     {
         if (transientSceneMeasurement && key is not (90 or 89)) return false;
+        if (_uiNavigation is not null) return true;
         if (_showKeepPlay || AiAuthoringModal || _showExtensions) return false; // Never operate a hidden scene behind the confirmation panel.
         if(_uiMode&&_ui is not null&&focused&&!captured){
             if(!control&&key==70){_uiController.Focus(Viewport.Width,Viewport.Height);BoundUiZoom();return true;}
             if(control&&key==83){try{if(_ui.HasDraft){_uiPreview?.Prepare(_ui,UiPreviewViewport);_ui.Confirm();}else _ui.ValidateFile();}catch(Exception e){CancelUi();Record(e.Message);}return true;}
             if(control&&key is 90 or 89&&!_ui.HasDraft&&!_uiTest){try{workspace.History(workspace.Stamp,key==89||shift);SynchronizeUi();}catch(Exception e){Record(e.Message);}return true;}
             // Unhandled shortcuts in UI mode must not create/open a scene behind it.
-            if(control&&key is 78 or 79){try{CancelUi();string? path=filePicker?.Invoke(key==78?LocalFileKind.SaveUi:LocalFileKind.OpenUi);if(path is not null){_uiPath=Ncma.Assets.Authoring.UiAuthoringSource.ValidatePath(Path.GetRelativePath(projectRoot!,path).Replace('\\','/'));_ui.ReviewFile(workspace.Stamp,_uiPath,key==78);_uiWrite=false;_uiConfirm="";}}catch(Exception e){Record(e.Message);}return true;}
+            if(control&&key is 78 or 79){if(RequestUiNavigation(new(key==78?"ui_choose_new":"ui_choose_open",Operation:new UiIntent(_ui.Stamp))))return true;try{CancelUi();string? path=filePicker?.Invoke(key==78?LocalFileKind.SaveUi:LocalFileKind.OpenUi);if(path is not null){_uiPath=Ncma.Assets.Authoring.UiAuthoringSource.ValidatePath(Path.GetRelativePath(projectRoot!,path).Replace('\\','/'));_ui.ReviewFile(workspace.Stamp,_uiPath,key==78);_uiWrite=false;_uiConfirm="";}}catch(Exception e){Record(e.Message);}return true;}
             return false;
         }
         if(!control || captured || !focused || workspace.HasDraft || workspace.Owner.Play is not null)return false;
@@ -389,6 +390,7 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
                     throw new ArgumentException("Invalid GUI event.");
                 string text = new UTF8Encoding(false, true).GetString(output.Slice((int)e.TextOffset, (int)e.TextLength));
                 var stamp = _page.Stamp;
+                if(GuardUiDraft(action,e,text))continue;
                 if(ApplyLayout(action,e))continue;
                 if(ApplyUi(action,e,text))continue;
                 if(ApplyGraphEditor(action,e,text))continue;

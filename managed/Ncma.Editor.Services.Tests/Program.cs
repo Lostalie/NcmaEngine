@@ -32,6 +32,10 @@ if(args.Length==2&&args[0]=="--workflow-native-build") return WorkflowNativeDriv
 if(args.Length==2&&args[0]=="--workflow-sdk-prepare-inputs") return WorkflowSdkInputPreparation.Run(args[1]);
 string root = Path.GetFullPath(args[0]);
 string output = Path.GetFullPath(Path.Combine(root,"out/verification/m2/editor-services",Guid.NewGuid().ToString("N"))); Directory.CreateDirectory(output);
+if(args.Length==3&&args[2]=="--ui-workbench-tests")
+    return CaseHarness.Run("UI workbench",UiWorkbenchTests.Cases(output));
+if(args.Length==3&&args[2]=="--ui-navigation-tests")
+    return CaseHarness.Run("UI navigation",UiNavigationTests.Cases(output));
 if(args.Length==3&&args[2]=="--ai-animation-workflow-tests")
     return CaseHarness.Run("AI animation workflow",AiAnimationWorkflowTests.Cases(output,root));
 if(args.Length==3&&args[2]=="--workflow-sdk-input-contract-tests")
@@ -971,6 +975,7 @@ cases = cases.Concat(RuntimeChangeReviewTests.ApplyCases(root)).ToArray();
 cases = cases.Concat(RuntimeChangeReviewTests.PresenterCases(root)).ToArray();
 cases = cases.Concat(RuntimeChangeReviewTests.ScheduleCases(root)).ToArray();
 cases = cases.Concat(BakeDependencyTests.Cases(root)).ToArray();
+cases = cases.Concat(UiNavigationTests.Cases(output)).Concat(UiWorkbenchTests.Cases(output)).Concat(new (string,Action)[]{("UI platform 1.3 close acknowledgement contract",()=>UiWorkbenchTests.NativeClose(args[1]))}).ToArray();
 cases = cases.Concat(AssetPolicyHostTests.Cases(root,args[1],output)).ToArray();
 cases = cases.Concat(OriginalBatchHistoryTests.Cases()).ToArray();
 cases = cases.Concat(DomainProposalTests.Cases()).ToArray();

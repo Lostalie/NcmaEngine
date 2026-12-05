@@ -1,0 +1,1951 @@
+{
+  "kind": "ncma.m8.7.nondeferred-regression-scope.v1",
+  "sourceInputsSha256": "8BB33BF03B571489DBD5928518957047D0275B6F57615F95D1F0F8CB4C60DED7",
+  "captureId": "747776306c4a488b87ee5f22ec6062b3",
+  "installedCheckpointSha256": "435804C13885D6EEF2B02952E88DA9CD2F5C9F9ADA14E02341656782B85503C0",
+  "registrationBasis": "Historical Debug/Release180 inventories, identity-pinned; current registration sources byte-equal. No newly configured native inventory claimed.",
+  "releaseInventorySha256": "18AB811314F80CF207DECD6837121F5BD70B7943D33322AF0D8FD4F4AE448F5B",
+  "debugInventorySha256": "3C1B007DE9711809C3597897C4A98E602131EA45C4DBC7E14B486BA3E923FC19",
+  "registrationSources": [
+    {
+      "path": "CMakeLists.txt",
+      "size": 79663,
+      "sha256": "193FB5069FE43AC599B037442595857C8F32CFC6ED544A7E2A31E1E6E81C15CA"
+    },
+    {
+      "path": "engine/build/cmake/NcmaDependencyTracking.cmake",
+      "size": 1512,
+      "sha256": "960F9321D8B6F116CD4ADE8878CCBFB20FA74A750B67F1CCF98DC10FFD8AD366"
+    },
+    {
+      "path": "engine/build/cmake/NcmaPackageVerification.cmake",
+      "size": 4214,
+      "sha256": "B60115A52B12D555411ECE8F46FB95B49AC90534C8710D99108EBBBF3FF6CB0F"
+    },
+    {
+      "path": "engine/build/cmake/NcmaWorkflowTests.cmake",
+      "size": 5996,
+      "sha256": "57979A64803D60DEF8208ECE6D87CC22698091A37F0727B4DD8A294EB6BBE3E3"
+    },
+    {
+      "path": "scripts/M8_5-TestGroups.psd1",
+      "size": 8057,
+      "sha256": "5707086DF6EED5368FAB2889B50AC28BD0DBCABFB5AA78A81D5B5BF774360544"
+    },
+    {
+      "path": "scripts/M8_6-TestGroups.psd1",
+      "size": 2749,
+      "sha256": "9511F6398B89C3DC833C64D8B564FE2929EF59D66C96BC2FCBEFE09A199F6484"
+    },
+    {
+      "path": "scripts/M8_6-TestInventory.ps1",
+      "size": 7149,
+      "sha256": "DE2B267C8DB80D9B064ACA51B0BDA7CC15A52C8A16022EA1EEA99DD381C2FB6C"
+    }
+  ],
+  "entries": [
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaDependencyTrackingTests",
+      "originalTimeoutSeconds": 300.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGuiShaderBuildTests",
+      "originalTimeoutSeconds": null,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaClosedShaderBuildTests",
+      "originalTimeoutSeconds": null,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaPoseKernelTests",
+      "originalTimeoutSeconds": null,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaImportKernelTests",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaImportContractC",
+      "originalTimeoutSeconds": null,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaPhysicsNativeTests",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaCharacterNativeTests",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaKernelReferenceCapture",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRendererNativeTests",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGraphicsReloadTests",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaPresentationNativeTests",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaPlatformPixelWindowTests",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaPluginAbiTests",
+      "originalTimeoutSeconds": null,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaPluginContractC",
+      "originalTimeoutSeconds": null,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaArchitectureTests",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaUiTests",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaUiSampleSmoke",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaPhysicsTests",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests",
+      "originalTimeoutSeconds": 240.0,
+      "category": "mixed-pending-case-isolation",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.PostLibrary",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.PostModules",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.PostScene",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.PostHosts",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaCandidateGraphicsSmoke",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.PostAuthorHosts",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.CustomizationExamples",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.JointPostImages",
+      "originalTimeoutSeconds": 180.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.PipelineHosts",
+      "originalTimeoutSeconds": 180.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.SceneUiHosts",
+      "originalTimeoutSeconds": 180.0,
+      "category": "mixed-pending-case-isolation",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.SceneUiSurfaces",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.SceneUiInteraction",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.SceneUiRelocatedInteraction",
+      "originalTimeoutSeconds": 180.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.SceneUiPublication",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.SceneUiPublicationProducts",
+      "originalTimeoutSeconds": 180.0,
+      "category": "mixed-pending-case-isolation",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.SceneUiJointProducts",
+      "originalTimeoutSeconds": 300.0,
+      "category": "mixed-pending-case-isolation",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.ShadowPresets",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.ShadowFilterImages",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.ShadowLibrary",
+      "originalTimeoutSeconds": 180.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.ShadowScene",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.ShadowHosts",
+      "originalTimeoutSeconds": 180.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.ShadowAnimation",
+      "originalTimeoutSeconds": 240.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.ShadowBoundaryImages",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.ShadowJointProducts",
+      "originalTimeoutSeconds": 300.0,
+      "category": "mixed-pending-case-isolation",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.ResourceUpdateSafety",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.SceneCandidateSafety",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.SceneExchangeSafety",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.SceneConstructionSafety",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.PlayerRunnerLifetime",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.WindowSurface",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.GpuDiagnostics",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.GpuTiming",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.GpuWorkTiming",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.ResourceLedger",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.RendererMemory",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.MemoryOperationCosts",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.ReportSerialization",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.PresentationCosts",
+      "originalTimeoutSeconds": 90.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.UiCostJoint",
+      "originalTimeoutSeconds": 90.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.SceneCostJointOff",
+      "originalTimeoutSeconds": 180.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.SceneCostJointLow",
+      "originalTimeoutSeconds": 180.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.SceneCostJointMedium",
+      "originalTimeoutSeconds": 180.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.SceneCostJointHigh",
+      "originalTimeoutSeconds": 180.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.GraphicsRecoveryJoint",
+      "originalTimeoutSeconds": 300.0,
+      "category": "mixed-pending-case-isolation",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.GraphicsRecoveryJointOff",
+      "originalTimeoutSeconds": 300.0,
+      "category": "mixed-pending-case-isolation",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.GraphicsRecoveryJointLow",
+      "originalTimeoutSeconds": 300.0,
+      "category": "mixed-pending-case-isolation",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.GraphicsRecoveryJointMedium",
+      "originalTimeoutSeconds": 300.0,
+      "category": "mixed-pending-case-isolation",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.EditorLifetime",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.EditorGraphicsRecovery",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.EditorRecoveryLoop",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.PresentationState",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.PlayGraphicsRecovery",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaRenderingTests.PlayerGraphicsRecovery",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaPresentationTests",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaCandidatePresentationSmoke",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaInteropTests",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaApplicationServiceTests",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaExtensionTests",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaExtensionTests.Editor.extensions",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaExtensionTests.Player.extensions",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaExtensionTests.Editor.ai-extensions",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaExtensionTests.Player.ai-extensions",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaExtensionTests.PackageContracts",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaExtensionTests.CapturedBuild",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaPoseManagedTests",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaEditorServiceTests",
+      "originalTimeoutSeconds": 180.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.Contracts",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": true
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.Lifecycle",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": true
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.Output",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": true
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.Restore",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": true
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.Toolchain",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": true
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.Offline",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": true
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.Observation",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": true
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.ManagedClosure",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": true
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.Staging",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": true
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.Native",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": true
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.CaptureContracts",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": true
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.SourceCreationContracts",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": true
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.SdkInputContracts",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": true
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.CaptureHost",
+      "originalTimeoutSeconds": 180.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.OriginalHost",
+      "originalTimeoutSeconds": 180.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.ContinuationHost",
+      "originalTimeoutSeconds": 180.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.DomainSourceHost",
+      "originalTimeoutSeconds": 180.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.SourceCreationHost",
+      "originalTimeoutSeconds": 180.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.CaptureInputs",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.InventoryContracts",
+      "originalTimeoutSeconds": 30.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaWorkflowTests.SdkChain",
+      "originalTimeoutSeconds": 3900.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaEditorServiceTests.UiPackagePreparation",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaEditorServiceTests.UiSelection",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaPlayerTests",
+      "originalTimeoutSeconds": 120.0,
+      "category": "mixed-pending-case-isolation",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaEditorDeploymentTests",
+      "originalTimeoutSeconds": 120.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaModuleTests",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaModuleTests.AIContracts",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": true
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiEditorTests.Presenter",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiEditorTests.Credentials",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiEditorTests.HostLifetime",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiEditorTests.DomainPresenter",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiPackageTests.Contracts",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiPackageTests.VerificationInputs",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiPackageTests.Relocated.DefaultCpu",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiPackageTests.Relocated.DefaultDx11",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiPackageTests.Relocated.AiCpu",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiPackageTests.Relocated.AiDx11",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiEditorTests.OfflineHost",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiPackageTests.ProductHost.DefaultCpu",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiPackageTests.ProductHost.DefaultDx11",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiPackageTests.ProductHost.AiCpu",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiPackageTests.ProductHost.AiDx11",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiPackageTests.ProductHost.AiConfiguredCpu",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiPackageTests.ProductHost.AiConfiguredDx11",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiPackageTests.Input.Fingerprint",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiPackageTests.Input.Index",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAiPackageTests.Input.CrossShell",
+      "originalTimeoutSeconds": 60.0,
+      "category": "deferred-ps51",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaModuleTests.NoPythonProducts",
+      "originalTimeoutSeconds": 180.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaModuleTests.Grpc",
+      "originalTimeoutSeconds": 300.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaModuleTests.RelocatedClient",
+      "originalTimeoutSeconds": 180.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaCodeGenTests",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaCodeGenTests.BuildContracts",
+      "originalTimeoutSeconds": 3600.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaCodeGenTests.PublishContracts",
+      "originalTimeoutSeconds": 3600.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaManagedHeadlessTests",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaSceneDocumentTests",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaSceneRenderingTests",
+      "originalTimeoutSeconds": 60.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaEditorCoreTests",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAssetTests",
+      "originalTimeoutSeconds": 180.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAssetImportTests",
+      "originalTimeoutSeconds": 120.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Core",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Schedule",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Recovery",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.SimulationCosts",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.IncrementalGameplay",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.IncrementalCommit",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.StructuralBatch",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Movement",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Ui",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Harness",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Baseline",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.ReadBaseline",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.MemoryV2",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.BaselineV2",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.ReadBaselineV2",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.DenseDiagnostics",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.ReadDiagnostics",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Joint.100.none",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Joint.100.sparse",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Joint.100.full",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Joint.100.membership",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Joint.100.replace",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Joint.1000.none",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Joint.1000.sparse",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Joint.1000.full",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Joint.1000.membership",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Joint.1000.replace",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Joint.4096.none",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Joint.4096.sparse",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Joint.4096.full",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Joint.4096.membership",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaGameplayTests.Joint.4096.replace",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaEditorTransportTests",
+      "originalTimeoutSeconds": 30.0,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaAnimationTests",
+      "originalTimeoutSeconds": null,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    },
+    {
+      "dependencyAuditComplete": false,
+      "name": "NcmaFbxImportTests",
+      "originalTimeoutSeconds": null,
+      "category": "candidate-nondeferred",
+      "executionReady": false,
+      "wholeEntryWaived": false,
+      "currentFocusedEvidence": false
+    }
+  ],
+  "mixedPlans": [
+    {
+      "sources": [
+        "managed/Ncma.Rendering.Tests/Program.cs",
+        "managed/Ncma.Rendering.Tests/EnvironmentHostTests.cs",
+        "managed/Ncma.Rendering.Tests/EnvironmentProductTests.cs"
+      ],
+      "entries": [
+        "NcmaRenderingTests"
+      ],
+      "deferSteps": [
+        "Actual Editor/Player executable probes inside environment host/product helpers only"
+      ],
+      "retain": [
+        "Shader/mesh/resource prerequisites, graph ABI/cache/capability rejection, shader/material/environment GPU and in-process host assertions",
+        "Empty-world and baseline/render assertions after the failed apphost location must remain independently reachable"
+      ],
+      "partitionImplemented": false,
+      "existingSelectorCoverage": "--mesh-upload-tests and source-level subcommands cover subsets, not the complete parent",
+      "id": "rendering-main"
+    },
+    {
+      "sources": [
+        "managed/Ncma.Rendering.Tests/SceneUiHostTests.cs"
+      ],
+      "entries": [
+        "NcmaRenderingTests.SceneUiHosts"
+      ],
+      "deferSteps": [
+        "The affected relocated executable probe chain; review the nested bootstrap, not just the dotnet parent"
+      ],
+      "retain": [
+        "UI package ownership/closure/thread/link rejection, actual HUD pixels/cache/resize/release",
+        "Source in-process Player/Null/Editor probes and package identity/copy/no-native checks"
+      ],
+      "partitionImplemented": false,
+      "existingSelectorCoverage": "--scene-ui-host-source-tests retains source branch only; relocated package checks still require isolated coverage",
+      "id": "scene-ui-hosts"
+    },
+    {
+      "sources": [
+        "managed/Ncma.Rendering.Tests/SceneUiPublicationTests.cs",
+        "managed/Ncma.Rendering.Tests/SceneUiPublicationProducts.cs"
+      ],
+      "entries": [
+        "NcmaRenderingTests.SceneUiPublicationProducts"
+      ],
+      "deferSteps": [
+        "Actual relocated executable launches and output assertions bound to those launches"
+      ],
+      "retain": [
+        "Original UI publication pixels, single history entry, Undo/Redo, GPU rebuild, Off, malformed references, Play/Stop",
+        "In-process Player/Null and validated source-free runtime/package copy guards"
+      ],
+      "partitionImplemented": false,
+      "existingSelectorCoverage": "NcmaRenderingTests.SceneUiPublication is a retained sibling, not proof of every product-only branch",
+      "id": "ui-publication"
+    },
+    {
+      "sources": [
+        "managed/Ncma.Rendering.Tests/SceneUiJointProductTests.cs",
+        "managed/Ncma.Rendering.Tests/SceneUiPublicationProducts.cs"
+      ],
+      "entries": [
+        "NcmaRenderingTests.SceneUiJointProducts",
+        "NcmaRenderingTests.ShadowJointProducts",
+        "NcmaRenderingTests.GraphicsRecoveryJoint",
+        "NcmaRenderingTests.GraphicsRecoveryJointOff",
+        "NcmaRenderingTests.GraphicsRecoveryJointLow",
+        "NcmaRenderingTests.GraphicsRecoveryJointMedium"
+      ],
+      "deferSteps": [
+        "Ordinary/measured relocated apphost launch and process-derived reports only"
+      ],
+      "retain": [
+        "Shared FBX/IBL/shadow/Bloom/HUD fixtures, asset pins, in-process oracles and bounded runtime copies",
+        "Keep each original highShadow/recoveryQuality variant and non-executable recovery/cost assertions separately accounted"
+      ],
+      "partitionImplemented": false,
+      "existingSelectorCoverage": "No complete non-apphost-only parent selector; requires explicit case isolation and assertions mapping",
+      "id": "joint-products"
+    },
+    {
+      "sources": [
+        "managed/Ncma.Player.Tests/Program.cs",
+        "managed/Ncma.Player.Tests/PackageChecks.cs",
+        "managed/Ncma.Player.Tests/PhysicsPackageChecks.cs"
+      ],
+      "entries": [
+        "NcmaPlayerTests"
+      ],
+      "deferSteps": [
+        "Explicit unrelated-cwd apphost case and individual executable launches inside package helpers; inspect nested callers before filtering"
+      ],
+      "retain": [
+        "Original CLI/lifecycle/state/assets/report/ECS/gameplay cases and all later original harness groups",
+        "Package manifest/tamper/traversal, independent DX11, FBX, source-free closure and optional physics assertions must not disappear with the Package group"
+      ],
+      "partitionImplemented": false,
+      "existingSelectorCoverage": "No safe whole-Package skip; historical 36 passed does not classify all 36 as non-apphost",
+      "id": "player"
+    }
+  ],
+  "mixedSourcePins": [
+    {
+      "path": "managed/Ncma.Player.Tests/PackageChecks.cs",
+      "sha256": "C1E3C4221C00B916FAC734ED93E7E0BA70C64B4CA3783E8F57519F4EF0DABE2A"
+    },
+    {
+      "path": "managed/Ncma.Player.Tests/PhysicsPackageChecks.cs",
+      "sha256": "78FA27FFB32817439968636CF461E3BB59924530160214A5453BFD5CF780611A"
+    },
+    {
+      "path": "managed/Ncma.Player.Tests/Program.cs",
+      "sha256": "C0FD5F8704141AFDFBB8331118FF31255A31D05FD2166181C20536743D5E1CED"
+    },
+    {
+      "path": "managed/Ncma.Rendering.Tests/EnvironmentHostTests.cs",
+      "sha256": "AA4B1175A80D1B3BB665E13110AF6EEE13C60A6B6DC0F970DB1D1AFCE0FEFB2A"
+    },
+    {
+      "path": "managed/Ncma.Rendering.Tests/EnvironmentProductTests.cs",
+      "sha256": "48E4E8BA8F306F80E6CA5CCAC9DA35F778EDE4277EBD237EEEAA71E5BE7FC429"
+    },
+    {
+      "path": "managed/Ncma.Rendering.Tests/Program.cs",
+      "sha256": "9D4B168E4AB93868BCDE44094A74BC82E1D4ABEE5518CCA4A25C7F3E29AECCF5"
+    },
+    {
+      "path": "managed/Ncma.Rendering.Tests/SceneUiHostTests.cs",
+      "sha256": "1E800E36C35332C8922D322A17BA4E89700F4FF0EF9A6731B3CCAFB971D45BD3"
+    },
+    {
+      "path": "managed/Ncma.Rendering.Tests/SceneUiJointProductTests.cs",
+      "sha256": "06A205CF71D611ABB6A59C17970A817A02FBBF5FFD894833FBEEEC455D5FC547"
+    },
+    {
+      "path": "managed/Ncma.Rendering.Tests/SceneUiPublicationProducts.cs",
+      "sha256": "8948B2ECE5FFE91D50C2A3503C30EA18D7BBB0C112EB324914D90F184D2211F9"
+    },
+    {
+      "path": "managed/Ncma.Rendering.Tests/SceneUiPublicationTests.cs",
+      "sha256": "EDBD7030FB4BF3564177473357F5625F7DB3C6D24E7E017D5AFD0B7815FB754B"
+    }
+  ],
+  "managedProjectCount": 69,
+  "managedProjects": [
+    "managed/Ncma.AI.Tests/Ncma.AI.Tests.csproj",
+    "managed/Ncma.AI/Ncma.AI.csproj",
+    "managed/Ncma.Animation.Native/Ncma.Animation.Native.csproj",
+    "managed/Ncma.Animation.Tests/Ncma.Animation.Tests.csproj",
+    "managed/Ncma.Animation/Ncma.Animation.csproj",
+    "managed/Ncma.Application.Runtime/Ncma.Application.Runtime.csproj",
+    "managed/Ncma.Application.Tests/Ncma.Application.Tests.csproj",
+    "managed/Ncma.Application/Ncma.Application.csproj",
+    "managed/Ncma.Asset.Import.Tests/Ncma.Asset.Import.Tests.csproj",
+    "managed/Ncma.Asset.Import/Ncma.Asset.Import.csproj",
+    "managed/Ncma.Asset.ImportWorker/Ncma.Asset.ImportWorker.csproj",
+    "managed/Ncma.Assets.Authoring/Ncma.Assets.Authoring.csproj",
+    "managed/Ncma.Assets.Runtime/Ncma.Assets.Runtime.csproj",
+    "managed/Ncma.Assets.Tests/Ncma.Assets.Tests.csproj",
+    "managed/Ncma.Assets/Ncma.Assets.csproj",
+    "managed/Ncma.Characters/Ncma.Characters.csproj",
+    "managed/Ncma.CodeGen.Tests/Ncma.CodeGen.Tests.csproj",
+    "managed/Ncma.CodeGen/Ncma.CodeGen.csproj",
+    "managed/Ncma.Editor.App/Ncma.Editor.App.csproj",
+    "managed/Ncma.Editor.Core.Tests/Ncma.Editor.Core.Tests.csproj",
+    "managed/Ncma.Editor.Core/Ncma.Editor.Core.csproj",
+    "managed/Ncma.Editor.Mcp/Ncma.Editor.Mcp.csproj",
+    "managed/Ncma.Editor.Modules/Ncma.Editor.Modules.csproj",
+    "managed/Ncma.Editor.Protocol/Ncma.Editor.Protocol.csproj",
+    "managed/Ncma.Editor.Services.Tests/Ncma.Editor.Services.Tests.csproj",
+    "managed/Ncma.Editor.Services/Ncma.Editor.Services.csproj",
+    "managed/Ncma.Editor.Transport.Tests/Ncma.Editor.Transport.Tests.csproj",
+    "managed/Ncma.Editor.Transport/Ncma.Editor.Transport.csproj",
+    "managed/Ncma.Extensions.Hosting/Ncma.Extensions.Hosting.csproj",
+    "managed/Ncma.Extensions.Tests/Ncma.Extensions.Tests.csproj",
+    "managed/Ncma.Extensions/Ncma.Extensions.csproj",
+    "managed/Ncma.Gameplay.Sample/Ncma.Gameplay.Sample.csproj",
+    "managed/Ncma.Gameplay.Tests/Ncma.Gameplay.Tests.csproj",
+    "managed/Ncma.Gameplay.UiFixture/Ncma.Gameplay.UiFixture.csproj",
+    "managed/Ncma.Gameplay/Ncma.Gameplay.csproj",
+    "managed/Ncma.Gui/Ncma.Gui.csproj",
+    "managed/Ncma.Interop.Tests/Ncma.Interop.Tests.csproj",
+    "managed/Ncma.Interop/Ncma.Interop.csproj",
+    "managed/Ncma.Managed.SmokeTest/Ncma.Managed.SmokeTest.csproj",
+    "managed/Ncma.Managed/Ncma.Managed.csproj",
+    "managed/Ncma.Modules.Grpc.Tests/Ncma.Modules.Grpc.Tests.csproj",
+    "managed/Ncma.Modules.Grpc/Ncma.Modules.Grpc.csproj",
+    "managed/Ncma.Modules.Tests/Ncma.Modules.Tests.csproj",
+    "managed/Ncma.Modules/Ncma.Modules.csproj",
+    "managed/Ncma.Movement/Ncma.Movement.csproj",
+    "managed/Ncma.Physics.Tests/Ncma.Physics.Tests.csproj",
+    "managed/Ncma.Physics/Ncma.Physics.csproj",
+    "managed/Ncma.Platform/Ncma.Platform.csproj",
+    "managed/Ncma.Player.App/Ncma.Player.App.csproj",
+    "managed/Ncma.Player.Tests/Ncma.Player.Tests.csproj",
+    "managed/Ncma.Presentation.Tests/Ncma.Presentation.Tests.csproj",
+    "managed/Ncma.Rendering.Scene/Ncma.Rendering.Scene.csproj",
+    "managed/Ncma.Rendering.Tests/Ncma.Rendering.Tests.csproj",
+    "managed/Ncma.Rendering/Ncma.Rendering.csproj",
+    "managed/Ncma.Runtime.Tests/Ncma.Runtime.Tests.csproj",
+    "managed/Ncma.Runtime/Ncma.Runtime.csproj",
+    "managed/Ncma.SampleBuilder/Ncma.SampleBuilder.csproj",
+    "managed/Ncma.Samples/Ncma.Samples.csproj",
+    "managed/Ncma.Scene.Rendering.Tests/Ncma.Scene.Rendering.Tests.csproj",
+    "managed/Ncma.Scene.Rendering/Ncma.Scene.Rendering.csproj",
+    "managed/Ncma.Scene.Tests/Ncma.Scene.Tests.csproj",
+    "managed/Ncma.Scene/Ncma.Scene.csproj",
+    "managed/Ncma.Scripting/Ncma.Scripting.csproj",
+    "managed/Ncma.Shader.Cook/Ncma.Shader.Cook.csproj",
+    "managed/Ncma.Text/Ncma.Text.csproj",
+    "managed/Ncma.Ui.Rendering/Ncma.Ui.Rendering.csproj",
+    "managed/Ncma.Ui.Sample/Ncma.Ui.Sample.csproj",
+    "managed/Ncma.Ui.Tests/Ncma.Ui.Tests.csproj",
+    "managed/Ncma.Ui/Ncma.Ui.csproj"
+  ],
+  "indices": [
+    {
+      "sourceInputsSha256": "EB1F43A1BFC11609855FB69A785C1649569A6C9DC8BB0B09A2953B6294ED79FB",
+      "sha256": "2F108C1F94A91976C600477D26FA3374460424E0B4FEAB29CF1C00BA17E7E824",
+      "path": "out/verification/m2-7/Debug/packages.json",
+      "matchesCurrent": false
+    },
+    {
+      "sourceInputsSha256": "8BB33BF03B571489DBD5928518957047D0275B6F57615F95D1F0F8CB4C60DED7",
+      "sha256": "63B166E0DAE793E73DAC81D339976453D2FDA804953938E70E2AFFAD2E31B154",
+      "path": "out/verification/m2-7/Release/packages.json",
+      "matchesCurrent": true
+    },
+    {
+      "sourceInputsSha256": "EB1F43A1BFC11609855FB69A785C1649569A6C9DC8BB0B09A2953B6294ED79FB",
+      "sha256": "4DDC49309FFAC20B9DCFE8A759A2178AD7BFC16D0728790F754DA833D0620477",
+      "path": "out/verification/m8-4/Debug/packages.json",
+      "matchesCurrent": false
+    },
+    {
+      "sourceInputsSha256": "8BB33BF03B571489DBD5928518957047D0275B6F57615F95D1F0F8CB4C60DED7",
+      "sha256": "E3717B57552767AA64E5C5B777C92B8B24EEFAA98049A0F18FA3C7B939C0AD99",
+      "path": "out/verification/m8-4/Release/packages.json",
+      "matchesCurrent": true
+    },
+    {
+      "sourceInputsSha256": "EB1F43A1BFC11609855FB69A785C1649569A6C9DC8BB0B09A2953B6294ED79FB",
+      "sha256": "13D961F3CED7D4C2605A64ACDFDEBB41AFEC9D27F5D1858F6D61A25EEB3973F4",
+      "path": "out/verification/m8-2/Debug/client-package.json",
+      "matchesCurrent": false
+    },
+    {
+      "sourceInputsSha256": "EB1F43A1BFC11609855FB69A785C1649569A6C9DC8BB0B09A2953B6294ED79FB",
+      "sha256": "C966B24C35205EB41CB9519E637DC16BD4B47C8889C6719EE7D86AB22EFF4B77",
+      "path": "out/verification/m8-2/Release/client-package.json",
+      "matchesCurrent": false
+    },
+    {
+      "sourceInputsSha256": "EB1F43A1BFC11609855FB69A785C1649569A6C9DC8BB0B09A2953B6294ED79FB",
+      "sha256": "5E653D692717048B98D3FC929426D05B948181F2245C81D5C5BC31E0CD3CB902",
+      "path": "out/verification/m8-4/Debug/managed-inputs.json",
+      "matchesCurrent": false
+    },
+    {
+      "sourceInputsSha256": "EB1F43A1BFC11609855FB69A785C1649569A6C9DC8BB0B09A2953B6294ED79FB",
+      "sha256": "D1A5AC0E5CF9F9A53003ACE10CF4338A1D5D7C39B86FB14A82AACA0D8DDC2095",
+      "path": "out/verification/m8-4/Release/managed-inputs.json",
+      "matchesCurrent": false
+    }
+  ],
+  "matchingIndices": 2,
+  "fixedRuntimeCapture": "63edb4c3d5934fd3986751844f8edafc",
+  "nativeFullTestsReady": false,
+  "nativeCacheSha256": "ECE0CC4F4B2B6BC72920E70BF3F7EC3A72F757B085153F0F57C0104AD47D46A0",
+  "existingFocusedCoverage": "14 original entries/config, 374 primary cases/config; not parent-suite acceptance",
+  "currentFocusedTestResultSha256": "A32A5EE06670F0C80F395213892626399CA9CCCCDEC95EAF1A219497D4BF76ED",
+  "dependencyRule": "Unknown indirect dependencies remain pending audit, never automatically environmental. Candidate classification is not launch approval.",
+  "executionReady": false,
+  "stageAccepted": false,
+  "testsExecutedThisAudit": 0,
+  "next": [
+    "Isolate mixed non-apphost assertions without changing original entry behavior or deleting checks; register any supplemental entries explicitly",
+    "Prepare current-source all69 managed and native tests-ON Debug/Release, original optional products/receipts/runtime/Python/CodeGen closures",
+    "Create new output/reference locations and scoped frozen inputs before eligible execution; preserve original360 result ledger",
+    "Do not resume PS5.1/full apphost gates, model calls, manual/target/soak acceptance or M9 implicitly"
+  ]
+}

@@ -73,8 +73,8 @@ public sealed unsafe class PlatformWindow : IDisposable
     {
         if(mode is not (WindowMode.Windowed or WindowMode.BorderlessPixels))throw new ArgumentOutOfRangeException(nameof(mode));
         if (module.Kind != ModuleKind.Platform) throw new ArgumentException("Platform module required.");
-        if(mode==WindowMode.BorderlessPixels && (module.AbiMajor!=1||module.AbiMinor!=2))
-            throw new ArgumentException("Explicit Platform 1.2 required for borderless pixels.",nameof(module));
+        if(mode==WindowMode.BorderlessPixels && (module.AbiMajor!=1||module.AbiMinor is not (2 or 3)))
+            throw new ArgumentException("Explicit Platform 1.2 or 1.3 required for borderless pixels.",nameof(module));
         _lease = module.AcquireLease();
         try {
             _create = module.ReadFunction<CreateWindow>(56); _destroy = module.ReadFunction<DestroyWindow>(64);
@@ -123,6 +123,13 @@ public sealed unsafe class PlatformWindow : IDisposable
     public void SetIcon(string path) => SetText(_icon, path, "set_icon");
     public void RequestClose()
     { Verify(); PluginError error = default; PluginModule.Check(Module.Id, "request_close", _close(Module.Context, _handle, &error), error); }
+    public void CancelClose()
+    {
+        Verify();
+        if(Module.AbiMajor!=1||Module.AbiMinor!=3)throw new InvalidOperationException("Platform 1.3 close acknowledgement required.");
+        var cancel=Module.ReadFunction<RequestClose>(152);PluginError error=default;
+        PluginModule.Check(Module.Id,"cancel_close",cancel(Module.Context,_handle,&error),error);
+    }
     public void Wait(double seconds)
     { Verify(); PluginError error = default; PluginModule.Check(Module.Id, "wait", _wait(Module.Context, seconds, &error), error); }
     public void Dispose()

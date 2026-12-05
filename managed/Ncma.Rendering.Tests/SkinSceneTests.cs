@@ -110,9 +110,9 @@ internal static unsafe partial class Program
         Console.WriteLine("PASS real ASCII/binary FBX GPU positions/normal/tangent/UV/sign vs ufbx CPU at start/middle/end/loop edge");
         static float F(byte[] bytes,int at)=>BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(at,4));
     }
-    private static void TestSkinnedScenes(RendererSession renderer,ref ulong frame,string repository,string native,string output) {
+    private static void TestSkinnedScenes(RendererSession renderer,ref ulong frame,string repository,string native,string output,RenderingApphostPartition? partition=null) {
         native=Path.GetDirectoryName(native)!;
-        TestAnimatorScenes(renderer,ref frame,Path.Combine(native,"NcmaNative.dll"),output);
+        TestAnimatorScenes(renderer,ref frame,Path.Combine(native,"NcmaNative.dll"),output,partition);
         TestGpuSkinNumerics(renderer,ref frame,repository,native,output);
         TestAnimatedShadow(renderer,ref frame,native,output);
         string path=Path.Combine(native,"NcmaAnimationKernel.dll");using var kernel=new PoseKernel(path,Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))));

@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "kind": "ncma.m87.exceptional-source-delivery.v1",
+  "date": "2026-12-05",
+  "userDecision": {
+    "exceptionalDeliveryAuthorized": true,
+    "ps51AcceptanceDeferred": true,
+    "deferredEntriesPerConfiguration": 24,
+    "deferralCountsAsPass": false,
+    "originalHostsTimeoutsAssertionsPreserved": true
+  },
+  "acceptance": {
+    "passedPerConfiguration": 173,
+    "originalPassed": 156,
+    "supplementalPassed": 17,
+    "registeredPerConfiguration": 197,
+    "ps51ExecutedThisDelivery": 0,
+    "stageAccepted": false,
+    "humanAccepted": false,
+    "targetPerformanceAccepted": false
+  },
+  "source": {
+    "sourceInputsSha256": "B4AB76CAE2B2DBAD0E6A460643781659FB3D686BA83495036B83548148C7925F",
+    "captureManifestSha256": "C3E89618D71B3A11A70FC21F836FB686F651840E0BDEF3D1365F76020BC7258E",
+    "capture": "out/captured-build/7a4432c2527b4a36ae9da359a71d40b4",
+    "files": 5116
+  },
+  "exeUpdate": {
+    "status": "blocked-preflight",
+    "candidate": "out/package/m2-7/Release/a9a52ec66a2c42e685048554eafda80d/editor-ai",
+    "candidateExeSha256": "77B5327CF5B101D81488C854ABAD2656940568E97C68D5C3DC519D297575C395",
+    "candidateManifestSha256": "2FE416F526501C37DC1215E1F883780D7A361C0BBB4EE57D092FE0B233BB9068",
+    "packageValidationExitCode": 0,
+    "dx11SmokeExitCode": 4,
+    "diagnostic": "editor_user_data_access_denied",
+    "hresult": "0x80070005",
+    "lowIntegrityLabelObserved": true,
+    "labelSetterKnown": false,
+    "causalTokenCapturePerformed": false,
+    "installerInvoked": false,
+    "failedPreflightAccepted": false
+  },
+  "preservation": {
+    "formalFiles": 151,
+    "formalFilesUnchanged": true,
+    "formalExeSha256": "F60240AE65E0C8D0D1F9671DB369EEBC85FFF3F059D194AA4C291FEF1E938182",
+    "journalSha256": "6FD35018DA409CF9D2B23AA988F2E0209B99EBD1D1DE308E127F4E5A480B2399",
+    "journalPhase": "Complete",
+    "priorBackupUnchanged": true,
+    "candidateUnchanged": true,
+    "oldFailuresRetained": true,
+    "securitySettingsChanged": false
+  },
+  "evidence": {
+    "directory": "out/verification/m8-7/delivery-2026-12-05",
+    "resultSha256": "58ADABBF31E4BCE52CBF480552FBAF7A65B19E1BFCEFC4D195DD1D0C3AA24301",
+    "failureAudit": "failure-audit-v3.json",
+    "failureAuditSha256": "105893E83B517315670EC3BF50C76A0EC26C92015667DA3F7B7F3E655BEE5181",
+    "previousAuditWrappersRetained": 2
+  },
+  "publication": {
+    "scope": "Related product, tests, build source and documentation only. Commit and remote state are proved by Git, not by this file.",
+    "excluded": [
+      "local AI configuration",
+      "credentials and keys",
+      "out artifacts",
+      "IDE state",
+      "legacy workspace archive"
+    ],
+    "exeUpdateCompleted": false
+  },
+  "next": "Resolve supported apphost execution/storage environment before a new original preflight and recoverable deployment. Do not waive this startup failure with the PS5.1 deferral."
+}

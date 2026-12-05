@@ -14,7 +14,7 @@ using Ncma.Ui.Rendering;
 
 internal static unsafe partial class Program
 {
-    private static int SceneUiHostTests(string plugins, string output, bool sourceOnly = false)
+    private static int SceneUiHostTests(string plugins, string output, bool sourceOnly = false, RenderingApphostPartition? partition = null)
     {
         output = Path.Combine(Path.GetFullPath(output), Guid.NewGuid().ToString("N")); Directory.CreateDirectory(output);
         var repo = new DirectoryInfo(Path.GetFullPath(plugins)); while (!File.Exists(Path.Combine(repo.FullName, "Build.bat"))) repo = repo.Parent!;
@@ -133,10 +133,11 @@ internal static unsafe partial class Program
             using var fontLock=new FileStream(Path.Combine(repo.FullName,"engine/sdk/imgui/misc/fonts/ProggyClean.ttf"),FileMode.Open,FileAccess.Read,FileShare.None);
             void Probe(string root,string native,string kind,string name,bool relocated) {
                 string evidence=Path.Combine(output,name);Directory.CreateDirectory(evidence);string request=Path.Combine(evidence,"request.json");
-                File.WriteAllText(request,JsonSerializer.Serialize(new{probe="scene-ui",productRoot=root,plugins=native,project=Path.Combine(runtime,"project.ncmaproject"),output=evidence,kind,relocated},json));
+                File.WriteAllText(request,JsonSerializer.Serialize(new{probe="scene-ui",productRoot=root,plugins=native,project=Path.Combine(runtime,"project.ncmaproject"),output=evidence,kind,relocated,apphostPartition=partition is not null&&relocated?"m87-scene-ui-hosts.v1":null},json));
                 if(relocated){var info=new ProcessStartInfo("dotnet"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};foreach(string arg in new[]{typeof(Program).Assembly.Location,"--environment-product-child",request})info.ArgumentList.Add(arg);using var process=Process.Start(info)!;var stdout=process.StandardOutput.ReadToEndAsync();var stderr=process.StandardError.ReadToEndAsync();if(!process.WaitForExit(90000)){process.Kill(entireProcessTree:true);process.WaitForExit();throw new Exception("Owned UI child timeout");}string log=stdout.GetAwaiter().GetResult()+stderr.GetAwaiter().GetResult();File.WriteAllText(Path.Combine(evidence,"child.log"),log);Pass(process.ExitCode==0,name+" "+log);}
                 else if(kind=="editor")SceneUiEditorProbe.Run(request);else SceneUiHostProbe.Run(request);
                 using var result=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(evidence,"probe.json")));checks+=result.RootElement.GetProperty("checks").GetInt32();
+                if(partition is not null&&relocated)partition.AcceptChild(kind,result.RootElement);
             }
             Probe(Path.Combine(repo.FullName,"out/bin"),Path.GetFullPath(plugins),"player","source",false);
             Probe(Path.Combine(repo.FullName,"out/bin"),Path.GetFullPath(plugins),"null","source-null",false);
@@ -153,6 +154,6 @@ internal static unsafe partial class Program
                 }
             }
         } finally {foreach(var pin in locks)pin.Dispose();}
-        File.WriteAllText(Path.Combine(output,"scene-ui-results.json"),JsonSerializer.Serialize(new{checks,labels,sourceOnly,wholeD3Accepted=false,manualAccepted=false},json));Console.WriteLine($"PASS scene HUD hosts (D3-B retained + D3-C Editor): {checks} checks; {output}");return 0;
+        File.WriteAllText(Path.Combine(output,"scene-ui-results.json"),JsonSerializer.Serialize(new{checks,labels,sourceOnly,apphostDeferred=partition is not null,wholeD3Accepted=false,manualAccepted=false},json));Console.WriteLine($"PASS scene HUD hosts (D3-B retained + D3-C Editor): {checks} checks; {output}");return 0;
     }
 }

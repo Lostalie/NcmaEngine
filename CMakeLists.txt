@@ -23,6 +23,7 @@ if(WIN32)
 endif()
 
 option(NCMA_BUILD_TESTS "Build Ncma architecture tests" ON)
+option(NCMA_BUILD_M87_SCOPED_TESTS "Register explicit M8.7 supplemental coverage (never replaces original tests)" OFF)
 option(NCMA_BUILD_MANAGED "Expose the managed build target when dotnet is available" ON)
 option(NCMA_VERIFY_MODULE_WORKER "Verify the optional local Python worker (requires explicitly prepared locked dependencies)" ON)
 
@@ -869,6 +870,17 @@ if(NCMA_BUILD_TESTS)
             "${CMAKE_SOURCE_DIR}/managed/Ncma.Player.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Player.Tests.dll"
             "${CMAKE_SOURCE_DIR}" "$<IF:$<CONFIG:Debug>,Debug,Release>" "${CMAKE_BINARY_DIR}/m2/plugins" ${_ncma_managed_runtime_args})
         set_tests_properties(NcmaPlayerTests PROPERTIES TIMEOUT 120)
+        if(NCMA_BUILD_M87_SCOPED_TESTS)
+            add_test(NAME NcmaPlayerTests.NonApphost COMMAND "${DOTNET_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/managed/Ncma.Player.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Player.Tests.dll"
+                "${CMAKE_SOURCE_DIR}" "$<IF:$<CONFIG:Debug>,Debug,Release>" "${CMAKE_BINARY_DIR}/m2/plugins" --non-apphost-tests ${_ncma_managed_runtime_args})
+            set_tests_properties(NcmaPlayerTests.NonApphost PROPERTIES TIMEOUT 120 LABELS "m87-supplemental;non-apphost")
+            add_test(NAME NcmaPlayerTests.ApphostPartitionContracts COMMAND "${DOTNET_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/managed/Ncma.Player.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Player.Tests.dll"
+                --apphost-partition-contract-tests)
+            set_tests_properties(NcmaPlayerTests.ApphostPartitionContracts PROPERTIES TIMEOUT 30 LABELS "m87-supplemental;contracts")
+            include(engine/build/cmake/NcmaM87ScopedRenderingTests.cmake)
+        endif()
         if(WIN32)
             add_test(NAME NcmaEditorDeploymentTests COMMAND powershell.exe -NoLogo -NoProfile
                 -File "${CMAKE_SOURCE_DIR}/scripts/Test-EditorDeployment.ps1" -Configuration "$<IF:$<CONFIG:Debug>,Debug,Release>" ${_ncma_package_binding_args})
@@ -929,6 +941,15 @@ if(NCMA_BUILD_TESTS)
                 "${CMAKE_SOURCE_DIR}/managed/Ncma.Modules.Grpc.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Modules.Grpc.Tests.dll"
                 "${CMAKE_SOURCE_DIR}" --no-python-products "$<IF:$<CONFIG:Debug>,Debug,Release>" ${_ncma_python_runtime_args} ${_ncma_managed_runtime_args})
             set_tests_properties(NcmaModuleTests.NoPythonProducts PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE)
+            if(NCMA_BUILD_M87_SCOPED_TESTS)
+                add_test(NAME NcmaModuleTests.NoPythonProducts.NonApphost COMMAND "${DOTNET_EXECUTABLE}"
+                    "${CMAKE_SOURCE_DIR}/managed/Ncma.Modules.Grpc.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Modules.Grpc.Tests.dll"
+                    "${CMAKE_SOURCE_DIR}" --no-python-products-non-apphost "$<IF:$<CONFIG:Debug>,Debug,Release>" ${_ncma_python_runtime_args} ${_ncma_managed_runtime_args})
+                set_tests_properties(NcmaModuleTests.NoPythonProducts.NonApphost PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE LABELS "m87-supplemental;non-apphost")
+                add_test(NAME NcmaModuleTests.ApphostPartitionContracts COMMAND "${DOTNET_EXECUTABLE}"
+                    "${CMAKE_SOURCE_DIR}/managed/Ncma.Modules.Grpc.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Modules.Grpc.Tests.dll" --no-python-apphost-partition-contract-tests)
+                set_tests_properties(NcmaModuleTests.ApphostPartitionContracts PROPERTIES TIMEOUT 30 LABELS "m87-supplemental;contracts")
+            endif()
             if(NCMA_VERIFY_MODULE_WORKER)
                 add_test(NAME NcmaModuleTests.Grpc COMMAND "${DOTNET_EXECUTABLE}"
                     "${CMAKE_SOURCE_DIR}/managed/Ncma.Modules.Grpc.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Modules.Grpc.Tests.dll"
@@ -960,6 +981,14 @@ if(NCMA_BUILD_TESTS)
         add_test(NAME NcmaSceneRenderingTests COMMAND "${DOTNET_EXECUTABLE}"
             "${CMAKE_SOURCE_DIR}/managed/Ncma.Scene.Rendering.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Scene.Rendering.Tests.dll")
         set_tests_properties(NcmaSceneRenderingTests PROPERTIES TIMEOUT 60)
+        if(NCMA_BUILD_M87_SCOPED_TESTS)
+            add_test(NAME NcmaSceneRenderingTests.NonApphost COMMAND "${DOTNET_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/managed/Ncma.Scene.Rendering.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Scene.Rendering.Tests.dll" --non-apphost-tests)
+            set_tests_properties(NcmaSceneRenderingTests.NonApphost PROPERTIES TIMEOUT 60 LABELS "m87-supplemental;non-apphost")
+            add_test(NAME NcmaSceneRenderingTests.ApphostPartitionContracts COMMAND "${DOTNET_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/managed/Ncma.Scene.Rendering.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Scene.Rendering.Tests.dll" --scene-apphost-partition-contract-tests)
+            set_tests_properties(NcmaSceneRenderingTests.ApphostPartitionContracts PROPERTIES TIMEOUT 30 LABELS "m87-supplemental;contracts")
+        endif()
         add_test(NAME NcmaEditorCoreTests COMMAND "${DOTNET_EXECUTABLE}"
             "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Core.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Editor.Core.Tests.dll")
         set_tests_properties(NcmaEditorCoreTests PROPERTIES TIMEOUT 30)

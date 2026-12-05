@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Runtime.InteropServices;
+using System.Reflection;
 using Ncma.Animation;
 using Ncma.Animation.Native;
 using Ncma.Assets;
@@ -9,17 +10,20 @@ using Ncma.Scene;
 using Ncma.Gameplay;
 
 if(args.Length is not (1 or 3))throw new ArgumentException("Pose kernel path, optional repository/configuration required.");
+string configuration=AnimationReportPaths.ResolveConfiguration(typeof(Program).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration,args.Length==3?args[2]:null);
+string repository=args.Length==3?Path.GetFullPath(args[1]):Directory.GetCurrentDirectory();
 static void Check(bool value){if(!value)throw new Exception("Animation assertion failed.");}
 static void Reject(Action action){try{action();}catch(Exception e)when(e is ArgumentException or InvalidOperationException){return;}throw new Exception("Invalid animation operation accepted.");}
 static bool Near(Matrix4x4 a,Matrix4x4 b){ReadOnlySpan<Matrix4x4> x=[a],y=[b];var xs=MemoryMarshal.Cast<Matrix4x4,float>(x);var ys=MemoryMarshal.Cast<Matrix4x4,float>(y);for(int i=0;i<16;i++)if(Math.Abs(xs[i]-ys[i])>1e-4f+Math.Abs(ys[i])*1e-5f)return false;return true;}
 static Matrix4x4 Model(ImportTransform t)=>Matrix4x4.CreateScale(t.Scale)*Matrix4x4.CreateFromQuaternion(t.Rotation)*Matrix4x4.CreateTranslation(t.Position);
 var cases=new List<(string,Action)>();
+AnimationReportPathsTests.Add(cases,repository);
 GraphTests.Add(cases);
 GraphRuntimeTests.Add(cases);
 GraphEventTests.Add(cases);
 GraphInterruptionTests.Add(cases);
 GraphEventFormatTests.Add(cases);
-BlendSpaceTests.Add(cases,args.Length==3?Path.GetFullPath(args[1]):Directory.GetCurrentDirectory());
+BlendSpaceTests.Add(cases,repository,configuration);
 BlendSpaceRuntimeTests.Add(cases);
 BlendSpaceSequenceTests.Add(cases);
 LayerGraphTests.Add(cases);
@@ -82,7 +86,7 @@ string path=Path.GetFullPath(args[0]);string hash=Convert.ToHexString(SHA256.Has
 PoseBlendTests.Add(cases,path,hash);
 PoseLayerTests.Add(cases,path,hash);
 cases.Add(("Code pin uses owned file handle, rejects hard links and releases locks",()=>{
- string directory=Path.Combine(args.Length==3?Path.Combine(Path.GetFullPath(args[1]),"out","verification","m3-5",args[2]):Path.GetTempPath(),"code-pin-"+Guid.NewGuid().ToString("N"));
+ string directory=Path.Combine(args.Length==3?Path.Combine(repository,"out","verification","m3-5",configuration):Path.GetTempPath(),"code-pin-"+Guid.NewGuid().ToString("N"));
  Directory.CreateDirectory(directory);string file=Path.Combine(directory,"NcmaAnimationKernel.dll"),moved=Path.Combine(directory,"released.dll");File.WriteAllText(file,"isolated code pin fixture");
  using(var pin=new KernelCodePin(file)){
   Check(SHA256.HashData(pin.Stream).SequenceEqual(SHA256.HashData(File.ReadAllBytes(file))));
@@ -133,7 +137,7 @@ cases.Add(("Bounded 32 characters, 32768 bones and zero managed sample allocatio
   int at=character*1024+bone;baseline[at]=bone==0?Matrix4x4.Identity:Matrix4x4.Identity*baseline[at-1];
  }
  double managedMatrixMilliseconds=System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;Check(baseline[^1]==ms[^1]);
- if(args.Length==3){string directory=Path.Combine(Path.GetFullPath(args[1]),"out/verification/m3-5",args[2]);Directory.CreateDirectory(directory);
+ if(args.Length==3){string directory=Path.Combine(repository,"out/verification/m3-5",configuration);Directory.CreateDirectory(directory);
  File.WriteAllText(Path.Combine(directory,"pose-large-profile.json"),System.Text.Json.JsonSerializer.Serialize(new{characters=32,bones=1024,iterations=8,nativeMilliseconds,managedMatrixMilliseconds,
    nativeContract="bounded immutable pose contract with complete validation and atomic copied outputs",managedContract="trusted-input identity bind-matrix baseline only; no clip evaluation/validation/atomic staging",equalContracts=false,nativeAdvantageClaimed=false}));}
 }));
@@ -153,7 +157,7 @@ if(args.Length==3)foreach(string fixture in new[]{"blender_279_sausage_6100_asci
    }
   }
  }
- string directory=Path.Combine(Path.GetFullPath(args[1]),"out","verification","m3-5",args[2]);Directory.CreateDirectory(directory);
+ string directory=Path.Combine(repository,"out","verification","m3-5",configuration);Directory.CreateDirectory(directory);
  File.WriteAllText(Path.Combine(directory,fixture+".pose.json"),System.Text.Json.JsonSerializer.Serialize(new{fixture,bones=imported.Bones.Length,clips=imported.Clips.Length,cpuCharacterOracleMaxError=max,sourceHash=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(source))),gpuSkinning=false,g5Accepted=false}));
 }));
 var harness = new CaseHarness("Animation pose/clock (GPU/G5 not accepted)");

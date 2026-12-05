@@ -48,6 +48,14 @@ typedef struct NcmaResourceRenderApiV3 {
     NcmaCreateTextureV3 create_texture;NcmaCreateMaterialV3 create_material;NcmaCreateTargetV3 create_target;
     NcmaDestroyResourceV3 destroy_resource;NcmaSubmitResourcesV3 submit;NcmaResourceStatsFnV3 stats;NcmaCaptureTargetV3 capture_target;
 } NcmaResourceRenderApiV3;
+/* Query 23: explicit, current-frame-only GUI reuse of an already rendered target.
+   Does not render, wait, upload, or change the target's actual last-rendered frame.
+   Source must match exactly; destination must be this renderer's active later frame. */
+typedef uint32_t (NCMA_CALL *NcmaRetainTargetFrameV1)(uint64_t,uint64_t,NcmaGpuResourceV3,uint64_t,uint64_t,NcmaErrorV1*);
+typedef struct NcmaTargetRetentionApiV1 {
+    uint32_t struct_size,version;uint64_t capabilities; /* bit0 explicit frame retention */
+    NcmaRetainTargetFrameV1 retain;
+} NcmaTargetRetentionApiV1;
 #ifdef __cplusplus
 }
 static_assert(sizeof(NcmaTextureDescriptionV3)==48);
@@ -56,5 +64,6 @@ static_assert(sizeof(NcmaResourceDrawV3)==240);
 static_assert(sizeof(NcmaResourceFrameV3)==136);
 static_assert(sizeof(NcmaResourceStatsV3)==72);
 static_assert(sizeof(NcmaResourceRenderApiV3)==72);
+static_assert(sizeof(NcmaTargetRetentionApiV1)==24);
 #endif
 #endif

@@ -50,7 +50,7 @@ bool busy=false;
 struct TextureGpu {Rhi::D3D11RenderBackend& backend;Rhi::TextureHandle texture;uint32_t format=0;uint64_t bytes=0;
     explicit TextureGpu(Rhi::D3D11RenderBackend& b):backend(b){}~TextureGpu(){backend.DestroyTexture(texture);}};
 struct MaterialGpu {NcmaMaterialDescriptionV3 description{};std::array<Rhi::TextureHandle,6> textures{};};
-struct TargetGpu {Rhi::D3D11RenderBackend& backend;Rhi::TextureHandle color,depth;uint32_t width=0,height=0;uint64_t guiPins=0,lastFrame=0;
+struct TargetGpu {Rhi::D3D11RenderBackend& backend;Rhi::TextureHandle color,depth;uint32_t width=0,height=0;uint64_t guiPins=0,lastFrame=0,retainedFrame=0;
     explicit TargetGpu(Rhi::D3D11RenderBackend& b):backend(b){}~TargetGpu(){backend.DestroyTexture(color);backend.DestroyTexture(depth);}};
 struct Renderer {
     // Fixed closed reference contracts, renderer lifetime; no user shader/source cache.
@@ -787,8 +787,13 @@ uint32_t NCMA_CALL ReadResourceLedger(uint64_t context,uint64_t handle,NcmaRende
 uint32_t NCMA_CALL QuerySceneRender(uint64_t context,uint32_t version,void* output,uint32_t capacity,NcmaErrorV1* error) noexcept {
     return NcmaPlugin::Guard(error,[&]() -> uint32_t {
         auto valid=Validate(context,error);if(valid)return valid;
-        if(version<1||version>22)return NcmaPlugin::Error(error,NCMA_ABI_MISMATCH);
+        if(version<1||version>23)return NcmaPlugin::Error(error,NCMA_ABI_MISMATCH);
         if(!output)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
+        if(version==23){
+            const NcmaTargetRetentionApiV1 retention{sizeof(retention),1,1,RetainTargetFrame};
+            if(capacity<sizeof(retention)){NcmaPlugin::Error(error,NCMA_BUFFER_TOO_SMALL);error->required_bytes=sizeof(retention);return NCMA_BUFFER_TOO_SMALL;}
+            std::memcpy(output,&retention,sizeof(retention));return NCMA_OK;
+        }
         if(version==22){
             const NcmaRendererResourceLedgerApiV1 ledger{sizeof(ledger),1,1,ReadResourceLedger};
             if(capacity<sizeof(ledger)){NcmaPlugin::Error(error,NCMA_BUFFER_TOO_SMALL);error->required_bytes=sizeof(ledger);return NCMA_BUFFER_TOO_SMALL;}
@@ -849,7 +854,7 @@ extern "C" NCMA_RENDERER_INTERNAL uint32_t NCMA_CALL ncma_renderer_gui_image_v1(
         if(token.generation!=handle||!renderer->targets.contains(token.value))return NcmaPlugin::Error(error,NCMA_INVALID_HANDLE);
         if(renderer->failed)return NcmaPlugin::Error(error,renderer->faultResult);
         auto& target=*renderer->targets.at(token.value);
-        if(frame&&(!renderer->active||renderer->lastFrame!=frame||target.lastFrame!=frame))return NcmaPlugin::Error(error,NCMA_BUSY,"GUI image requires exact submitted target frame.");
+        if(frame&&(!renderer->active||renderer->lastFrame!=frame||(target.lastFrame!=frame&&target.retainedFrame!=frame)))return NcmaPlugin::Error(error,NCMA_BUSY,"GUI image requires an exact submitted or explicitly retained target frame.");
         auto* view=renderer->backend->BorrowTextureView(target.color);
         if(!view)return NcmaPlugin::Error(error,NCMA_INVALID_HANDLE);
         if(retain){if(target.guiPins>=64)return NcmaPlugin::Error(error,NCMA_BUSY,"GUI image pin budget.");target.guiPins++;}

@@ -15,7 +15,7 @@ using Ncma.Scene.Rendering;
 
 internal static unsafe partial class Program
 {
-    private static int EnvironmentHostTests(string root,string output)
+    private static int EnvironmentHostTests(string root,string output,RenderingApphostPartition? partition = null)
     {
 
         using var playerRunOwner0 = new Ncma.Player.App.PlayerRunner();
@@ -155,17 +155,19 @@ internal static unsafe partial class Program
                 foreach(string name in new[]{"NcmaPlatform.dll","NcmaRenderer.dll","glfw3.dll"})File.Copy(Path.Combine(root,name),Path.Combine(plugins,name));
                 exe=Path.Combine(moved,"NcmaPlayer.exe");
             }
+            RenderingApphostPartition.Actual(partition,"host."+product,()=>{
             var start=new System.Diagnostics.ProcessStartInfo(exe){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=fixture.Root};
             foreach(string argument in product=="Ncma.Editor.App"?new[]{"--project",projectPath,"--plugins",Path.GetFullPath(root),"--smoke-test","--frames","2"}:new[]{"--project",projectPath,"--ticks","2","--report",Path.Combine(output,"actual-player-apphost.json")})start.ArgumentList.Add(argument);
             using var process=System.Diagnostics.Process.Start(start)??throw new Exception("Cannot start actual host");var stdout=process.StandardOutput.ReadToEndAsync();var stderr=process.StandardError.ReadToEndAsync();
             if(!process.WaitForExit(30000))throw new Exception("Actual environment apphost timeout");string text=stdout.GetAwaiter().GetResult()+stderr.GetAwaiter().GetResult();
             Pass(process.ExitCode==0,"actual apphost "+product+": "+text);
+            });
         }
         var empty=new SceneDocument("Empty",global::Ncma.Runtime.CompositionRegistry.Build(global::Ncma.Scene.Rendering.Generated.ComponentModule.Module));SceneDocumentFiles.Save(empty,Path.Combine(fixture.Root,"empty.ncmascene"));
         Project(projectConfig with{StartupScene="empty.ncmascene",SceneCamera=null,AssetPackage=null,ShaderPackages=new(1,[oldFile])});
         var emptyReport=playerRunOwner8.Run(Options(),pluginRoot:Path.GetFullPath(root),visible:false);
         Pass(emptyReport.ExitCode==0&&emptyReport.ObjectCount==0&&emptyReport.ValidationErrors==0&&emptyReport.ValidationWarnings==0,"graphical empty with Flat2D-only closure requires no environment profile");Project(projectConfig);
-        File.WriteAllText(Path.Combine(output,"host-results.json"),JsonSerializer.Serialize(new{cases,maxError,formalPlayer=true,formalEditor=true,defaultEnvironmentDeployment=false},new JsonSerializerOptions{WriteIndented=true}));
+        File.WriteAllText(Path.Combine(output,"host-results.json"),JsonSerializer.Serialize(new{cases,maxError,apphostDeferred=partition is not null,formalPlayer=true,formalEditor=true,defaultEnvironmentDeployment=false},new JsonSerializerOptions{WriteIndented=true}));
         Console.WriteLine($"PASS M7.3-C2-C formal environment hosts cases={cases} maxPixelError={maxError}; C3 defaults/manual gates remain");return 0;
     }
 }

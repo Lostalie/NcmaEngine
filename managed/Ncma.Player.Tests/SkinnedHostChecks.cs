@@ -15,7 +15,7 @@ using Ncma.Characters;
 
 internal static class SkinnedHostChecks
 {
-    internal static string[] Run(string repository, string output, string plugins, string configuration, string verificationWorkspace)
+    internal static string[] Run(string repository, string output, string plugins, string configuration, string verificationWorkspace, PlayerApphostPartition? partition = null)
     {
         if (configuration is not ("Debug" or "Release")) throw new ArgumentException("Configuration required.");
         static void Check(bool value, string message) { if (!value) throw new Exception(message); }
@@ -60,7 +60,7 @@ internal static class SkinnedHostChecks
                 using var unlocked = new FileStream(generation, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
             }
             Check(!File.Exists(Path.Combine(root, "assets/model.fbx")), "Player accidentally deployed/reparsed FBX source");
-            RuntimePackageChecks.Run(repository, root, output, configuration, config, document.CaptureSnapshot(), verificationWorkspace);
+            RuntimePackageChecks.Run(repository, root, output, configuration, config, document.CaptureSnapshot(), verificationWorkspace, partition, fixture.Contains("ascii", StringComparison.Ordinal));
             var coupled = new SceneDocument("FBX coupled character", global::Ncma.Runtime.CompositionRegistry.Build(global::Ncma.Characters.Generated.ComponentModule.Module), CharacterComponents.RequireComposition);
             coupled.RestoreBytes(document.CaptureBytes());
             Guid actor = coupled.GetObjectIds().First(o => coupled.HasComponent<SkinnedMeshData>(o)); coupled.SetComponent(actor, CharacterData.Default with { FootOffsetY = 0 });
@@ -114,7 +114,8 @@ internal static class SkinnedHostChecks
             File.WriteAllBytes(packed, validPacked);
         }
         return ["ASCII/binary FBX import->NCA save/restart->real animated Player, 3 cycles each, no source FBX runtime, validation 0/0",
-            "M3.9 ASCII/binary source-free runtime packages: 32 Play cycles each/graphical and Null apphosts/corrupt preflight/manifest 0/0",
+            partition is null ? "M3.9 ASCII/binary source-free runtime packages: 32 Play cycles each/graphical and Null apphosts/corrupt preflight/manifest 0/0" :
+                "M3.9 ASCII/binary source-free runtime packages: 32 in-process Play cycles each/corrupt preflight/manifest; actual EXE probes deferred",
             "M4.4 ASCII/binary genuine FBX root-enabled coupled Player/Null and packed Player, follow camera, validation 0/0 and authoring isolation"];
     }
 }

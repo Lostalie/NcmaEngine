@@ -28,7 +28,10 @@ static RuntimeSceneInstance RuntimeFixture(int fail = 0, bool updateFails = fals
     var source = Fixture(fail, updateFails, createFails, closeFails);
     return source.BakeRuntime(source.Revision).Image.Instantiate(source.Components);
 }
+if (args.SequenceEqual(new[] { "--apphost-partition-contract-tests" })) return PlayerApphostPartitionTests.Run();
 string verificationWorkspace = VerificationWorkspace.Extract(ref args);
+if (args.Contains("--non-apphost-tests") && (args.Length != 4 || args[3] != "--non-apphost-tests")) return 2;
+PlayerApphostPartition? partition = args.Length == 4 && args[3] == "--non-apphost-tests" ? new() : null;
 string root = Path.GetFullPath(args[0]);
 string output = Path.Combine(verificationWorkspace, "out/verification/m2-7", args[1], "tests-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(output);
@@ -417,19 +420,21 @@ var cases = new (string Name, Action Run)[] {
         var blocked = Path.Combine(output, "not-a-directory"); File.WriteAllText(blocked, "keep");
         Check(playerRunOwner14.Run(Options(1) with { Report = Path.Combine(blocked, "report.json") }).ExitCode == 9);
     }),
-    ("Actual apphost runs from unrelated cwd and has no editor/legacy bridge dependency", () => {
+    (partition is null ? "Actual apphost runs from unrelated cwd and has no editor/legacy bridge dependency" : "Apphost dependency closure (process explicitly deferred)", () => {
         var options = Options(2); string app = Path.Combine(root, "managed/Ncma.Player.App/bin", args[1], "net8.0/NcmaPlayer.exe");
+        PlayerApphostPartition.Actual(partition, PlayerApphostCheck.UnrelatedCwd, () => {
         var info = new ProcessStartInfo(app) { WorkingDirectory = output, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
         foreach (string a in new[] { "--project", projectPath, "--headless", "--ticks", "2", "--report", options.Report }) info.ArgumentList.Add(a);
         using var process = Process.Start(info)!; var stdout = process.StandardOutput.ReadToEndAsync(); var stderr = process.StandardError.ReadToEndAsync();
         if (!process.WaitForExit(20000)) { process.Kill(true); throw new Exception("Apphost watchdog"); }
         Check(process.ExitCode == 0, stdout.Result + stderr.Result); Check(File.Exists(options.Report));
+        });
         string deps = File.ReadAllText(Path.ChangeExtension(app, ".deps.json"));
         foreach (string forbidden in new[] { "Ncma.Editor", "Ncma.Gui", "Ncma.Managed.Host", "NcmaNative" }) Check(!deps.Contains(forbidden));
     }),
 };
 var passed = new List<string>();
-var harness = new CaseHarness("Player");
+var harness = new CaseHarness(partition is null ? "Player" : "Player.NonApphost (supplemental; original not accepted)");
 if(args.Length==4&&args[3]=="--extension-player-tests") {
 #if NCMA_EXTENSIONS
     harness.Case("M8.5 optional generated component actual Player startup",()=>ExtensionPlayerTests.Run(output,assemblyPath));
@@ -449,11 +454,15 @@ if (args.Length > 2) {
     harness.Case("Actions", () => passed.AddRange(ActionCombatChecks.Run(output,Path.GetFullPath(args[2]))));
     harness.Case("Root motion", () => passed.AddRange(RootMotionChecks.Run(root,output,Path.GetFullPath(args[2]))));
     harness.Case("Character host", () => passed.AddRange(CharacterHostChecks.Run(output,Path.GetFullPath(args[2]))));
-    harness.Case("Package", () => passed.AddRange(PackageChecks.Run(root,args[1],output,Path.GetFullPath(args[2]),verificationWorkspace)));
+    harness.Case("Package", () => passed.AddRange(PackageChecks.Run(root,args[1],output,Path.GetFullPath(args[2]),verificationWorkspace,partition)));
     harness.Case("Scene Player", () => passed.AddRange(SceneHostChecks.Run(output,Path.GetFullPath(args[2]))));
-    harness.Case("FBX Player", () => passed.AddRange(SkinnedHostChecks.Run(root,output,Path.GetFullPath(args[2]),args[1],verificationWorkspace)));
+    harness.Case("FBX Player", () => passed.AddRange(SkinnedHostChecks.Run(root,output,Path.GetFullPath(args[2]),args[1],verificationWorkspace,partition)));
 }
+if (partition is not null) harness.Case("All twelve deferred process boundaries accounted", partition.RequireComplete);
 int exitCode = harness.Finish();
+if (partition is not null) File.WriteAllBytes(Path.Combine(output, "apphost-partition.json"), JsonSerializer.SerializeToUtf8Bytes(new {
+    scope = "NcmaPlayerTests.NonApphost", originalEntry = "NcmaPlayerTests", originalSuiteAccepted = false,
+    exitCode, boundaries = partition.Snapshot().Select(row => new { check = row.Check, status = row.Status }) }, json));
 File.WriteAllBytes(Path.Combine(output, "results.json"), JsonSerializer.SerializeToUtf8Bytes(new { passed = passed.Count, tests = passed,
     caseBoundaries = harness.Total, failed = harness.Failed, exitCode }, json));
 return exitCode;

@@ -10,6 +10,7 @@ internal static class SceneUiHostProbe
         using var request=JsonDocument.Parse(File.ReadAllBytes(requestPath));var r=request.RootElement;
         string project=r.GetProperty("project").GetString()!,output=r.GetProperty("output").GetString()!,plugins=r.GetProperty("plugins").GetString()!,root=r.GetProperty("productRoot").GetString()!;
         bool headless=r.GetProperty("kind").GetString()=="null",relocated=r.GetProperty("relocated").GetBoolean();int checks=0;
+        bool deferApphost=RenderingApphostPartition.ChildDeferral(r);
         void Pass(bool ok,string name){if(!ok)throw new Exception("HUD host "+name);checks++;}
         if(relocated)DeploymentManifest.Validate(root);
         PlayerOptions Options(string name)=>new(Path.Combine(Path.GetDirectoryName(project)!,name+".ncmaproject"),headless,null,4,1d/60,30,Path.Combine(output,Guid.NewGuid()+"-report.json"),false,false);
@@ -44,13 +45,14 @@ internal static class SceneUiHostProbe
             byte[]? image=null;uint w=0;var custom=playerRunOwner4.RunForVerification(Options("project"),plugins,(p,x,_)=>{image=p;w=x;},pipelineFactory:(e,a,s)=>SceneCustomizationExamples.ReplacePipeline(e*.5f,a,s));
             int at=checked((int)((20*w+20)*4));Pass(custom.ExitCode==0&&image is not null&&Math.Abs(image[at+2]-204)<=1,"custom scene pipeline preserves display HUD");
         }
-        if(relocated){
+        if(relocated&&!deferApphost){
             // Also execute the real copied apphost, not only the assembly probe.
             var info=new System.Diagnostics.ProcessStartInfo(Path.Combine(root,"NcmaPlayer.exe")){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
             foreach(string arg in new[]{"--project",project,"--ticks","4","--report",Path.Combine(output,"apphost.json")})info.ArgumentList.Add(arg);if(headless)info.ArgumentList.Add("--headless");
             using var process=System.Diagnostics.Process.Start(info)!;var stdout=process.StandardOutput.ReadToEndAsync();var stderr=process.StandardError.ReadToEndAsync();if(!process.WaitForExit(45000)){process.Kill(entireProcessTree:true);process.WaitForExit();throw new Exception("Owned apphost timeout");}
             File.WriteAllText(Path.Combine(output,"apphost.log"),stdout.GetAwaiter().GetResult()+stderr.GetAwaiter().GetResult());Pass(process.ExitCode==0,"actual copied apphost");
         }
-        File.WriteAllText(Path.Combine(output,"probe.json"),JsonSerializer.Serialize(new{checks,headless,relocated,images}));
+        File.WriteAllText(Path.Combine(output,"probe.json"),JsonSerializer.Serialize(new{checks,headless,relocated,images,
+            apphostBoundary="ui-host."+r.GetProperty("kind").GetString(),apphostStatus=deferApphost?"deferred(user)":relocated?"executed":"not-applicable"}));
     }
 }

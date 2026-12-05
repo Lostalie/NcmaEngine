@@ -47,6 +47,13 @@ internal static unsafe class UiSelectionTests
             string Fingerprint(){Build();return Regex.Match(Encoding.UTF8.GetString(p.Text),"审阅指纹 ([A-F0-9]{64})").Groups[1].Value;}
             Click(15,high:24);Click(46,high:24);Check(p.UiWorkspaceActive);
             int history=f.Owner.Edit!.State.UndoCount;
+            // Both controls coexist when publication is attached; text routing must stay independent.
+            string Text(ulong high,ulong low){var item=Item(high,low);return Encoding.UTF8.GetString(p.Text.Slice((int)item.TextOffset,(int)item.TextLength));}
+            byte[] sceneBefore=f.Owner.Document.CaptureBytes(),uiBefore=File.ReadAllBytes(Path.Combine(f.Root,"assets/ui.ncmaui"));
+            Click(1,"HUD",high:142);Build();Check(Text(142,1)=="HUD"&&Text(31,600)=="1");
+            Click(600,"2");Build();Check(Text(142,1)=="HUD"&&Text(31,600)=="2");
+            Click(600,"1");Click(1,"",high:142);Build();Check(Text(142,1)==""&&Text(31,600)=="1");
+            Check(f.Owner.Edit.State.UndoCount==history&&f.Owner.Document.CaptureBytes().SequenceEqual(sceneBefore)&&File.ReadAllBytes(Path.Combine(f.Root,"assets/ui.ncmaui")).SequenceEqual(uiBefore));
             Click(601);Check(Fingerprint().Length==64);Click(603);Check(f.Value is null&&f.Owner.Edit.State.UndoCount==history); // disabled without explicit confirmation
             Click(602,Fingerprint());Click(603);Check(f.Value is null&&f.Owner.Edit.State.UndoCount==history);
             Click(604);string fingerprint=Fingerprint();Check(fingerprint.Length==64);Click(602,"wrong");Click(606);Check(f.Value is null);

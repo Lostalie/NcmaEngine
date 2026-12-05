@@ -1,5 +1,8 @@
 #include "NcmaPlugin.h"
 #include "NcmaGui.h"
+#include "NcmaPlatform.h"
+_Static_assert(sizeof(NcmaPlatformApiV1)==120 && sizeof(NcmaPlatformApiV1_1)==144 && sizeof(NcmaPlatformApiV1_2)==152, "platform original table layouts retained");
+_Static_assert(sizeof(NcmaPlatformApiV1_3)==160 && offsetof(NcmaPlatformApiV1_3,cancel_close)==152, "platform close acknowledgement additive table");
 _Static_assert(sizeof(NcmaGuiApiV1)==104 && sizeof(NcmaGuiApiV1_4)==112, "scoped toolbar additive table");
 #include "NcmaPhysics.h"
 #include "NcmaRenderer.h"

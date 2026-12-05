@@ -10,7 +10,7 @@ internal static class BlendSpaceTests
         positions.Select((p,i)=>new BlendSpaceSample(Guid.Parse($"00000000-0000-4000-8000-{i+1:000000000000}"),Guid.NewGuid(),p.X,p.Y)).ToArray());
     private static double Weight(BlendSpaceWeights w,Guid id)=>new[]{w.A,w.B,w.C}.Where(v=>v.SampleId==id).Sum(v=>v.Weight);
     private static void Valid(BlendSpaceWeights w){Check(w.Count is >=1 and <=3);var rows=new[]{w.A,w.B,w.C}.Take(w.Count).ToArray();Check(rows.All(r=>r.Weight>0&&double.IsFinite(r.Weight))&&Math.Abs(rows.Sum(r=>r.Weight)-1)<1e-10&&rows.Select(r=>r.SampleId).Distinct().Count()==w.Count);Check(rows.Any(r=>r.SampleId==w.PrimarySample&&r.ClipId==w.PrimaryClip));}
-    public static void Add(List<(string,Action)> cases,string repository)
+    public static void Add(List<(string,Action)> cases,string repository,string configuration)
     {
         cases.Add(("M6.6-A 1D exact samples/segments/domain clamps and deterministic primary",()=>{
             var d=Definition((0,0),(.25,0),(1,0)) with{Dimensions=1,AxisY=null};var p=new BlendSpaceProgram(d);
@@ -52,7 +52,7 @@ internal static class BlendSpaceTests
             var random=new Random(66);var positions=new List<(double,double)>{(0,0),(1,0),(1,1),(0,1)};for(int i=4;i<32;i++)positions.Add((random.NextDouble(),random.NextDouble()));
             var p=new BlendSpaceProgram(Definition(positions.ToArray()));double sink=0;for(int i=0;i<4096;i++)sink+=p.Evaluate((i%97)/97d,(i%83)/83d).A.Weight;
             long before=GC.GetAllocatedBytesForCurrentThread();var time=Stopwatch.GetTimestamp();for(int i=0;i<16384;i++)sink+=p.Evaluate((i%97)/97d,(i%83)/83d).A.Weight;double ms=Stopwatch.GetElapsedTime(time).TotalMilliseconds;long allocation=GC.GetAllocatedBytesForCurrentThread()-before;
-            Check(allocation==0&&sink>0);string directory=Path.Combine(repository,"out/verification/m6-6");Directory.CreateDirectory(directory);File.WriteAllText(Path.Combine(directory,"weights-"+(typeof(Program).Assembly.Location.Contains("Release")?"Release":"Debug")+".json"),JsonSerializer.Serialize(new{schema=1,samples=32,triangles=p.CopyTriangles().Length,queries=16384,allocation,milliseconds=ms,resourcePrepared=false,clockOwned=false,gpuExecuted=false,performanceAccepted=false}));
+            Check(allocation==0&&sink>0);AnimationReportPaths.WriteWeights(repository,configuration,JsonSerializer.Serialize(new{schema=1,samples=32,triangles=p.CopyTriangles().Length,queries=16384,allocation,milliseconds=ms,resourcePrepared=false,clockOwned=false,gpuExecuted=false,performanceAccepted=false}));
         }));
     }
     private static void Reconstruct(BlendSpaceWeights w,BlendSpaceDefinition d,double x,double y){double sx=0,sy=0;foreach(var c in new[]{w.A,w.B,w.C}.Take(w.Count)){var s=d.Samples.Single(s=>s.Id==c.SampleId);sx+=s.X*c.Weight;sy+=s.Y*c.Weight;}Check(Math.Abs(sx-x)<1e-8&&Math.Abs(sy-y)<1e-8,"Independent affine reconstruction");}

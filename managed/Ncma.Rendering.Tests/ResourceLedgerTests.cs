@@ -23,7 +23,7 @@ internal static unsafe partial class Program
         var query=(delegate* unmanaged[Cdecl]<ulong,uint,void*,uint,void*,uint>)(nint)BitConverter.ToInt64(table,144);
         byte* error=stackalloc byte[528];byte* api=stackalloc byte[24];new Span<byte>(api,24).Fill(0xA5);
         Pass(query(context,22,api,23,error)==(uint)PluginResult.BufferTooSmall&&new ReadOnlySpan<byte>(api,24).ToArray().All(v=>v==0xA5),"short table no write");
-        Pass(query(context,23,api,24,error)==(uint)PluginResult.AbiMismatch,"unknown query");
+        Pass(query(context,24,api,24,error)==(uint)PluginResult.AbiMismatch,"unknown query beyond target-retention service");
         Pass(query(context,22,null,24,error)==(uint)PluginResult.InvalidArgument,"null table");
         Pass(query(context,22,api,24,error)==0&&*(uint*)api==24&&*(uint*)(api+4)==1&&*(ulong*)(api+8)==1,"query22/v1");
         var read=(delegate* unmanaged[Cdecl]<ulong,ulong,void*,uint,void*,uint>)(*(nint*)(api+16));

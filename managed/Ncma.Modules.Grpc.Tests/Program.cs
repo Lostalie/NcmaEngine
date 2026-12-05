@@ -34,12 +34,13 @@ internal static partial class Program
 
     public static int Main(string[] args)
     {
+        if (args.SequenceEqual(new[] { "--no-python-apphost-partition-contract-tests" })) return NoPythonApphostPartition.RunContracts();
         int result = 1;
         try
         {
             string verificationWorkspace = VerificationWorkspace.Extract(ref args);
             bool captured = !string.Equals(Path.GetFullPath(args[0]), verificationWorkspace, StringComparison.OrdinalIgnoreCase);
-            bool noPython = args.Length >= 2 && args[1] == "--no-python-products";
+            bool noPython = args.Length >= 2 && args[1] is "--no-python-products" or "--no-python-products-non-apphost";
             preparedPythonInputs = PreparedPythonInputs.Extract(ref args, verificationWorkspace, required: captured && !noPython);
             result = Run(args, verificationWorkspace);
         }
@@ -61,10 +62,11 @@ internal static partial class Program
                 Console.WriteLine($"PASS relocated optional client: {checks} checks.");
                 return 0;
             }
-            if (args.Length == 3 && args[1] == "--no-python-products")
+            if (args.Length == 3 && args[1] is "--no-python-products" or "--no-python-products-non-apphost")
             {
-                NoPythonProducts(verificationWorkspace, args[2]);
-                Console.WriteLine($"PASS no-Python default products: {checks} checks.");
+                var partition = args[1] == "--no-python-products-non-apphost" ? new NoPythonApphostPartition() : null;
+                NoPythonProducts(verificationWorkspace, args[2], partition);
+                Console.WriteLine(partition is null ? $"PASS no-Python default products: {checks} checks." : $"PASS supplemental no-Python retained checks: {checks}; originalSuiteAccepted=false.");
                 return 0;
             }
             if (args.Length == 2 && args[1] == "--host-negatives")

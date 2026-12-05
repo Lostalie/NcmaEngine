@@ -29,12 +29,12 @@ internal static unsafe partial class Program
             [Link(a.Id,"pose",blend.Id,"a"),Link(b.Id,"pose",blend.Id,"b"),Link(value.Id,"value",blend.Id,"weight"),Link(blend.Id,"pose",output.Id,"pose")],[],[]);
     }
     private sealed class GraphFailure(Action<World> action):IWorldSystem {public void FixedUpdate(World world,double delta)=>action(world);}
-    private static void TestAnimatorScenes(RendererSession renderer,ref ulong frame,string native,string output)
+    private static void TestAnimatorScenes(RendererSession renderer,ref ulong frame,string native,string output,RenderingApphostPartition? partition=null)
     {
 
         using var playerRunOwner0 = new Ncma.Player.App.PlayerRunner();
         TestGraphRootRecipes(output);
-        TestMontageScenes(renderer,ref frame,native,output);
+        TestMontageScenes(renderer,ref frame,native,output,partition);
         native=Path.GetDirectoryName(native)!;
         string path=Path.Combine(native,"NcmaAnimationKernel.dll");using var kernel=new PoseKernel(path,Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))),blendSupport:true);
         var f=new SkinFixture(output);var graph=AnimatorGraph(f);string graphPath=Path.Combine(f.Root,"assets/character.ncmaanim");

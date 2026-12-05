@@ -7,6 +7,7 @@ namespace Ncma.Rendering.Scene;
 using Vector3 = System.Numerics.Vector3;
 
 public readonly record struct SceneRenderCosts(double ExtractionMilliseconds, double EncodeMilliseconds, int GeometryDraws, int ShadowDraws, bool GpuSubmitted);
+public enum SceneSubmissionOutcome { None, NoCamera, Empty, Backpressure, Submitted }
 public readonly record struct AnimationPresentationStamp(Guid WorldId,Guid PublicationId,ulong Tick,ulong RendererFrame,ulong PoseGeneration,int GeometryDraws,int ShadowDraws);
 // Application owns shared cache and independent Edit/Play sessions. No reference resources are created.
 public sealed partial class SceneRenderSession : IDisposable
@@ -51,6 +52,8 @@ public sealed partial class SceneRenderSession : IDisposable
     private readonly int _owner = Environment.CurrentManagedThreadId;
     public IReadOnlyList<SceneRenderDiagnostic> Diagnostics => _readDiagnostics;
     public SceneRenderCosts Costs { get; private set; }
+    public SceneSubmissionOutcome SubmissionOutcome { get; private set; }
+    public ulong SubmissionFrame { get; private set; }
     public RenderSceneView? View { get; private set; }
     public CompiledRenderGraph? Plan { get { Verify(); return _pipeline?.Plan; } }
     // Trusted diagnostic only; no normal frame readback and no Agent capability grants this operation.
@@ -126,6 +129,7 @@ public sealed partial class SceneRenderSession : IDisposable
     public bool Submit(ulong frame, uint width, uint height, Guid sceneCamera, SceneCameraView? browserCamera = null,
         float exposure = 1, float ambient = .03f, SceneShadowSettings? shadow = null, GpuViewTarget? target = null, Vector2 origin = default, Vector4 clear = default)
     {
+        Verify();SubmissionOutcome=SceneSubmissionOutcome.None;SubmissionFrame=frame;
         RequireExchangeReady();if(_environmentPreparing||_pendingAnimationBinding)throw new InvalidOperationException("Cannot submit before presentation preparation/binding completes.");VerifyPreparedEnvironment();VerifyPreparedPostProcess();ObserveShadowSelection(); _animationStamp=null;long time = Stopwatch.GetTimestamp();
         IReadOnlyDictionary<Guid,TransformData>? transforms=null;
         if(_interpolateTransforms && _play is not null) {
@@ -137,9 +141,9 @@ public sealed partial class SceneRenderSession : IDisposable
         for(int i=0;i<view.Diagnostics.Count;i++) _diagnostics.Add(view.Diagnostics[i]);
         for(int i=0;i<_resources.Diagnostics.Count;i++) _diagnostics.Add(_resources.Diagnostics[i]);
         if(_animation is not null)for(int i=0;i<_animation.Diagnostics.Count;i++)_diagnostics.Add(_animation.Diagnostics[i]);
-        if (view.Camera is not { } camera) { Costs = new(extraction, 0, 0, 0, false); return false; }
+        if (view.Camera is not { } camera) { SubmissionOutcome=SceneSubmissionOutcome.NoCamera;Costs = new(extraction, 0, 0, 0, false); return false; }
         // Pure empty/2D scenes have no pipeline/shadow/HDR initialization. Application may clear via its lightweight path.
-        if (view.Geometry.Count == 0 && view.ShadowCasters.Count == 0) { Costs = new(extraction, 0, 0, 0, false); return false; }
+        if (view.Geometry.Count == 0 && view.ShadowCasters.Count == 0) { SubmissionOutcome=SceneSubmissionOutcome.Empty;Costs = new(extraction, 0, 0, 0, false); return false; }
         VerifyPreparedShadows();
         time = Stopwatch.GetTimestamp(); bool shadows = SceneShadowPipelinePolicy.EffectiveShadows(_shadowPrepared,view.PrimaryLight is { Data.CastShadow: true });
         Vector3 toLight = view.PrimaryLight is { } light ? -light.Direction : Vector3.UnitY;
@@ -147,7 +151,7 @@ public sealed partial class SceneRenderSession : IDisposable
         var lightVP = ShadowVolume.Create(camera, toLight,settings.Distance);
         int geo = _resources.Encode(view.Geometry, camera.ViewProjection, null, _geometry, _diagnostics, view.PrimaryLight?.Data.LayerMask??uint.MaxValue);
         int casters = shadows ? _resources.Encode(view.ShadowCasters, camera.ViewProjection, lightVP, _casters, _diagnostics) : 0;
-        if (geo == 0 && casters == 0) { Costs = new(extraction, Stopwatch.GetElapsedTime(time).TotalMilliseconds, 0, 0, false); return false; }
+        if (geo == 0 && casters == 0) { SubmissionOutcome=SceneSubmissionOutcome.Empty;Costs = new(extraction, Stopwatch.GetElapsedTime(time).TotalMilliseconds, 0, 0, false); return false; }
         uint w = Math.Max(1, (uint)(width * camera.Data.ViewportWidth)), h = Math.Max(1, (uint)(height * camera.Data.ViewportHeight));
         if(_postRuntime is not null) {
             if(!_postReady||_postViewEmpty||_pipeline is null||_width!=w||_height!=h||_shadows!=shadows||_postInputExposure!=exposure||_ambient!=ambient)
@@ -178,6 +182,7 @@ public sealed partial class SceneRenderSession : IDisposable
             long skinStarted=Stopwatch.GetTimestamp();bool updated=_resources.UpdateAnimation(_renderer,_animation,frame);
             SkinAbiMilliseconds=Stopwatch.GetElapsedTime(skinStarted).TotalMilliseconds;
             if(!updated) {
+                SubmissionOutcome=SceneSubmissionOutcome.Backpressure;
                 SkinBackpressureFrames++; Costs = new(extraction,encoding,geo,casters,false);return false;
             }
         }
@@ -185,6 +190,7 @@ public sealed partial class SceneRenderSession : IDisposable
             settings, target, new(origin.X + width * camera.Data.ViewportX, origin.Y + height * camera.Data.ViewportY, w, h), clear);
         _submittedFrame=frame;_submittedPose=_animation?.Costs.PoseGeneration??0;
         if(_animation is not null)_animationStamp=new(WorldId,_publication,_world.Tick,frame,_submittedPose,geo,casters);
+        SubmissionOutcome=SceneSubmissionOutcome.Submitted;
         Costs = new(extraction, encoding, geo, casters, true); return true;
     }
     // User click only. No GPU readback or per-frame CPU skinning. Animated bounds use the

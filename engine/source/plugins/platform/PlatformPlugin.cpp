@@ -275,6 +275,13 @@ uint32_t NCMA_CALL RequestClose(uint64_t context, uint64_t handle, NcmaErrorV1* 
         glfwSetWindowShouldClose(window->pointer, GLFW_TRUE); return NCMA_OK;
     });
 }
+uint32_t NCMA_CALL CancelClose(uint64_t context, uint64_t handle, NcmaErrorV1* error) noexcept
+{
+    return NcmaPlugin::Guard(error, [&]() -> uint32_t {
+        auto valid = ValidateWindow(context, handle, error); if (valid) return valid;
+        glfwSetWindowShouldClose(window->pointer, GLFW_FALSE); return NCMA_OK;
+    });
+}
 uint32_t NCMA_CALL Wait(uint64_t context, double seconds, NcmaErrorV1* error) noexcept
 {
     return NcmaPlugin::Guard(error, [&]() -> uint32_t {
@@ -352,12 +359,17 @@ extern "C" NCMA_EXPORT uint32_t NCMA_CALL ncma_plugin_get_api(uint32_t major, ui
 {
     const NcmaPlatformApiV1 api{{sizeof(NcmaPlatformApiV1), 1, 0, NCMA_PLATFORM, 0, Initialize, Shutdown, Status, ReadDiagnostic},
         PlatformCreateWindow, DestroyWindow, Poll, GetWindowState, SetTitle, SetIcon, RequestClose, Wait};
-    if(minor==1||minor==2) {
+    if(minor==1||minor==2||minor==3) {
         NcmaPlatformApiV1_1 extended{api,CreatePrecisionWait,PrecisionWait,DestroyPrecisionWait};
         extended.base.module.struct_size=sizeof(extended);extended.base.module.minor=1;
-        if(minor==2) {
+        if(minor==2||minor==3) {
             NcmaPlatformApiV1_2 pixels{extended,CreatePixelWindow};
             pixels.base.base.module.struct_size=sizeof(pixels);pixels.base.base.module.minor=2;
+            if(minor==3) {
+                NcmaPlatformApiV1_3 closing{pixels,CancelClose};
+                closing.base.base.base.module.struct_size=sizeof(closing);closing.base.base.base.module.minor=3;
+                return NcmaPlugin::CopyApi(major,minor,output,capacity,error,closing,3);
+            }
             return NcmaPlugin::CopyApi(major,minor,output,capacity,error,pixels,2);
         }
         return NcmaPlugin::CopyApi(major,minor,output,capacity,error,extended,1);

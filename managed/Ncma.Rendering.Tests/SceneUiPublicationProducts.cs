@@ -5,7 +5,7 @@ using Ncma.Application;
 
 internal static unsafe partial class Program
 {
-    private static void SceneUiPublicationProducts(string repo,string runtime,string output,Action<bool,string> pass,string probeName="scene-ui-publication")
+    private static void SceneUiPublicationProducts(string repo,string runtime,string output,Action<bool,string> pass,string probeName="scene-ui-publication",RenderingApphostPartition? partition = null,string partitionFixture="publication")
     {
         string configuration=new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         using var products=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(repo,"out/verification/m2-7",configuration,"packages.json")));
@@ -33,6 +33,7 @@ internal static unsafe partial class Program
                 var probe=new ProcessStartInfo("dotnet"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
                 foreach(string arg in new[]{typeof(Program).Assembly.Location,"--environment-product-child",request})probe.ArgumentList.Add(arg);
                 Run(probe,Path.Combine(evidence,"child.log"),0);
+                RenderingApphostPartition.Actual(partition,"products."+partitionFixture+"."+kind,()=>{
                 var cli=new ProcessStartInfo(Path.Combine(dest,kind=="editor"?"NcmaEngine.exe":"NcmaPlayer.exe")){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
                 foreach(string arg in new[]{"--project",project})cli.ArgumentList.Add(arg);
                 foreach(string arg in kind=="editor"?new[]{"--smoke-test","--frames","2"}:new[]{"--ticks","2","--report",Path.Combine(evidence,"apphost.json")})cli.ArgumentList.Add(arg);
@@ -73,6 +74,7 @@ internal static unsafe partial class Program
                     if(kind is "null" or "nullPhysics")denied.ArgumentList.Add("--headless");Run(denied,Path.Combine(evidence,"unregistered-ui.log"),kind=="editor"?4:7);
                     if(kind!="editor"){using var refused=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(evidence,"unregistered-ui.json")));pass(refused.RootElement.GetProperty("tick").GetUInt64()==0&&refused.RootElement.GetProperty("modules").GetArrayLength()==0,"unregistered HUD refused before solver/native/gameplay; no automatic route authority");}
                 }
+                });
             }finally{foreach(var pin in pins)pin.Dispose();}
             using var loaded=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(evidence,"loaded-product-assemblies.json")));
             if(kind!="editor")pass(!loaded.RootElement.EnumerateArray().Any(a=>a.GetProperty("name").GetString() is {} n&&(n.StartsWith("Ncma.Editor",StringComparison.Ordinal)||n.Contains("Mcp",StringComparison.Ordinal)||n=="Ncma.Gui")),"Player stays independent of Editor/MCP/GUI");

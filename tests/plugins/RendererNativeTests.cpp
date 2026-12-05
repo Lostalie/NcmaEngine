@@ -107,7 +107,10 @@ int main(int argc,char** argv) {
         NcmaUiTargetApiV1 uiTargets{};
         Check(latest.query_scene_render(renderModule,7,&uiTargets,sizeof(uiTargets)-1,&error)==NCMA_BUFFER_TOO_SMALL&&error.required_bytes==72,"Short UI target API");
         Check(latest.query_scene_render(renderModule,7,&uiTargets,sizeof(uiTargets),&error)==NCMA_OK&&uiTargets.version==1&&uiTargets.capabilities==7,"UI target API negotiation");
-        Check(latest.query_scene_render(renderModule,23,&scene,sizeof(scene),&error)==NCMA_ABI_MISMATCH,"Unknown scene service version");
+        Check(latest.query_scene_render(renderModule,24,&scene,sizeof(scene),&error)==NCMA_ABI_MISMATCH,"Unknown scene service version beyond target retention");
+        NcmaTargetRetentionApiV1 retention{};
+        Check(latest.query_scene_render(renderModule,23,&retention,sizeof(retention)-1,&error)==NCMA_BUFFER_TOO_SMALL&&error.required_bytes==24&&!retention.retain,"Short retention API leaves output unchanged");
+        Check(latest.query_scene_render(renderModule,23,&retention,sizeof(retention),&error)==NCMA_OK&&retention.struct_size==24&&retention.version==1&&retention.capabilities==1&&retention.retain,"Target retention exact API negotiation");
         NcmaShaderApiV1 shaders{};
         Check(latest.query_scene_render(renderModule,8,&shaders,31,&error)==NCMA_BUFFER_TOO_SMALL&&error.required_bytes==32,"Short shader API");
         Check(latest.query_scene_render(renderModule,8,&shaders,32,&error)==NCMA_OK&&shaders.version==1&&shaders.capabilities==1&&shaders.compile&&shaders.validate_preparation,"Shader query8 actual API");

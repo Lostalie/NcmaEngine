@@ -102,12 +102,15 @@ internal sealed unsafe partial class EditorPresenter
         Panel(91,"菜单",Math.Min(_geometry.Status.Width-width-6,Math.Max(6,_geometry.Objects.Width)),48,width,Math.Min(340,_geometry.Status.Y-54));
         var overlay=_items[^1];overlay.Value=2;_items[^1]=overlay;
         int menu=_activeMenu;bool all=_geometry.Status.Width<1100&&menu==5;
-        if(menu==7||all){Button(3,"新建场景","new",writable);Button(40,"打开场景…","browse_open",writable&&filePicker is not null);Button(5,"保存场景","save",writable);Button(41,"场景另存为…","browse_save",writable&&filePicker is not null);Add(GuiItemKind.Button,24,40,"文件路径与替换确认",new("workspace_files"));}
+        if(menu==7||all){
+            if(_uiMode&&_ui is not null){UiButton(620,"新建 UI…","ui_choose_new",enabled:filePicker is not null);UiButton(621,"打开 UI…","ui_choose_open",enabled:filePicker is not null);UiButton(622,"保存 UI 草稿 / 校验文件","ui_save",enabled:_ui.DocumentId!=Guid.Empty&&!_uiTest);UiButton(623,"UI 文档、权限与发布","ui_files");}
+            else{Button(3,"新建场景","new",writable);Button(40,"打开场景…","browse_open",writable&&filePicker is not null);Button(5,"保存场景","save",writable);Button(41,"场景另存为…","browse_save",writable&&filePicker is not null);Add(GuiItemKind.Button,24,40,"文件路径与替换确认",new("workspace_files"));}
+        }
         if(menu==0||all){Add(GuiItemKind.Label,3,labelId++,"当前项目："+(string.IsNullOrWhiteSpace(projectName)?"未命名项目":BoundMessage(projectName.Trim(),80)));Add(GuiItemKind.Label,3,labelId++,"项目热切换尚未实现。");}
         if(menu==1||all){Button(6,"撤销","undo",writable&&_page!.State.UndoCount>0);Button(7,"重做","redo",writable&&_page!.State.RedoCount>0);}
         if(menu==2||all){Add(GuiItemKind.Button,24,41,"本机偏好",new("preferences_toggle"),enabled:preferences is not null);Add(GuiItemKind.Button,24,42,"动作动画实验室",new("animation_toggle"),enabled:animationPreview is not null);Add(GuiItemKind.Button,24,43,"角色调试",new("character_toggle"),enabled:_characters is not null);}
         if(menu==3||all){Button(16,"暂停","pause",_page!.Play?.State==PlayState.Running);Button(17,"继续","resume",_page.Play?.State==PlayState.Paused);Button(18,"固定步单步","step",_page.Play?.State==PlayState.Paused);Button(19,"重新运行","restart",_page.Play is not null);Button(20,"重载已配置 C# 逻辑","reload",gameplayAssembly is not null);Add(GuiItemKind.Button,14,1,"独立浏览相机",new("browser_camera"));Add(GuiItemKind.Button,14,2,"使用选中场景相机",new("scene_camera",_page.Selected?.Id??Guid.Empty),enabled:_page.Selected?.Components.Any(c=>c.TypeId==Ncma.Scene.Rendering.CameraData.TypeId)==true);if(projectRoot is not null)Add(GuiItemKind.Button,14,3,"刷新渲染资源",new("render_refresh"));BuildBrowserControls();}
-        if(menu==4||menu==5||all)Add(GuiItemKind.Button,24,44,_showAiTools?"隐藏 AI 工具侧栏":"显示 AI 工具侧栏",new("workspace_ai"));
+        if(menu==4||menu==5||all)Add(GuiItemKind.Button,24,44,(_uiMode?_uiLayout.ShowAi:_showAiTools)?"隐藏 AI 工具侧栏":"显示 AI 工具侧栏",new("workspace_ai"));
         if(menu==4||all)AiMenuEntry();
         if(menu==2||all)ExtensionMenuEntry();
         if(menu==2||menu==5||all)Add(GuiItemKind.Button,24,46,_uiMode?"场景工作区":"UI 创作工作区",new("ui_switch"),enabled:_ui is not null);

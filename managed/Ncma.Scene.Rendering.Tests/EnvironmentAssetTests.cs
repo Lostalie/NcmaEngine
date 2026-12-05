@@ -54,7 +54,7 @@ internal static partial class Program
         internal RuntimeAssetSnapshot Prepare(bool strict = true) => RuntimeAssetLoader.Prepare(Root, Project, [Ref(Id, AssetKind.Environment)], strict);
     }
     private static RuntimeEnvironmentAsset EnvironmentAsset(RuntimeAssetLease lease, Guid id) => (RuntimeEnvironmentAsset)lease.Require(id, AssetKind.Environment);
-    private static void RegisterEnvironmentAssetTests(List<(string Name, Action Run)> tests)
+    private static void RegisterEnvironmentAssetTests(List<(string Name, Action Run)> tests, SceneApphostPartition? partition = null)
     {
         tests.AddRange(new (string, Action)[] {
             ("M7.3-C1 descriptor independent closed roundtrip", () => {
@@ -257,6 +257,7 @@ internal static partial class Program
             }),
             ("M7.3-C2-C Editor apphost invalid dependency does not start gameplay or render", () => {
                 var f = new AssetFixture(); var e = new EnvironmentFixture(); var scene = f.Scene(); scene.SetComponent(scene.CreateObject("Environment"), e.Configuration); var options = f.Player(scene);
+                SceneApphostPartition.Actual(partition, "editor.invalid-dependency", () => {
                 var repository = new DirectoryInfo(AppContext.BaseDirectory); while (repository is not null && !File.Exists(Path.Combine(repository.FullName, "Build.bat"))) repository = repository.Parent;
                 string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
                 string exe = Path.Combine(repository!.FullName, "managed/Ncma.Editor.App/bin", configuration, "net8.0/NcmaEngine.exe");
@@ -267,6 +268,7 @@ internal static partial class Program
                 if (!process.WaitForExit(15000)) throw new Exception("Formal Editor pending preflight timed out.");
                 string text = stdout.GetAwaiter().GetResult() + stderr.GetAwaiter().GetResult();
                 Check(process.ExitCode == 2 && text.Contains("invalid_configuration: Invalid plugin root or count.", StringComparison.Ordinal) && !text.Contains("candidate_dx11_scene frames=",StringComparison.Ordinal), text);
+                });
             })
         });
     }

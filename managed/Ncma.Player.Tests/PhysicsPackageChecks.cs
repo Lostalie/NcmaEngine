@@ -5,7 +5,7 @@ using Ncma.Application;
 
 internal static class PhysicsPackageChecks
 {
-    internal static void Run(JsonElement index,string output)
+    internal static void Run(JsonElement index,string output,PlayerApphostPartition? partition = null)
     {
         foreach(bool headless in new[]{true,false}){
             string key=headless?"playerNullPhysics":"playerDx11Physics";
@@ -31,14 +31,21 @@ internal static class PhysicsPackageChecks
             // of silently changing the checked deployment's manifest or sample assets.
             string game=Path.Combine(moved,"physics-project.ncmaproject");File.WriteAllBytes(game,JsonSerializer.SerializeToUtf8Bytes(config with{PhysicsEnabled=true,StartupScene="sample/"+config.StartupScene,GameplayAssembly="sample/"+config.GameplayAssembly},options));
             string report=Path.Combine(output,key+".json");
+            PlayerApphostPartition.Actual(partition, headless ? PlayerApphostCheck.PhysicsNull : PlayerApphostCheck.PhysicsDx11, () => {
             Check(Launch(moved,game,report,headless)==0,"Checked physical Player apphost failed");
             using var result=JsonDocument.Parse(File.ReadAllBytes(report));
             Check(result.RootElement.GetProperty("modules").EnumerateArray().Any(m=>m.GetProperty("id").GetString()=="ncma.physics"),"Explicit solver not loaded");
             Check(headless?result.RootElement.GetProperty("tick").GetUInt64()==2:result.RootElement.GetProperty("tick").GetUInt64()>=2,"Physical Player tick contract");
+            });
             byte[] bytes=File.ReadAllBytes(Path.Combine(moved,"plugins/NcmaPhysics.dll"));bytes[0]^=1;File.WriteAllBytes(Path.Combine(moved,"plugins/NcmaPhysics.dll"),bytes);
-            Check(Launch(moved,game,Path.Combine(output,key+"-tampered.json"),headless)==3,"Tampered solver was not rejected by the actual apphost");
+            // Keep the manifest rejection independently reachable when process gates are deferred.
+            bool rejected=false;try{DeploymentManifest.Validate(moved);}catch(ArgumentException){rejected=true;}
+            Check(rejected,"Tampered solver manifest accepted");
+            PlayerApphostPartition.Actual(partition, headless ? PlayerApphostCheck.PhysicsNullTamper : PlayerApphostCheck.PhysicsDx11Tamper, () =>
+                Check(Launch(moved,game,Path.Combine(output,key+"-tampered.json"),headless)==3,"Tampered solver was not rejected by the actual apphost"));
         }
-        Console.WriteLine("PASS explicit relocated Null/DX11 physics variants, unchanged base bytes, optional solver and tamper rejection");
+        Console.WriteLine(partition is null ? "PASS explicit relocated Null/DX11 physics variants, unchanged base bytes, optional solver and tamper rejection" :
+            "PASS physics package metadata/base-byte/copy/tamper checks only; actual EXE and process reports DEFERRED(user)");
     }
     private static int Launch(string root,string project,string report,bool headless){
         var start=new ProcessStartInfo(Path.Combine(root,"NcmaPlayer.exe")){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};

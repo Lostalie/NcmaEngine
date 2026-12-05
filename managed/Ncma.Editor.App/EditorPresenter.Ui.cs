@@ -48,28 +48,33 @@ internal sealed unsafe partial class EditorPresenter
         _uiDepth.Clear();var rows=new List<UiElement>();if(_uiDefinition is not null){var children=_uiDefinition.Elements.Where(e=>e.Parent!=Guid.Empty).GroupBy(e=>e.Parent).ToDictionary(g=>g.Key,g=>g.OrderBy(e=>e.Order).ToArray());Walk(_uiDefinition.Elements.Single(e=>e.Id==_uiDefinition.Root),0);void Walk(UiElement e,int depth){_uiDepth[e.Id]=depth;rows.Add(e);foreach(var child in children.GetValueOrDefault(e.Id,[]))Walk(child,depth+1);}}
         _uiLayers=rows.ToArray();foreach(var id in _uiRows.Keys.Where(id=>!_uiDepth.ContainsKey(id)).ToArray())_uiRows.Remove(id);_uiOffset=Math.Min(_uiOffset,Math.Max(0,(_uiLayers.Length-1)/32*32));
     }
-    private void CancelUi(){_ui?.Cancel();_uiGesture=null;_uiActiveInput=null;_uiTextEdit=null;_uiPan=_uiMarquee=false;if(_uiPreview?.Runtime is {} runtime&&_uiPreview.Prepared){runtime.Input(runtime.Stamp,[new(UiInputKind.FocusLost,++_uiSequence,default)]);}}
+    private void CancelUi(){CancelUiLayout();_uiNavigation=null;_ui?.Cancel();_uiGesture=null;_uiActiveInput=null;_uiTextEdit=null;_uiPan=_uiMarquee=false;if(_uiPreview?.Runtime is {} runtime&&_uiPreview.Prepared){runtime.Input(runtime.Stamp,[new(UiInputKind.FocusLost,++_uiSequence,default)]);}}
     private GuiFrame BuildUi(ulong frameId)
     {
         var ui=_ui!;ulong label=41000;bool writable=ui.Writable&&!_uiTest;
-        if(_uiFocusCanvas)Viewport=(8,90,Math.Max(1,_geometry.Status.Width-16),Math.Max(1,_geometry.Status.Y-98));
-        Viewport=(Viewport.X,Viewport.Y+32,Viewport.Width,Math.Max(1,Viewport.Height-32));
+        ArrangeUiWorkspace(_geometry.Status.Width,_geometry.Status.Y+28);
+        BuildUiToolbar(ref label);
         if(!_uiFocusCanvas){
         Region(201,"UI 图层",_geometry.Objects);
         Add(GuiItemKind.Label,30,label++,ui.Path??"尚未打开 .ncmaui");
         UiButton(1,"新建 / 打开 / 审批","ui_files");
         if(_uiDefinition is not null){
-            var all=_uiLayers;
-            foreach(var e in all.Skip(_uiOffset).Take(32))Add(GuiItemKind.SelectionButton,31,10000+Row(e.Id),( _uiController.Selection.Contains(e.Id)?"[x] ":"[ ] ")+new string(' ',Depth(e)*2)+e.Name+(e.Locked?" [锁定]":""),new("ui_select",Operation:new UiIntent(ui.Stamp,e.Id)));
+            // Layer controls use their own domain; (31, 600) belongs to HUD publication.
+            Add(GuiItemKind.Text,142,1,"搜索 UI 图层",new("ui_search",Operation:new UiIntent(ui.Stamp)),_uiSearch);
+            var all=VisibleUiLayers();
+            foreach(var e in all.Skip(_uiOffset).Take(32)){
+                ulong row=Row(e.Id);
+                Add(GuiItemKind.Button,141,row,_uiCollapsed.Contains(e.Id)?"▸":"▾",new("ui_collapse",Operation:new UiIntent(ui.Stamp,e.Id)),enabled:_uiLayers.Any(child=>child.Parent==e.Id)&&_uiSearch.Length==0);Line();
+                Add(GuiItemKind.SelectionButton,31,10000+row,(_uiController.Selection.Contains(e.Id)?"[x] ":"[ ] ")+new string(' ',Depth(e)*2)+e.Name+(e.Locked?" [锁定]":"")+(e.Visible?"":" [隐藏]"),new("ui_select",Operation:new UiIntent(ui.Stamp,e.Id)));
+            }
             UiButton(2,"上一页","ui_previous");Line();UiButton(3,"下一页","ui_next",enabled:_uiOffset+32<all.Length);
-            foreach(var kind in new[]{UiKind.Rectangle,UiKind.Text,UiKind.Image,UiKind.Button,UiKind.Slider,UiKind.TextInput,UiKind.ScrollView,UiKind.Group})UiButton(20+(ulong)kind,"+ "+kind,"ui_add",kind,enabled:writable&&(kind!=UiKind.Image||ui.Resources.Images.Count>0));
+            foreach(var kind in new[]{UiKind.Frame,UiKind.Rectangle,UiKind.Text,UiKind.Image,UiKind.Button,UiKind.Slider,UiKind.TextInput,UiKind.ScrollView,UiKind.Group})UiButton(20+(ulong)kind,"+ "+kind,"ui_add",kind,enabled:writable&&(kind!=UiKind.Image||ui.Resources.Images.Count>0));
         }
         End();
         }
-        Region(202,"UI 画布",new(Viewport.X-8,Viewport.Y-74,Viewport.Width+16,Viewport.Height+82));
+        Region(202,"UI 工作台",_uiCanvasRect);
         var canvasPanel=_items[^1];canvasPanel.Value=4;_items[^1]=canvasPanel;
-        UiButton(4,"场景工作区","ui_switch");Line();UiButton(5,_uiTest?"退出独立测试":"独立测试","ui_test",enabled:ui.DocumentId!=Guid.Empty&&_uiPreview?.Prepared==true&&!ui.HasDraft);
-        Line();UiButton(87,_uiFocusCanvas?"恢复面板":"聚焦画布","ui_focus_workspace");
+        Add(GuiItemKind.Label,30,label++,(_uiDefinition?.Name??"未打开 UI 文档")+(_uiTest?" · 隔离预览":" · 作者画布"));
         if(ui.DocumentId!=Guid.Empty&&_uiPreview?.Prepared!=true)Add(GuiItemKind.Label,30,label++,"UI 预览不可用："+(_uiPreview?.RecoveryRequired==true?"资源恢复待明确关闭，不能自动重试":_uiPreview is null?"图形预览服务未启用":LastMessage.Length>0?LastMessage:"请批准文档需要的字体/图像资源。"));
         _uiCanvasEndIndex=_items.Count;End();
         if(!_uiFocusCanvas){
@@ -102,13 +107,10 @@ internal sealed unsafe partial class EditorPresenter
                 UiButton(9,"删除确认的 UI 子树","ui_delete",e.Id,writable&&Guid.TryParse(_uiDelete,out var id)&&id==e.Id&&e.Id!=_uiDefinition.Root);
                 void Field(ulong id,string name,string field,string value,bool enabled)=>Add(GuiItemKind.Text,31,id,name,new("ui_field",e.Id,field,Operation:new UiIntent(ui.Stamp,e)),value,enabled:enabled&&Encoding.UTF8.GetByteCount(value)<=1023);
             }
-            if(selected.Length>1){var elements=_uiController.TopSelection();bool edit=writable&&elements.All(e=>e.Id!=_uiDefinition.Root&&!_uiController.Locked(e.Id));bool mixed=elements.Select(e=>e.Style.Opacity).Distinct().Count()>1;
-                Add(GuiItemKind.Label,30,label++,mixed?"Opacity 混合值；修改会统一设置":"共享样式");
-                Add(GuiItemKind.Number,31,420,"Opacity",new("ui_field",Field:"Opacity",Operation:new UiIntent(ui.Stamp,elements)),number:elements[0].Style.Opacity,min:0,max:1,enabled:edit);
-                Add(GuiItemKind.Checkbox,31,421,"Visible（混合时统一设置）",new("ui_field",Field:"Visible",Operation:new UiIntent(ui.Stamp,elements)),number:elements.All(e=>e.Visible)?1:0,max:1,enabled:edit);
-            }
+            if(selected.Length>1)BuildUiMixedInspector(writable,ref label);
         }
         End();
+        if(_uiShelf){
         Region(204,"UI 资源 / 文档",_geometry.Assets);
         Add(GuiItemKind.Text,31,10,"项目相对 .ncmaui 路径",new("ui_path",Operation:new UiIntent(ui.Stamp)),_uiPath);
         UiButton(11,"审阅新建","ui_review_new",enabled:!_page!.State.Frozen&&!ui.HasDraft);Line();UiButton(12,"审阅打开","ui_review_open",enabled:!ui.HasDraft);
@@ -143,6 +145,7 @@ internal sealed unsafe partial class EditorPresenter
         Add(GuiItemKind.Label,30,label++,"拖拽：移动/调整/旋转；Ctrl 多选；Shift 框选；空格/中键平移；滚轮缩放；Esc 取消。\n自动布局使用图层排序；Hug/Fill 调整前需显式切为 Fixed。");
         foreach(var text in _uiObservations)Add(GuiItemKind.Label,30,label++,text);foreach(var text in _messages.TakeLast(4))Add(GuiItemKind.Label,30,label++,text);End();
         }
+        }
         if(!_uiFocusCanvas&&_geometry.Ai.Width>0){Region(93,"AI 工具",_geometry.Ai,AiHeaderStatus);Add(GuiItemKind.Label,30,label++,"AI可选产品通过模型工作区生成UI草稿，须精确外发和原文件写审批。没有远程任意UI写入口。MCP审批请返回场景工作区，切换不授予权限。");var authorization=_authorizationController.Capture();Add(GuiItemKind.Label,30,label++,"MCP: "+(authorization is not null?"本机端点启用":"关闭 / 默认拒绝"));if(authorization is not null){Add(GuiItemKind.Label,30,label++,authorization.Endpoint.DescriptorPath);foreach(var connection in authorization.Endpoint.Connections.Take(4))Add(GuiItemKind.Label,30,label++,$"{connection.ClientName}: paired={connection.Paired}; connected={connection.Connected}");foreach(var grant in authorization.Grants.Take(4))Add(GuiItemKind.Label,30,label++,$"Grant {grant.ConnectionId}: {grant.RemainingSeconds}s");}UiButton(85,"返回场景审批","ui_switch");End();}
         Region(94,"状态",_geometry.Status);Add(GuiItemKind.Label,30,label++,$"UI | {(ui.HasDraft?"草稿未提交":ui.Writable?"精确文件可写":"只读")} | {(_uiTest?"隔离测试":"编辑")} | 缩放 {_uiController.Zoom:P0} | Play {_page!.Play?.State.ToString()??"未运行"}");End();WorkspaceMenu(ref label,!_page.State.Frozen&&!_page.State.EditBusy);
         BuildWorkflows(_geometry.Status.Width,_geometry.Status.Y+28,ref label);
@@ -150,7 +153,7 @@ internal sealed unsafe partial class EditorPresenter
         BuildExtensions(_geometry.Status.Width,_geometry.Status.Y+28,ref label);
         if (_showKeepPlay) BuildKeepPlayChanges(_geometry.Status.Width,_geometry.Status.Y+28,ref label);
         if (_showSchedule) BuildSchedule(_geometry.Status.Width,_geometry.Status.Y+28,ref label);
-        if(!_uiFocusCanvas)WorkspaceSplitters();_frame=new(){StructSize=(uint)Marshal.SizeOf<GuiFrame>(),Frame=frameId,ViewGeneration=_generation,DocumentGeneration=_page.Stamp.Generation,Revision=_page.Stamp.Revision,ItemCount=(uint)_items.Count,TextBytes=(uint)_text.Count};return _frame;
+        if(!_uiFocusCanvas)UiWorkspaceSplitters();BuildUiNavigationReview(ref label);_frame=new(){StructSize=(uint)Marshal.SizeOf<GuiFrame>(),Frame=frameId,ViewGeneration=_generation,DocumentGeneration=_page.Stamp.Generation,Revision=_page.Stamp.Revision,ItemCount=(uint)_items.Count,TextBytes=(uint)_text.Count};return _frame;
         int Depth(UiElement e)=>_uiDepth[e.Id];
         ulong Row(Guid id){if(!_uiRows.TryGetValue(id,out var row))_uiRows.Add(id,row=++_uiRowId);return row;}
     }
@@ -160,7 +163,8 @@ internal sealed unsafe partial class EditorPresenter
         int first=_items.Count;
         float x=Viewport.X+_uiController.Pan.X,y=Viewport.Y+_uiController.Pan.Y,width=_uiWidth/_uiDpi*_uiController.Zoom,height=_uiHeight/_uiDpi*_uiController.Zoom;
         Add(GuiItemKind.OverlayBegin,30,91,"");var clip=_items[^1];clip.Rect[0]=Viewport.X;clip.Rect[1]=Viewport.Y;clip.Rect[2]=Viewport.Width;clip.Rect[3]=Viewport.Height;_items[^1]=clip;
-        _items.Add(GuiItem.CachedImage(31,90,token,x,y,width,height,true));_actions.Add((31,90),new("ui_canvas",Operation:new UiIntent(_ui!.Stamp)));
+        _items.Add(GuiItem.CachedImage(31,89,token,x,y,width,height,false));
+        Add(GuiItemKind.CanvasInput,31,90,"",new("ui_canvas",Operation:new UiIntent(_ui!.Stamp)));SetRect(Viewport.X,Viewport.Y,Viewport.Width,Viewport.Height);
         ulong line=1000;
         foreach(var guide in _uiGesture?.Guides??[]){var data=new List<string>();Segment(guide.Start*_uiController.Zoom+_uiController.Pan,guide.End*_uiController.Zoom+_uiController.Pan,data);if(data.Count>0)Add(GuiItemKind.CanvasLines,30,line++,"",value:string.Join(" ",data),number:0xffeea955,min:1,max:1);}
         foreach(var box in _uiPreview!.Boxes.Where(b=>_uiController.Selection.Contains(b.Id))){
@@ -178,6 +182,7 @@ internal sealed unsafe partial class EditorPresenter
     }
     private bool ApplyUi(ActionView action,GuiEvent e,string text)
     {
+        if(ApplyUiWorkbench(action,e,text))return true;
         if(action.Kind=="ui_switch") { if(e.Phase==3){CancelInteraction();_graphMode=false;_uiMode=!_uiMode;_activeMenu=-1;if(_uiTest){_uiTest=false;_uiPreview?.ResetRuntime();}SynchronizeUi();}return true; }
         if(!action.Kind.StartsWith("ui_",StringComparison.Ordinal))return false;
         var ui=_ui??throw new InvalidOperationException("Project UI authoring unavailable.");var intent=(UiIntent)action.Operation!;
@@ -186,19 +191,19 @@ internal sealed unsafe partial class EditorPresenter
         if(intent.Stamp!=current&&!ownDraft)throw new InvalidOperationException("Stale UI content/resource view.");
         if(action.Kind=="ui_canvas"){CanvasEvent(e,text);return true;}
         if(action.Kind=="ui_text_page"){
-            if(e.Phase==1){ui.Begin(intent.Stamp);_uiTextEdit=(UiTextPage)intent.Payload!;_uiActiveInput=(e.WidgetHigh,e.WidgetLow);return true;}
+            if(e.Phase==1){BeginUiInput(e,intent.Stamp);_uiTextEdit=(UiTextPage)intent.Payload!;_uiActiveInput=(e.WidgetHigh,e.WidgetLow);return true;}
             var page=_uiTextEdit??throw new InvalidOperationException("UI text page activation required.");ui.Update([new(UiEditKind.Replace,page.Element.Id,page.Element with{Text=page.Pages.Replace(page.Page,text)})]);
             if(e.Phase==3){_uiPreview?.Prepare(ui,UiPreviewViewport);ui.Confirm();_uiTextEdit=null;_uiActiveInput=null;}return true;
         }
         if(action.Kind=="ui_field"){
-            if(e.Phase==1){ui.Begin(intent.Stamp);_uiActiveInput=(e.WidgetHigh,e.WidgetLow);return true;}
+            if(e.Phase==1){BeginUiInput(e,intent.Stamp);_uiActiveInput=(e.WidgetHigh,e.WidgetLow);return true;}
             var elements=intent.Payload is UiElement single?new[]{single}:(UiElement[])intent.Payload!;ui.Update(elements.Select(element=>new UiEdit(UiEditKind.Replace,element.Id,FieldValue(element,action.Field,text,e.Value))).ToArray());
             if(e.Phase==3){_uiPreview?.Prepare(ui,UiPreviewViewport);ui.Confirm();_uiActiveInput=null;}return true;
         }
         if(e.Phase!=3)return true;
         if(ApplyUiPublication(action.Kind,intent,text)){_generation++;return true;}
         switch(action.Kind){
-            case "ui_files":_uiOffset=0;break;
+            case "ui_files":_uiOffset=0;_uiShelf=true;break;
             case "ui_path":_uiPath=text;break;
             case "ui_choose_new":case "ui_choose_open":CancelUi();string? path=filePicker?.Invoke(action.Kind=="ui_choose_new"?Ncma.Platform.LocalFileKind.SaveUi:Ncma.Platform.LocalFileKind.OpenUi);if(path is not null){_uiPath=UiAuthoringSource.ValidatePath(Path.GetRelativePath(projectRoot!,path).Replace('\\','/'));ui.ReviewFile(workspace.Stamp,_uiPath,action.Kind=="ui_choose_new");_uiWrite=false;_uiConfirm="";}break;
             case "ui_review_new":case "ui_review_open":CancelUi();ui.ReviewFile(workspace.Stamp,_uiPath,action.Kind=="ui_review_new");_uiConfirm="";_uiWrite=false;break;
@@ -210,11 +215,11 @@ internal sealed unsafe partial class EditorPresenter
             case "ui_text_previous":_uiTextPage=Math.Max(0,_uiTextPage-1);break;case "ui_text_next":_uiTextPage++;break;
             case "ui_focus_workspace":CancelUi();_uiFocusCanvas=!_uiFocusCanvas;break;
             case "ui_select":CancelUi();_uiTextPage=0;Guid selected=(Guid)intent.Payload!;if(e.Value!=Math.Floor(e.Value)||e.Value is <0 or >3)throw new ArgumentException("UI selection modifiers.");int modifiers=(int)e.Value;
-                int anchor=Array.FindIndex(_uiLayers,i=>i.Id==_uiSelectionAnchor),end=Array.FindIndex(_uiLayers,i=>i.Id==selected);
-                if((modifiers&2)!=0&&anchor>=0){int from=Math.Min(anchor,end),count=Math.Abs(end-anchor)+1;if(count>64)throw new ArgumentException("UI range selection exceeds64 elements.");var range=_uiLayers.Skip(from).Take(count).Select(i=>i.Id).ToArray();if((modifiers&1)!=0&&_uiController.Selection.Union(range).Count()>64)throw new ArgumentException("UI range selection exceeds64 elements.");for(int i=0;i<range.Length;i++)_uiController.Select(range[i],append:i>0||(modifiers&1)!=0);}
+                int anchor=Array.FindIndex(VisibleUiLayers(),i=>i.Id==_uiSelectionAnchor),end=Array.FindIndex(VisibleUiLayers(),i=>i.Id==selected);
+                if((modifiers&2)!=0&&anchor>=0){int from=Math.Min(anchor,end),count=Math.Abs(end-anchor)+1;if(count>64)throw new ArgumentException("UI range selection exceeds64 elements.");var range=VisibleUiLayers().Skip(from).Take(count).Select(i=>i.Id).ToArray();if((modifiers&1)!=0&&_uiController.Selection.Union(range).Count()>64)throw new ArgumentException("UI range selection exceeds64 elements.");for(int i=0;i<range.Length;i++)_uiController.Select(range[i],append:i>0||(modifiers&1)!=0);}
                 else{_uiController.Select(selected,toggle:(modifiers&1)!=0);_uiSelectionAnchor=selected;}break;
             case "ui_previous":_uiOffset=Math.Max(0,_uiOffset-32);break;case "ui_next":_uiOffset+=32;break;
-            case "ui_tool":CancelUi();_uiController.Tool=(UiCanvasTool)intent.Payload!;break;
+            case "ui_tool":CancelUi();_uiHand=false;_uiController.Tool=(UiCanvasTool)intent.Payload!;break;
             case "ui_fit":_uiController.Fit(Viewport.Width,Viewport.Height,_uiWidth/_uiDpi,_uiHeight/_uiDpi);BoundUiZoom();break;
             case "ui_reset":_uiController.ResetView();break;case "ui_focus":_uiController.Focus(Viewport.Width,Viewport.Height);BoundUiZoom();break;
             case "ui_preview_size":bool bounded=action.Field switch{"Width" or "Height"=>e.Value is >=64 and <=2048,"DPI"=>e.Value is >=.25 and <=4,"Safe"=>e.Value is >=0 and <=32,_=>false};if(!bounded)throw new ArgumentException("UI preview parameter budget.");var next=UiPreviewViewport;next=action.Field switch{"Width"=>next with{Width=(float)e.Value},"Height"=>next with{Height=(float)e.Value},"DPI"=>next with{Scale=(float)e.Value},"Safe"=>next with{SafeArea=new((float)e.Value,(float)e.Value,(float)e.Value,(float)e.Value)},_=>throw new ArgumentException("UI preview field.")};next.Validate();_uiWidth=next.Width;_uiHeight=next.Height;_uiDpi=next.Scale;_uiSafe=next.SafeArea.Left;BoundUiZoom();break;
@@ -259,7 +264,7 @@ internal sealed unsafe partial class EditorPresenter
     }
     private static UiColor ParseColor(string text){var parts=text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Select(s=>float.Parse(s,CultureInfo.InvariantCulture)).ToArray();if(parts.Length!=4)throw new ArgumentException("Four RGBA channels required.");return new(parts[0],parts[1],parts[2],parts[3]);}
     public bool UiKeyboard(uint key,string text,bool reverse,bool captured){
-        if(_showKeepPlay||AiAuthoringModal||_showExtensions)return true; // Consume before Program can route input to another workspace.
+        if(_uiNavigation is not null||_showKeepPlay||AiAuthoringModal||_showExtensions)return true; // Consume before Program can route input to another workspace.
         if(!_uiMode||!_uiTest||captured||_uiPreview?.Prepared!=true||_uiPreview.Runtime is not {} runtime)return false;
         UiInputKind? kind=text.Length>0?UiInputKind.Text:key switch{258=>UiInputKind.Tab,257 or 32=>UiInputKind.Activate,259=>UiInputKind.Backspace,263=>UiInputKind.Left,262=>UiInputKind.Right,_=>null};
         if(kind is null)return false;runtime.Input(runtime.Stamp,[new(kind.Value,++_uiSequence,default,text,reverse)]);Span<UiAction> actions=new UiAction[128];int count=runtime.Drain(runtime.Stamp,actions);for(int i=0;i<count;i++){_uiObservations.Enqueue(actions[i].Action+" / "+actions[i].Kind);while(_uiObservations.Count>8)_uiObservations.Dequeue();}return true;
@@ -267,18 +272,19 @@ internal sealed unsafe partial class EditorPresenter
     private void CanvasEvent(GuiEvent e,string text)
     {
         var values=text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Select(s=>float.Parse(s,CultureInfo.InvariantCulture)).ToArray();if(values.Length!=3||values.Any(v=>!float.IsFinite(v)||Math.Abs(v)>64)||e.Value!=Math.Floor(e.Value)||e.Value is <0 or >95)throw new ArgumentException("UI canvas input.");
-        var point=new Vector2(values[0]*_uiWidth/_uiDpi,values[1]*_uiHeight/_uiDpi);int modifiers=(int)e.Value;
+        var screenPoint=new Vector2(values[0]*Viewport.Width,values[1]*Viewport.Height);
+        var point=UiWorkbenchPoint(screenPoint,_uiController.Pan,_uiController.Zoom);int modifiers=(int)e.Value;
         if((modifiers&64)!=0){if(_ui!.HasDraft)CancelUi();if(_uiTest){var r=_uiPreview!.Runtime!;r.Input(r.Stamp,[new(UiInputKind.Scroll,++_uiSequence,point*_uiDpi,Delta:-values[2]*32)]);}else _uiController.ZoomAt(MathF.Pow(1.1f,values[2]),point*_uiController.Zoom+_uiController.Pan,Vector2.Zero,MaxUiZoom);return;}
         if(_uiTest){var runtime=_uiPreview!.Runtime!;runtime.Input(runtime.Stamp,[new(e.Phase==1?UiInputKind.PointerDown:e.Phase==2?UiInputKind.PointerMove:UiInputKind.PointerUp,++_uiSequence,point*_uiDpi)]);Span<UiAction> actions=new UiAction[UiRuntime.MaxQueuedActions];int count=runtime.Drain(runtime.Stamp,actions);for(int i=0;i<count;i++){_uiObservations.Enqueue($"{actions[i].Action} / {actions[i].Kind} / {actions[i].Element}");while(_uiObservations.Count>8)_uiObservations.Dequeue();}return;}
-        if(e.Phase==1){_uiStart=_uiLast=point;_uiModifiers=modifiers;_uiPan=(modifiers&24)!=0;_uiMarquee=(modifiers&2)!=0;
-            if(_uiPan){_uiLast=point*_uiController.Zoom+_uiController.Pan;return;}if(_uiMarquee)return;
+        if(e.Phase==1){_uiStart=_uiLast=point;_uiModifiers=modifiers;_uiPan=_uiHand||(modifiers&24)!=0;_uiMarquee=(modifiers&2)!=0;
+            if(_uiPan){_uiLast=screenPoint;return;}if(_uiMarquee)return;
             var handle=_uiController.Tool==UiCanvasTool.Resize?_uiController.HandleAt(point):null;
-            Guid hit=handle is not null?_uiController.Selection.Single():_uiController.Hit(point);if(hit==Guid.Empty)return;
+            Guid hit=handle is not null?_uiController.Selection.Single():_uiController.Hit(point);if(hit==Guid.Empty){_uiMarquee=true;return;}
             if(!_uiController.Selection.Contains(hit)||(modifiers&1)!=0)_uiController.Select(hit,toggle:(modifiers&1)!=0);
             if(!_ui!.Writable||_uiController.Selection.Length==0||hit==_uiDefinition!.Root)return;
-            _uiGesture=new(){Tool=_uiController.Tool,ResizeHandle=handle??UiResizeHandle.SouthEast};_uiGesture.ZoomAt(_uiController.Zoom,Vector2.Zero,Vector2.Zero);_uiGesture.Load(_uiDefinition,_uiPreview!.Boxes);foreach(Guid id in _uiController.Selection)_uiGesture.Select(id,append:true);_ui.Begin(_ui.Stamp);_uiActiveInput=(e.WidgetHigh,e.WidgetLow);
+            _uiGesture=new(){Tool=_uiController.Tool,ResizeHandle=handle??UiResizeHandle.SouthEast};_uiGesture.ZoomAt(_uiController.Zoom,Vector2.Zero,Vector2.Zero);_uiGesture.Load(_uiDefinition,_uiPreview!.Boxes);foreach(Guid id in _uiController.Selection)_uiGesture.Select(id,append:true);BeginUiInput(e,_ui.Stamp);_uiActiveInput=(e.WidgetHigh,e.WidgetLow);
         }else{
-            if(_uiPan){var screen=point*_uiController.Zoom+_uiController.Pan;_uiController.Translate(screen-_uiLast);_uiLast=screen;}
+            if(_uiPan){_uiController.Translate(screenPoint-_uiLast);_uiLast=screenPoint;}
             else if(_uiMarquee&&e.Phase==3){if(Vector2.Distance(point,_uiStart)*_uiController.Zoom<4){Guid hit=_uiController.Hit(point);if(hit!=Guid.Empty)_uiController.Select(hit,append:true);}else _uiController.Marquee(new(Math.Min(point.X,_uiStart.X),Math.Min(point.Y,_uiStart.Y),Math.Abs(point.X-_uiStart.X),Math.Abs(point.Y-_uiStart.Y)),(_uiModifiers&1)!=0);}
             else if(_uiGesture is not null){var selection=_uiGesture.TopSelection();var edits=selection.Length==1&&_uiGesture.Tool==UiCanvasTool.Move&&_uiGesture.AutoLayout(selection[0].Id)?_uiGesture.ReorderAt(selection[0].Id,point):_uiGesture.Transform(point-_uiStart,(modifiers&4)==0);_ui!.Update(edits);if(e.Phase==3){_uiPreview!.Prepare(_ui,UiPreviewViewport);_ui.Confirm();}}
             if(!_uiPan)_uiLast=point;if(e.Phase==3){_uiGesture=null;_uiActiveInput=null;_uiPan=_uiMarquee=false;}

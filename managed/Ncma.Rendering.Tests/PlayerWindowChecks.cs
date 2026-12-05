@@ -20,9 +20,9 @@ internal static unsafe partial class Program
         Reject(()=>observation.Presented(0,1080));
         Reject(()=>observation.Presented(1920,8193));
         pass(observation.Capture()==changed,"invalid output size cannot partially change evidence");
-        foreach(uint minor in new uint[]{0,2}) {
+        foreach(uint minor in new uint[]{0,2,3}) {
             using var loader=new Ncma.Interop.PluginLoader();
-            Reject(()=>loader.Load(plugins,[new("unknown-platform",Ncma.Interop.ModuleKind.Platform,"NcmaPlatform.dll","NcmaPlatform.dll",1,3,[])]));
+            Reject(()=>loader.Load(plugins,[new("unknown-platform",Ncma.Interop.ModuleKind.Platform,"NcmaPlatform.dll","NcmaPlatform.dll",1,4,[])]));
             loader.Load(plugins,[new("pixel-platform",Ncma.Interop.ModuleKind.Platform,"NcmaPlatform.dll","NcmaPlatform.dll",1,minor,[])]);
             var module=loader.Modules.Single();
             Reject(()=>new Ncma.Platform.PlatformWindow(module,"invalid mode",64,64,false,(Ncma.Platform.WindowMode)2));
@@ -35,7 +35,7 @@ internal static unsafe partial class Program
                 using(var timer=new Ncma.Platform.PlatformPrecisionWait(module)) {
                     using(var window=new Ncma.Platform.PlatformWindow(module,"explicit pixels",64,64,false,Ncma.Platform.WindowMode.BorderlessPixels)) {
                         pass(window.State.FramebufferWidth==64&&window.State.FramebufferHeight==64&&module.Status.LiveResources==2,
-                            "managed Platform1.2 composes independent timer and exact pixel window");
+                            $"managed Platform1.{minor} composes independent timer and exact pixel window");
                     }
                     timer.WaitMicroseconds(1);
                 }

@@ -29,7 +29,8 @@ internal static partial class AiAnimationWorkflowTests
         byte[]? first = null, last = null;
         for (int i = 0; i < 16; i++) {
             _ = window.Poll(); preview.Advance(1.0 / 60);
-            Check(preview.Draw((ulong)i + 1, 320, 180) is not null);
+            PreviewImageTestV2.WaitBeforeFrame(renderer, "ai-speed-binding", i);
+            Check(PreviewFailureDiagnostics.Observe(preview.Draw((ulong)i + 1, 320, 180) is not null, "ai-speed-binding", i, (ulong)i + 1, preview, renderer));
             if (i == 0) first = preview.Capture(); if (i == 15) last = preview.Capture();
             renderer.Present();
             var debug = preview.GraphDebug ?? throw new Exception("Missing actual preview graph");

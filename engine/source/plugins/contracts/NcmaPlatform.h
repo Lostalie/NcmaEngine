@@ -75,6 +75,14 @@ typedef struct NcmaPlatformApiV1_2 {
     NcmaPlatformApiV1_1 base;
     NcmaCreatePixelWindowV1 create_pixel_window;
 } NcmaPlatformApiV1_2;
+/* Explicit 1.3: owner-thread acknowledgement of the current pending window-close
+   flag. Clears only that window flag; no event pump, callbacks, resource release,
+   author-state decision or automatic close. A later OS request is independent.
+   Hosts must review/commit/discard their own drafts before allowing shutdown. */
+typedef struct NcmaPlatformApiV1_3 {
+    NcmaPlatformApiV1_2 base;
+    NcmaRequestCloseV1 cancel_close;
+} NcmaPlatformApiV1_3;
 /* Poll requires capacity >=4096; capacity errors do not pump/drain. Overflow returns no transient
    events, current held/focus, and overflow=1. Input text is Unicode scalars, never gameplay key bits.
    Callback events are recorded even outside Poll. WindowState uses logical points vs framebuffer
@@ -88,5 +96,6 @@ static_assert(sizeof(NcmaPlatformApiV1) == 120);
 static_assert(sizeof(NcmaPlatformApiV1_1) == 144 && offsetof(NcmaPlatformApiV1_1, create_precision_wait) == 120);
 static_assert(sizeof(NcmaPixelWindowDescriptionV1) == 40 && offsetof(NcmaPixelWindowDescriptionV1, mode) == 32);
 static_assert(sizeof(NcmaPlatformApiV1_2) == 152 && offsetof(NcmaPlatformApiV1_2, create_pixel_window) == 144);
+static_assert(sizeof(NcmaPlatformApiV1_3) == 160 && offsetof(NcmaPlatformApiV1_3, cancel_close) == 152);
 #endif
 #endif

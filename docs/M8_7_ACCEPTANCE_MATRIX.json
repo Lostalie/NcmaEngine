@@ -1,0 +1,3277 @@
+{
+  "schemaVersion": 1,
+  "kind": "ncma.m87.current-source-acceptance-matrix-not-executable",
+  "latestDeliveryPolicy": {
+    "decidedOn": "2026-12-05",
+    "userApprovedExceptionalSourceDelivery": true,
+    "ps51Disposition": "deferred-by-user",
+    "appliesTo": "All 24 entries whose ps51 field is direct or indirect",
+    "deferredEntriesPerConfiguration": 24,
+    "deferralCountsAsPass": false,
+    "existingBlockedStatuses": "Retained as environment observations; current scheduling disposition is deferred-by-user",
+    "historicalAuditFlags": "Existing deployed/committed/pushed fields describe the earlier test audit, not this later delivery decision",
+    "exeUpdateStatus": "blocked-independent-apphost-preflight",
+    "deliveryRecord": "M8_7_DELIVERY_2026_12_05.json",
+    "stageAccepted": false
+  },
+  "preparedOn": "2026-12-02",
+  "purpose": "Current B4AB source acceptance only. Previous 129E results are retained separately, not promoted to this repaired capture.",
+  "latestGpuTimingExecution": {
+    "executedOn": "2026-12-02",
+    "report": "out/verification/m8-7/rendering-gpu-current-second/final.json",
+    "reportSha256": "223DBEED76EE91B96793FA1325CCD0E686389FCF26651BFD91DCA5FC2FC731D8",
+    "audit": "out/verification/m8-7/rendering-gpu-current-second/post-documentation-v2.json",
+    "buildReport": "out/verification/m8-7/rendering-gpu-current-first/build/result.json",
+    "buildReportSha256": "F6C3D4FA58EA9C526F2963E59C022D83A2062B09E81273FB0A89A8CB6CCDB1C7",
+    "entries": [
+      "NcmaRenderingTests.GpuDiagnostics",
+      "NcmaRenderingTests.GpuTiming",
+      "NcmaRenderingTests.GpuWorkTiming"
+    ],
+    "testsExecuted": 6,
+    "checksPerConfiguration": 60,
+    "originalTimeoutSeconds": 60,
+    "normalGc": true,
+    "mainReads": 128,
+    "mainSnapshotReads": 128,
+    "workReads": 256,
+    "workSnapshotReads": 256,
+    "measuredOwnerThreadBytes": 0,
+    "wholeFrameTiming": false,
+    "targetPerformanceAccepted": false,
+    "physicalDeviceLoss": false,
+    "historicalPassCredit": 0,
+    "nativeAndSupportPackageSource": "129E8C2F01C5F979C92EA3FC36EB9F04F895F6DC4DB2A552CBE290F54C36D704",
+    "oldReceiptsRestamped": false
+  },
+  "latestMemoryResourceExecution": {
+    "executedOn": "2026-12-02",
+    "report": "out/verification/m8-7/rendering-memory-current-first/final.json",
+    "reportSha256": "9DDC594B11D2B2E1A60989F8381B8CC14FD76ED9FEF65481BA32253C9ABCA463",
+    "audit": "out/verification/m8-7/rendering-memory-current-first/post-documentation.json",
+    "reusedBuildReport": "out/verification/m8-7/rendering-gpu-current-first/build/result.json",
+    "reusedBuildReportSha256": "F6C3D4FA58EA9C526F2963E59C022D83A2062B09E81273FB0A89A8CB6CCDB1C7",
+    "entries": [
+      "NcmaRenderingTests.RendererMemory",
+      "NcmaRenderingTests.MemoryOperationCosts",
+      "NcmaRenderingTests.ResourceUpdateSafety"
+    ],
+    "testsExecuted": 6,
+    "checksPerConfiguration": 107,
+    "originalTimeoutSeconds": [
+      60,
+      60,
+      120
+    ],
+    "normalGc": true,
+    "strictZeroAllocationRequired": false,
+    "memoryOperationRowsPerConfiguration": 136,
+    "memoryOperationRounds": 8,
+    "targetPerformanceAccepted": false,
+    "physicalMemoryAccepted": false,
+    "physicalDeviceLoss": false,
+    "historicalPassCredit": 0,
+    "nativeAndSupportPackageSource": "129E8C2F01C5F979C92EA3FC36EB9F04F895F6DC4DB2A552CBE290F54C36D704",
+    "oldReceiptsRestamped": false,
+    "productSourceChanged": false
+  },
+  "latestSceneSafetyExecution": {
+    "executedOn": "2026-12-02",
+    "report": "out/verification/m8-7/rendering-scene-safety-current-first/final.json",
+    "reportSha256": "266CCF391242955DC1BBA40D95BA9C236B1156C2CA5B4F8434E909E4E7183FD9",
+    "audit": "out/verification/m8-7/rendering-scene-safety-current-first/post-documentation.json",
+    "reusedBuildReport": "out/verification/m8-7/rendering-gpu-current-first/build/result.json",
+    "reusedBuildReportSha256": "F6C3D4FA58EA9C526F2963E59C022D83A2062B09E81273FB0A89A8CB6CCDB1C7",
+    "entries": [
+      "NcmaRenderingTests.SceneCandidateSafety",
+      "NcmaRenderingTests.SceneConstructionSafety",
+      "NcmaRenderingTests.SceneExchangeSafety"
+    ],
+    "testsExecuted": 6,
+    "checksPerConfiguration": 197,
+    "originalTimeoutSeconds": 120,
+    "rawJsonReports": 14,
+    "exchangeSubcasesPerConfiguration": 5,
+    "normalGc": true,
+    "allocationMeasured": false,
+    "realFbxFormats": [
+      "ASCII",
+      "Binary"
+    ],
+    "actualPresentationClasses": true,
+    "standaloneProductExe": false,
+    "targetPerformanceAccepted": false,
+    "physicalDeviceLoss": false,
+    "historicalPassCredit": 0,
+    "nativeAndSupportPackageSource": "129E8C2F01C5F979C92EA3FC36EB9F04F895F6DC4DB2A552CBE290F54C36D704",
+    "oldReceiptsRestamped": false,
+    "productSourceChanged": false
+  },
+  "latestPresentationExecution": {
+    "executedOn": "2026-12-02",
+    "report": "out/verification/m8-7/rendering-presentation-current-first/reconciliation.json",
+    "reportSha256": "2C7E9FBE361CBF811D5AB73EC31D1F71428FD4412240D24322E6F1CE9FBBF6E1",
+    "audit": "out/verification/m8-7/rendering-presentation-current-first/post-documentation-v2.json",
+    "dependencyBuildReport": "out/verification/m8-7/rendering-presentation-current-first/build/result.json",
+    "dependencyBuildReportSha256": "0DC53033C4144D29A7E3CC3995DD9F28BD412BCE410307ED828EEC79B04A407D",
+    "reusedRenderingBuildReport": "out/verification/m8-7/rendering-gpu-current-first/build/result.json",
+    "entries": [
+      "NcmaRenderingTests.PlayerRunnerLifetime",
+      "NcmaRenderingTests.PresentationState",
+      "NcmaRenderingTests.PresentationCosts"
+    ],
+    "testsExecuted": 6,
+    "newTestsExecutedDuringReconciliation": 0,
+    "originalReporterRejectedReport": "out/verification/m8-7/rendering-presentation-current-first/final.json",
+    "originalReporterRejectedReportSha256": "3F1F20E5A63ABE0EB04167C4842A109024683B90258A3E56F0489274354A2186",
+    "costReporterSha256": "84845690BB17D63FCCEABDF5DDF3EC2506DC66A0795ADE9E1667CF25D7CFF0A9",
+    "sourceExpandedCountDelta": 3,
+    "checksPerConfiguration": 217,
+    "additionalLedgerChecksPerConfiguration": 34,
+    "originalTimeoutSeconds": [
+      120,
+      120,
+      90
+    ],
+    "normalGc": true,
+    "observerAllocatedBytes": 0,
+    "observerAttempts": 128,
+    "wholeHostZeroAllocation": false,
+    "targetPerformanceAccepted": false,
+    "standaloneProductExe": false,
+    "physicalDeviceLoss": false,
+    "historicalPassCredit": 0,
+    "nativeAndSupportPackageSource": "129E8C2F01C5F979C92EA3FC36EB9F04F895F6DC4DB2A552CBE290F54C36D704",
+    "oldReceiptsRestamped": false,
+    "productSourceChanged": false
+  },
+  "latestLedgerSerializationExecution": {
+    "executedOn": "2026-12-02",
+    "report": "out/verification/m8-7/ledger-serialization-current-first/final.json",
+    "reportSha256": "C912373E92BE0F23B24D6DB901823016D6084FA52F99B3B0CF5747BA5BADD6B1",
+    "audit": "out/verification/m8-7/ledger-serialization-current-first/post-documentation.json",
+    "entries": [
+      "NcmaRenderingTests.ResourceLedger",
+      "NcmaRenderingTests.ReportSerialization"
+    ],
+    "testsExecuted": 4,
+    "checksPerConfiguration": 61,
+    "rawReportFilesPerConfiguration": 5,
+    "originalTimeoutSeconds": 60,
+    "normalGc": true,
+    "reusedRenderingBuildReport": "out/verification/m8-7/rendering-gpu-current-first/build/result.json",
+    "reusedRenderingBuildReportSha256": "F6C3D4FA58EA9C526F2963E59C022D83A2062B09E81273FB0A89A8CB6CCDB1C7",
+    "historicalReportScriptSha256": "F03457AE5B9C90D764166C181271F96709F4AAD1625AA301D8665B44E6ACB26C",
+    "productSourceChanged": false,
+    "newBuilds": 0,
+    "historicalPassCredit": 0,
+    "nativeAndSupportPackageSource": "129E8C2F01C5F979C92EA3FC36EB9F04F895F6DC4DB2A552CBE290F54C36D704",
+    "oldReceiptsRestamped": false,
+    "physicalMemoryAccepted": false,
+    "allocationMeasured": false,
+    "targetPerformanceAccepted": false,
+    "standaloneProductExe": false,
+    "serializationArchivedFileBranchExecuted": false
+  },
+  "latestWindowSurfacesExecution": {
+    "executedOn": "2026-12-02",
+    "report": "out/verification/m8-7/window-surfaces-current-second/final.json",
+    "reportSha256": "1532E8BB7B939FAE01987499BF36C72AC8A806BD8DACF5DD0C3BBF6D54E3BCC7",
+    "audit": "out/verification/m8-7/window-surfaces-current-second/post-documentation.json",
+    "entries": [
+      "NcmaPlatformPixelWindowTests",
+      "NcmaRenderingTests.WindowSurface",
+      "NcmaRenderingTests.SceneUiSurfaces"
+    ],
+    "testsExecuted": 6,
+    "checksPerConfiguration": 182,
+    "outputFilesPerConfiguration": 14,
+    "derivedNativeSummariesPerConfiguration": 1,
+    "originalTimeoutSeconds": [
+      30,
+      120,
+      60
+    ],
+    "normalGc": true,
+    "windowPolicyZeroAllocationAsserted": true,
+    "windowPolicyMeasuredCalls": 64,
+    "wholeFrameZeroAllocation": false,
+    "surfaceLoopFrames": 33,
+    "warmSurfaceFrames": 32,
+    "rawRgbaFilesPerConfiguration": 2,
+    "reusedRenderingBuildReport": "out/verification/m8-7/rendering-gpu-current-first/build/result.json",
+    "reusedSampleBuildReport": "out/verification/m8-7/rendering-presentation-current-first/build/result.json",
+    "reusedNativeBuildReport": "out/verification/m8-7/busy-retention-fourth/native-result.json",
+    "productSourceChanged": false,
+    "newBuilds": 0,
+    "historicalPassCredit": 0,
+    "nativeAndSupportPackageSource": "129E8C2F01C5F979C92EA3FC36EB9F04F895F6DC4DB2A552CBE290F54C36D704",
+    "oldReceiptsRestamped": false,
+    "nativeTestExeExecuted": true,
+    "independentProductExeExecuted": false,
+    "physicalDeviceLoss": false,
+    "manualWindowAcceptance": false,
+    "targetPerformanceAccepted": false,
+    "formalEditorHudAccepted": false
+  },
+  "latestGraphicsLifetimeExecution": {
+    "executedOn": "2026-12-02",
+    "report": "out/verification/m8-7/graphics-lifetime-current-first/final.json",
+    "reportSha256": "A3A90B646D096820DD72EFA5DE1EE03ECAF852F9E3A213AE4C74D476D2B925C8",
+    "audit": "out/verification/m8-7/graphics-lifetime-current-first/post-documentation.json",
+    "entries": [
+      "NcmaRenderingTests.EditorLifetime",
+      "NcmaRenderingTests.EditorGraphicsRecovery",
+      "NcmaRenderingTests.PlayGraphicsRecovery",
+      "NcmaRenderingTests.PlayerGraphicsRecovery"
+    ],
+    "testsExecuted": 8,
+    "checksPerConfiguration": 128,
+    "outputFilesPerConfiguration": 39,
+    "privateEditorLogsPerConfiguration": 8,
+    "originalTimeoutSeconds": 120,
+    "normalGc": true,
+    "reusedRenderingBuildReport": "out/verification/m8-7/rendering-gpu-current-first/build/result.json",
+    "reusedSampleBuildReport": "out/verification/m8-7/rendering-presentation-current-first/build/result.json",
+    "uiFixtureSameRenderingGraph": true,
+    "productSourceChanged": false,
+    "newBuilds": 0,
+    "historicalPassCredit": 0,
+    "nativeAndSupportPackageSource": "129E8C2F01C5F979C92EA3FC36EB9F04F895F6DC4DB2A552CBE290F54C36D704",
+    "oldReceiptsRestamped": false,
+    "standaloneProductExe": false,
+    "physicalDeviceLoss": false,
+    "manualApprovalUi": false,
+    "scriptedRecoveryConfirmations": true,
+    "allocationMeasured": false,
+    "targetPerformanceAccepted": false
+  },
+  "latestEditorRecoveryLoopExecution": {
+    "executedOn": "2026-12-02",
+    "report": "out/verification/m8-7/editor-recovery-loop-current-first/final.json",
+    "reportSha256": "A025A1217F6864D1BACB63AA5D08C8DBE7009763A373A1A2C6A4FEE20C280B48",
+    "audit": "out/verification/m8-7/editor-recovery-loop-current-first/post-documentation.json",
+    "entries": [
+      "NcmaRenderingTests.EditorRecoveryLoop"
+    ],
+    "testsExecuted": 2,
+    "checksPerConfiguration": 39,
+    "outputFilesPerConfiguration": 10,
+    "privateEditorLogsPerConfiguration": 5,
+    "originalTimeoutSeconds": 120,
+    "normalGc": true,
+    "reusedRenderingBuildReport": "out/verification/m8-7/rendering-gpu-current-first/build/result.json",
+    "reusedSampleBuildReport": "out/verification/m8-7/rendering-presentation-current-first/build/result.json",
+    "productSourceChanged": false,
+    "newBuilds": 0,
+    "historicalPassCredit": 0,
+    "nativeAndSupportPackageSource": "129E8C2F01C5F979C92EA3FC36EB9F04F895F6DC4DB2A552CBE290F54C36D704",
+    "oldReceiptsRestamped": false,
+    "standaloneProductExe": false,
+    "physicalDeviceLoss": false,
+    "manualApprovalUi": false,
+    "scriptedRecoveryConfirmations": true,
+    "allocationMeasured": false,
+    "targetPerformanceAccepted": false,
+    "jointReadinessReport": "out/verification/m8-7/editor-recovery-loop-current-first/joint-readiness.json",
+    "jointReadinessSha256": "AAD6DA1A0295F9B3F2C64FFC3745D5836DE5A46D68333A28E9B89C9F0DC9CFA2",
+    "jointTestsExecuted": 0,
+    "jointReason": "indexed products bind previous 129E source, not current B4AB source",
+    "nonApphostSubstituted": false
+  },
+  "latestJointProductPreparation": {
+    "preparedOn": "2026-12-02",
+    "report": "out/verification/m8-7/joint-products-current-first/final.json",
+    "reportSha256": "4E821435E4A6EDB00D23E40DD598EAFE9DA0CB5A9535F9C465E0CE5E3921C2F8",
+    "inputs": "out/verification/m8-7/joint-products-current-first/current-inputs.json",
+    "inputsSha256": "66A8E1502792B53BBEC9B4FAB3AB4E220E828297BA4F98C00492B859461F6933",
+    "audit": "out/verification/m8-7/joint-products-current-first/post-documentation.json",
+    "producerRoot": "F:\\NcmaEngineRelease\\source\\out\\verification\\m8-7\\pb4",
+    "privateCaptureManifestSha256": "ECA85C45BAD8A458098117E198DBACEBB4D39C76A8CEF2B5A471DF6EF0B60C8B",
+    "originalCaptureManifestSha256": "C3E89618D71B3A11A70FC21F836FB686F651840E0BDEF3D1365F76020BC7258E",
+    "sourceInputsSha256": "B4AB76CAE2B2DBAD0E6A460643781659FB3D686BA83495036B83548148C7925F",
+    "sourceFiles": 5116,
+    "sourceBytesChanged": 0,
+    "newRecipeRoutingIdentity": true,
+    "originalProducerScriptsUnchanged": true,
+    "offlineOnly": true,
+    "configurations": [
+      "Debug",
+      "Release"
+    ],
+    "products": 10,
+    "managedJobsPerConfiguration": 5,
+    "freshNative": true,
+    "testsExecuted": 0,
+    "productApphostsExecuted": false,
+    "fixedIndexesChanged": false,
+    "stageAccepted": false,
+    "deployed": false
+  },
+  "latestOriginalJointRecoveryExecution": {
+    "executedOn": "2026-12-02",
+    "report": "out/verification/m8-7/joint-recovery-current-third/final.json",
+    "reportSha256": "B9CF4AAE712F23676245366AC4E6F983EB30F6ABE5C6D94CE00AD00E1FF310DD",
+    "audit": "out/verification/m8-7/joint-recovery-current-third/post-documentation.json",
+    "entries": [
+      "NcmaRenderingTests.GraphicsRecoveryJoint",
+      "NcmaRenderingTests.GraphicsRecoveryJointOff",
+      "NcmaRenderingTests.GraphicsRecoveryJointLow",
+      "NcmaRenderingTests.GraphicsRecoveryJointMedium"
+    ],
+    "testsExecuted": 8,
+    "checksPerOriginalEntry": 1278,
+    "checksIncludeBoundedCopies": true,
+    "childChecksNotAddedToParent": true,
+    "actualApphostLaunches": 192,
+    "originalTimeoutSeconds": 300,
+    "normalGc": true,
+    "productInputs": "out/verification/m8-7/joint-products-current-first/current-inputs.json",
+    "productInputsSha256": "66A8E1502792B53BBEC9B4FAB3AB4E220E828297BA4F98C00492B859461F6933",
+    "productCaptureManifest": "ECA85C45BAD8A458098117E198DBACEBB4D39C76A8CEF2B5A471DF6EF0B60C8B",
+    "sourceEquivalentDifferentCaptureIdentity": true,
+    "productSourceChanged": false,
+    "newBuilds": 0,
+    "historicalPassCredit": 0,
+    "nonApphostSubstituted": false,
+    "physicalDeviceLoss": false,
+    "manualApprovalUi": false,
+    "targetPerformanceAccepted": false,
+    "failedPreflights": [
+      "2040E402442972BA756818403CAE7DDB5F7693A1F83F5086536C032FE6692045",
+      "EDE4A48397CCB3F42A230F6777A5FADD2E0FD8BF2B187A01E96BC5702F42EAF7"
+    ],
+    "failedPreflightProductExecutions": 0
+  },
+  "latestOriginalUiProductExecution": {
+    "executedOn": "2026-12-02",
+    "report": "out/verification/m8-7/ui-products-current-first/final.json",
+    "reportSha256": "896AFB1852EAC8DB8405DE8BE2E9F6B50081F8F7314E6D512CF6C93AE84021C1",
+    "audit": "out/verification/m8-7/ui-products-current-first/post-documentation.json",
+    "entries": [
+      "NcmaRenderingTests.SceneUiHosts",
+      "NcmaRenderingTests.SceneUiPublicationProducts",
+      "NcmaRenderingTests.SceneUiJointProducts",
+      "NcmaRenderingTests.ShadowJointProducts",
+      "NcmaRenderingTests.SceneUiRelocatedInteraction"
+    ],
+    "testsExecuted": 10,
+    "checksPerConfiguration": 3194,
+    "checksIncludeBoundedCopies": true,
+    "actualApphostLaunches": 42,
+    "isolatedProductProbes": 42,
+    "sourceHostProbes": 6,
+    "originalTimeoutSeconds": [
+      180,
+      300
+    ],
+    "normalGc": true,
+    "productInputs": "out/verification/m8-7/joint-products-current-first/current-inputs.json",
+    "productInputsSha256": "66A8E1502792B53BBEC9B4FAB3AB4E220E828297BA4F98C00492B859461F6933",
+    "productCaptureManifest": "ECA85C45BAD8A458098117E198DBACEBB4D39C76A8CEF2B5A471DF6EF0B60C8B",
+    "sourceEquivalentDifferentCaptureIdentity": true,
+    "productSourceChanged": false,
+    "newBuilds": 0,
+    "historicalPassCredit": 0,
+    "nonApphostSubstituted": false,
+    "manualAccepted": false,
+    "targetPerformanceAccepted": false,
+    "ps51Executed": false
+  },
+  "latestOriginalRenderingFeaturesExecution": {
+    "executedOn": "2026-12-03",
+    "report": "out/verification/m8-7/rendering-features-current-first/reconciled.json",
+    "reportSha256": "705FA2BFE738EB1A64EB68CE6BC550B9DB2BBB698C2FB639635226E13A0D4E68",
+    "audit": "out/verification/m8-7/rendering-features-current-first/post-documentation.json",
+    "entries": [
+      "NcmaRenderingTests.PostLibrary",
+      "NcmaRenderingTests.PostModules",
+      "NcmaRenderingTests.PostScene",
+      "NcmaRenderingTests.PostHosts",
+      "NcmaRenderingTests.PostAuthorHosts",
+      "NcmaRenderingTests.CustomizationExamples",
+      "NcmaRenderingTests.JointPostImages",
+      "NcmaRenderingTests.PipelineHosts",
+      "NcmaRenderingTests.SceneUiInteraction",
+      "NcmaRenderingTests.SceneUiPublication",
+      "NcmaRenderingTests.ShadowPresets",
+      "NcmaRenderingTests.ShadowFilterImages",
+      "NcmaRenderingTests.ShadowLibrary",
+      "NcmaRenderingTests.ShadowScene",
+      "NcmaRenderingTests.ShadowHosts",
+      "NcmaRenderingTests.ShadowAnimation",
+      "NcmaRenderingTests.ShadowBoundaryImages"
+    ],
+    "testsExecuted": 34,
+    "originalTimeoutSeconds": [
+      120,
+      180,
+      240
+    ],
+    "normalGc": true,
+    "currentCookerBuilds": 2,
+    "cookerBuildReportSha256": "3969F21DC2CEDE64B9E31945A56C52F5029141D7AF871ACD16EA05C9DB09DC77",
+    "wholeSolutionRebuilt": false,
+    "productInputs": "out/verification/m8-7/joint-products-current-first/current-inputs.json",
+    "productInputsSha256": "66A8E1502792B53BBEC9B4FAB3AB4E220E828297BA4F98C00492B859461F6933",
+    "productCaptureManifest": "ECA85C45BAD8A458098117E198DBACEBB4D39C76A8CEF2B5A471DF6EF0B60C8B",
+    "sourceEquivalentDifferentCaptureIdentity": true,
+    "productSourceChanged": false,
+    "historicalPassCredit": 0,
+    "nonApphostSubstituted": false,
+    "manualAccepted": false,
+    "targetPerformanceAccepted": false,
+    "ps51Executed": false
+  },
+  "latestOriginalJointCostsExecution": {
+    "executedOn": "2026-12-03",
+    "report": "out/verification/m8-7/joint-cost-current-first/final.json",
+    "reportSha256": "1A22F602CCA96AC01CEBE184C5DE1B838520741CDB2F9FBEF3B7B2F501844D72",
+    "audit": "out/verification/m8-7/joint-cost-current-first/post-documentation.json",
+    "entries": [
+      "NcmaRenderingTests.UiCostJoint",
+      "NcmaRenderingTests.SceneCostJointOff",
+      "NcmaRenderingTests.SceneCostJointLow",
+      "NcmaRenderingTests.SceneCostJointMedium",
+      "NcmaRenderingTests.SceneCostJointHigh"
+    ],
+    "testsExecuted": 10,
+    "originalTimeoutSeconds": [
+      90,
+      180
+    ],
+    "normalGc": true,
+    "newBuilds": 0,
+    "sourceChanged": false,
+    "historicalPassCredit": 0,
+    "productInputsSha256": "66A8E1502792B53BBEC9B4FAB3AB4E220E828297BA4F98C00492B859461F6933",
+    "productCaptureManifest": "ECA85C45BAD8A458098117E198DBACEBB4D39C76A8CEF2B5A471DF6EF0B60C8B",
+    "sourceEquivalentDifferentCaptureIdentity": true,
+    "nonApphostSubstituted": false,
+    "manualAccepted": false,
+    "targetPerformanceAccepted": false,
+    "ps51Executed": false
+  },
+  "latestOriginalCompleteRenderingExecution": {
+    "executedOn": "2026-12-03",
+    "report": "out/verification/m8-7/render-main-current-second/final.json",
+    "reportSha256": "9A7B1AC85367EA0401568EF4EE33E7E1AD385A3CB47BC27EBA87A51EF602EF31",
+    "audit": "out/verification/m8-7/render-main-current-second/post-documentation.json",
+    "entries": [
+      "NcmaKernelReferenceCapture",
+      "NcmaRenderingTests"
+    ],
+    "testsExecuted": 4,
+    "originalTimeoutSeconds": [
+      30,
+      240
+    ],
+    "normalGc": true,
+    "newBuilds": 0,
+    "sourceChanged": false,
+    "historicalPassCredit": 0,
+    "actualApphostsPerConfiguration": 18,
+    "isolatedProductProbesPerConfiguration": 8,
+    "nativeKernelSourceEquivalentNotRestamped": true,
+    "productInputsSha256": "66A8E1502792B53BBEC9B4FAB3AB4E220E828297BA4F98C00492B859461F6933",
+    "productCaptureManifest": "ECA85C45BAD8A458098117E198DBACEBB4D39C76A8CEF2B5A471DF6EF0B60C8B",
+    "nonApphostSubstituted": false,
+    "manualAccepted": false,
+    "targetPerformanceAccepted": false,
+    "ps51Executed": false
+  },
+  "latestOriginalNativeClosureExecution": {
+    "executedOn": "2026-12-03",
+    "report": "out/verification/m8-7/native-closure-current-second/final.json",
+    "reportSha256": "8830FE4B0DEE0392B4119302EBEE07D4DB56C712A3A753F0DBD9B71A1CB3DF8A",
+    "audit": "out/verification/m8-7/native-closure-current-second/post-documentation.json",
+    "entries": [
+      "NcmaPoseKernelTests",
+      "NcmaImportKernelTests",
+      "NcmaImportContractC",
+      "NcmaPhysicsNativeTests",
+      "NcmaCharacterNativeTests",
+      "NcmaArchitectureTests",
+      "NcmaAnimationTests",
+      "NcmaFbxImportTests",
+      "NcmaPluginAbiTests",
+      "NcmaPluginContractC",
+      "NcmaRendererNativeTests",
+      "NcmaPresentationNativeTests"
+    ],
+    "testsExecuted": 24,
+    "newBuilds": 0,
+    "sourceChanged": false,
+    "historicalPassCredit": 0,
+    "nativeProducerSource": "129E8C2F01C5F979C92EA3FC36EB9F04F895F6DC4DB2A552CBE290F54C36D704",
+    "nativeProducerManifest": "6C9D75F61EDC31E3E819F9E66D17DA978C21D19F15D30712B9611E36A5184CEF",
+    "nativeSourceEquivalentNotRestamped": true,
+    "originalPropertiesRetained": true,
+    "privateFbxOutputOnly": true,
+    "manualAccepted": false,
+    "targetPerformanceAccepted": false,
+    "physicalFaultAccepted": false,
+    "ps51Executed": false
+  },
+  "latestOriginalBuildClosureAttempt": {
+    "executedOn": "2026-12-03",
+    "report": "out/verification/m8-7/build-closure-current-first/final.json",
+    "reportSha256": "7D4F538E745DE2EFE5143A9B3C0A1A71D6F8CC636ECDE9375667597FC2172393",
+    "diagnostic": "out/verification/m8-7/build-closure-current-first/input-change-diagnostic.json",
+    "diagnosticSha256": "7401DBC65967811A2D270436FE054FB209A18FB07FD4EC7DB46A7ABBB1B2997C",
+    "testsExecuted": 6,
+    "originalTestsPassed": 6,
+    "protected": false,
+    "accepted": false,
+    "matrixCredit": 0,
+    "reason": "Original-directory CTest enumeration rewrote exactly two auxiliary LastTest.log files; all 1064 other native files unchanged. Original bytes not recovered, explicit audit exception not yet approved.",
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "latestEnumerationLogRecovery": {
+    "recoveredOn": "2026-12-03",
+    "artifact": "out/verification/m8-7/build-closure-current-first/recovered-log.json",
+    "artifactSha256": "8F483BF2580E7170A45E4A12BB5FC2FAA3B59E0166C4CFE5AEAA4BD8333AAF42",
+    "originalPayloadSha256": "5D56818259F51C974E38E71AE9BD79313789E65D4AE01AB17FD9E64175CD0728",
+    "originalPayloadRecovered": true,
+    "verifiedAgainstBothPreIncidentInventories": true,
+    "differingTimestampBytes": 8,
+    "negativeSingleByteControls": 142,
+    "restoreApprovalPending": false,
+    "originalPathsRestored": true,
+    "matrixCredit": 0,
+    "testsExecuted": 0,
+    "stageAccepted": false
+  },
+  "latestOriginalBuildClosureReconciliation": {
+    "reconciledOn": "2026-12-03",
+    "reconciliation": "out/verification/m8-7/build-closure-log-restore-first/reconciliation-v2.json",
+    "reconciliationSha256": "6614B186CBD22EBB7111C36B035C75901567C1E99474481B3E47D9AD3ECB9050",
+    "restoreReport": "out/verification/m8-7/build-closure-log-restore-first/restore-result.json",
+    "restoreReportSha256": "AAD055B284FFE620D88B61B01F9E825885D2655A73B103F5AC9C17BD720459BD",
+    "postAudit": "out/verification/m8-7/build-closure-log-restore-first/post-documentation.json",
+    "originalFailedAuditSha256": "7D4F538E745DE2EFE5143A9B3C0A1A71D6F8CC636ECDE9375667597FC2172393",
+    "firstReconciliationFailureSha256": "97E68FAE8BC01F28ECEAF5770F4DE4C7FEA7F084EE4EF24695D08CD8017910BF",
+    "entries": [
+      "NcmaDependencyTrackingTests",
+      "NcmaGuiShaderBuildTests",
+      "NcmaClosedShaderBuildTests"
+    ],
+    "acceptedExecutions": 6,
+    "testsExecutedThisAudit": 0,
+    "originalTestsRerun": false,
+    "exactTwoLogPayloadsRestored": true,
+    "changedLogsAndFailuresPreserved": true,
+    "auditException": false,
+    "originalDirectoriesEnumerated": false,
+    "privateInventoryPerConfiguration": 197,
+    "sourceChanged": false,
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "latestCoreSceneExecution": {
+    "executedOn": "2026-12-03",
+    "report": "out/verification/m8-7/managed-foundation-current-first/test-result.json",
+    "reportSha256": "1101F4C1CC7A4D12907799A445CC534692682F99730330BE9AB65B5C8653CCAA",
+    "audit": "out/verification/m8-7/managed-foundation-current-first/post-documentation-v2.json",
+    "buildReport": "out/verification/m8-7/managed-foundation-current-first/build-result.json",
+    "buildReportSha256": "0BBEC19D9B9FE2249576C6643EDB75D4E034F1AB9588E4844E1F6923CE11B28A",
+    "entries": [
+      "NcmaManagedHeadlessTests",
+      "NcmaSceneDocumentTests",
+      "NcmaEditorCoreTests"
+    ],
+    "testsExecuted": 6,
+    "directGraphsBuilt": 6,
+    "casesPerConfiguration": 357,
+    "runtimeCases": 208,
+    "sceneCases": 94,
+    "editorCoreCases": 55,
+    "originalTimeoutSeconds": 30,
+    "allCasesExecuted": true,
+    "privateRegistryPerConfiguration": 3,
+    "originalInventory": 197,
+    "historicalPassCredit": 0,
+    "checkedFindNoGcRegionV2Unchanged": true,
+    "otherFunctionalTestsNormalGc": true,
+    "wholeFrameZeroBytes": false,
+    "targetPerformanceAccepted": false,
+    "wholeSolutionRebuilt": false,
+    "nativeRebuilt": false,
+    "sourceChanged": false,
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "latestServiceRuntimeExecution": {
+    "executedOn": "2026-12-03",
+    "report": "out/verification/m8-7/services-b4ab-first/test-result.json",
+    "reportSha256": "8C7AF52F9C9F765C22A477EA04D29E6E3B3D6F2F4383374A7555C089D8AE362C",
+    "audit": "out/verification/m8-7/services-b4ab-first/post-documentation.json",
+    "buildReport": "out/verification/m8-7/services-b4ab-first/build-result.json",
+    "buildReportSha256": "A57B28A40CBC7DD3CADCBD699836B02865C99FC701577217152F3720D36A7A49",
+    "entries": [
+      "NcmaApplicationServiceTests",
+      "NcmaExtensionTests",
+      "NcmaAssetTests",
+      "NcmaPhysicsTests"
+    ],
+    "testsExecuted": 8,
+    "directGraphsBuilt": 8,
+    "topLevelCasesPerConfiguration": 122,
+    "nestedSceneUiCasesPerConfiguration": 9,
+    "originalTimeoutsSeconds": [
+      30,
+      30,
+      180,
+      120
+    ],
+    "privateRegistryPerConfiguration": 4,
+    "originalInventory": 197,
+    "historicalPassCredit": 0,
+    "normalGc": true,
+    "strictPhysicsZeroByteWorkloadsPerConfiguration": 16,
+    "dimensions": [
+      2,
+      3
+    ],
+    "bodyCounts": [
+      0,
+      64,
+      1024,
+      4096
+    ],
+    "warmups": 4,
+    "measuredIterations": 32,
+    "nativeProducerSource": "129E8C2F01C5F979C92EA3FC36EB9F04F895F6DC4DB2A552CBE290F54C36D704",
+    "exactSourceBridgePaths": [
+      "managed/Ncma.Editor.App/EditorPresenter.Ui.cs",
+      "managed/Ncma.Editor.Services.Tests/UiSelectionTests.cs",
+      "managed/Ncma.Editor.Services.Tests/UiWorkbenchTests.cs"
+    ],
+    "nativeRestamped": false,
+    "nativeRebuilt": false,
+    "wholeSolutionRebuilt": false,
+    "wholeFrameZeroBytes": false,
+    "targetPerformanceAccepted": false,
+    "sourceChanged": false,
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "latestImportTransportInteropExecution": {
+    "executedOn": "2026-12-03",
+    "report": "out/verification/m8-7/iti-b4ab-first/test-result-v2.json",
+    "reportSha256": "00F67840FE4CD4B0F89AEC544270203B68073BA7DF5375EDCFB41E77065DAFA2",
+    "audit": "out/verification/m8-7/iti-b4ab-first/post-documentation.json",
+    "buildReport": "out/verification/m8-7/iti-b4ab-first/build-result.json",
+    "buildReportSha256": "9061EB21C7C259A7FB16270B794D69DFBF09DFC2E9BBF9E7A4D3FD9815131AD1",
+    "entries": [
+      "NcmaAssetImportTests",
+      "NcmaEditorTransportTests",
+      "NcmaInteropTests"
+    ],
+    "testsExecuted": 6,
+    "directGraphsBuilt": 6,
+    "originalPrelaunchFailureReport": "out/verification/m8-7/iti-b4ab-first/test-result.json",
+    "originalPrelaunchFailureSha256": "DCFD1545A6774F8590BC7927BC814D8A316FF062D0BDB052317C1645EF6FCD1F",
+    "pinDiagnosisSha256": "54B70403256B7A5ECDF33A6F61F49F6524CE9EF1ACC622178EBF4A43C54095AB",
+    "sourceSingleLinkPolicyUnchanged": true,
+    "systemDependencyPinsVersion": 2,
+    "casesPerConfiguration": 45,
+    "importCases": 26,
+    "transportCases": 8,
+    "interopCases": 11,
+    "originalTimeoutsSeconds": [
+      120,
+      30,
+      30
+    ],
+    "originalInventory": 197,
+    "originalCaseSourceFiles": 23,
+    "historicalPassCredit": 0,
+    "realMcpChildrenPerConfiguration": 2,
+    "transportAuditRequestsPerConfiguration": 64,
+    "realImportWorker": true,
+    "nativeFixtureCount": 6,
+    "supportPackagesPerConfiguration": 5,
+    "nativeAndPackageProducerSource": "129E8C2F01C5F979C92EA3FC36EB9F04F895F6DC4DB2A552CBE290F54C36D704",
+    "exactSourceBridgePaths": [
+      "managed/Ncma.Editor.App/EditorPresenter.Ui.cs",
+      "managed/Ncma.Editor.Services.Tests/UiSelectionTests.cs",
+      "managed/Ncma.Editor.Services.Tests/UiWorkbenchTests.cs"
+    ],
+    "nativeRestamped": false,
+    "wholeSolutionRebuilt": false,
+    "nativeOrPackagesRebuilt": false,
+    "normalGc": true,
+    "performanceAccepted": false,
+    "sourceChanged": false,
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "latestFullGameplayExecution": {
+    "executedOn": "2026-12-03",
+    "report": "out/verification/m8-7/gameplay-b4ab-first/test-result.json",
+    "reportSha256": "E39AF66904713513A01121E6EC318FE9352430E68DB22FC906F36DB3E9F636A9",
+    "audit": "out/verification/m8-7/gameplay-b4ab-first/post-documentation.json",
+    "buildReport": "out/verification/m8-7/gameplay-b4ab-first/build-result.json",
+    "buildReportSha256": "0243F86E84A97F5F4CCF840A6CE7C3B8380D6BB6984D9D457AA9DD32ADF55D65",
+    "entries": [
+      "NcmaGameplayTests.Core",
+      "NcmaGameplayTests.Schedule",
+      "NcmaGameplayTests.Recovery",
+      "NcmaGameplayTests.SimulationCosts",
+      "NcmaGameplayTests.IncrementalGameplay",
+      "NcmaGameplayTests.IncrementalCommit",
+      "NcmaGameplayTests.StructuralBatch",
+      "NcmaGameplayTests.Movement",
+      "NcmaGameplayTests.Ui",
+      "NcmaGameplayTests.Harness",
+      "NcmaGameplayTests.Baseline",
+      "NcmaGameplayTests.ReadBaseline",
+      "NcmaGameplayTests.MemoryV2",
+      "NcmaGameplayTests.BaselineV2",
+      "NcmaGameplayTests.ReadBaselineV2",
+      "NcmaGameplayTests.DenseDiagnostics",
+      "NcmaGameplayTests.ReadDiagnostics",
+      "NcmaGameplayTests.Joint.100.none",
+      "NcmaGameplayTests.Joint.100.sparse",
+      "NcmaGameplayTests.Joint.100.full",
+      "NcmaGameplayTests.Joint.100.membership",
+      "NcmaGameplayTests.Joint.100.replace",
+      "NcmaGameplayTests.Joint.1000.none",
+      "NcmaGameplayTests.Joint.1000.sparse",
+      "NcmaGameplayTests.Joint.1000.full",
+      "NcmaGameplayTests.Joint.1000.membership",
+      "NcmaGameplayTests.Joint.1000.replace",
+      "NcmaGameplayTests.Joint.4096.none",
+      "NcmaGameplayTests.Joint.4096.sparse",
+      "NcmaGameplayTests.Joint.4096.full",
+      "NcmaGameplayTests.Joint.4096.membership",
+      "NcmaGameplayTests.Joint.4096.replace"
+    ],
+    "testsExecuted": 64,
+    "directGraphsBuilt": 2,
+    "allOriginalGameplayEntries": 32,
+    "originalTimeoutSeconds": 30,
+    "innerNamedCasesPerConfiguration": 161,
+    "sequentialCostChecksPerConfiguration": 22,
+    "baselineAndJointScenarioChecksPerConfiguration": 83,
+    "jointObjects": [
+      100,
+      1000,
+      4096
+    ],
+    "jointWorkloads": [
+      "none",
+      "sparse",
+      "full",
+      "membership",
+      "replace"
+    ],
+    "originalCaseSourceFiles": 29,
+    "historicalPassCredit": 0,
+    "normalGc": true,
+    "newNoGcRegion": false,
+    "explicitBenchmarkFlagsSelected": false,
+    "movementDeterministicFakeOnly": true,
+    "rawPerformanceSamplesAvailable": false,
+    "wholeFrameZeroBytes": false,
+    "targetPerformanceAccepted": false,
+    "nativeOrGpuInputs": false,
+    "sourceChanged": false,
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "latestModuleContractExecution": {
+    "executedOn": "2026-12-03",
+    "report": "out/verification/m8-7/module-contracts-b4ab-first/test-result-v2.json",
+    "reportSha256": "FFCE2A23747FC3FE246B900557B16F0BD8A4F9181B7F9F7A9034FE906F7FFFB1",
+    "audit": "out/verification/m8-7/module-contracts-b4ab-first/post-documentation.json",
+    "buildReport": "out/verification/m8-7/module-contracts-b4ab-first/build-result.json",
+    "buildReportSha256": "F3F1DF337F649F1F59C1D51E90CBFD648E3F0D41B317F8134DFEDF5C5F4B2B65",
+    "entries": [
+      "NcmaModuleTests",
+      "NcmaModuleTests.AIContracts",
+      "NcmaModuleTests.ApphostPartitionContracts"
+    ],
+    "testsExecuted": 6,
+    "originalEntries": 2,
+    "supplementalEntries": 1,
+    "supplementalDoesNotReplaceOriginal": true,
+    "namedCasesPerConfiguration": 277,
+    "moduleCases": 18,
+    "aiCases": 249,
+    "partitionCases": 10,
+    "jointEvidencePerConfiguration": 8,
+    "fullDirectGraphs": 6,
+    "originalTimeoutsSeconds": [
+      60,
+      60,
+      30
+    ],
+    "historicalPassCredit": 0,
+    "normalGc": true,
+    "localLoopbackHttpOnly": true,
+    "realModelCalled": false,
+    "userSecretsRead": false,
+    "actualPythonOrProductApphosts": false,
+    "performanceAccepted": false,
+    "ps51Executed": false,
+    "stageAccepted": false,
+    "sourceChanged": false,
+    "originalReporterFailureSha256": "9FD34794AA80AB223E4EC1928340A0ECE797F5E2259512FA81973F33BA1DC67D",
+    "originalFailureTestsExecuted": 0,
+    "reporterRepair": "array-unwrapping-only",
+    "terminalSummaryPrintedHistoricalFailureHash": true,
+    "v2ReportIndependentlyPinned": true,
+    "reporterRepairSha256": "E1AA9E7A120F801C47F5EBCC6458833D1D19A15D3C347CF78B822BA64957065B"
+  },
+  "latestCurrentGrpcExecution": {
+    "executedOn": "2026-12-03",
+    "report": "out/verification/m8-7/grpc-b4ab-first/test-result.json",
+    "reportSha256": "9A68F45000580D4356E1AEA250AB6AA0A6863E225FCFABA6EFD797D082ABF701",
+    "audit": "out/verification/m8-7/grpc-b4ab-first/post-documentation.json",
+    "reusedBuildReport": "out/verification/m8-7/module-contracts-b4ab-first/build-result.json",
+    "reusedBuildReportSha256": "F3F1DF337F649F1F59C1D51E90CBFD648E3F0D41B317F8134DFEDF5C5F4B2B65",
+    "newBuilds": 0,
+    "entries": [
+      "NcmaModuleTests.Grpc"
+    ],
+    "testsExecuted": 2,
+    "outerCasesPerConfiguration": 9,
+    "nestedCasesPerConfiguration": 6,
+    "assertionSummaryChecksPerConfiguration": [
+      4295,
+      46,
+      211,
+      44,
+      16,
+      12
+    ],
+    "originalTimeoutSeconds": 300,
+    "normalGc": true,
+    "historicalPassCredit": 0,
+    "actualPython": true,
+    "actualTlsLoopback": true,
+    "workerSourceRole": "separate-receipt-bound-copied-inputs",
+    "workerSourceFiles": 4,
+    "environmentReceiptSha256": "B17D3FCC356D237B554A984C2ADD9E6558D5C68516F1045779F50B3581EF0108",
+    "inputsReceiptSha256": "907417F875655C64B21DF2356EAD7370B134AE7D234C6F46BCCABEA975A05A7D",
+    "priorGenerations": 138,
+    "newGenerations": 18,
+    "generationCountsEach": [
+      2,
+      1,
+      0,
+      6
+    ],
+    "realModel": false,
+    "userCredentialsRead": false,
+    "relocatedClientAccepted": false,
+    "noPythonProductsAccepted": false,
+    "sdkHostsAccepted": false,
+    "targetPerformanceAccepted": false,
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "latestCurrentNoPythonExecution": {
+    "executedOn": "2026-12-03",
+    "report": "out/verification/m8-7/no-python-products-b4ab-first/test-result-v2.json",
+    "reportSha256": "3F7D0EAEF07D2638DB5B1B5EA4A254BCC0A0CA25C87B07047EC35FB310536C2C",
+    "audit": "out/verification/m8-7/no-python-products-b4ab-first/post-documentation-v2.json",
+    "preparationSha256": "457DC0D43E193B4145570F586DB782C9E66FE0E92241C529BE1700BABC444AC3",
+    "entries": [
+      "NcmaModuleTests.NoPythonProducts",
+      "NcmaModuleTests.NoPythonProducts.NonApphost"
+    ],
+    "testsExecuted": 4,
+    "originalChecksEach": 613,
+    "supplementalChecksEach": 609,
+    "actualApphostInvocations": 6,
+    "interpreterLocksEach": 2,
+    "originalTimeoutSeconds": 180,
+    "apphostTimeoutSeconds": 30,
+    "normalGc": true,
+    "newBuilds": 0,
+    "newPublish": 0,
+    "privateWorkspace": "out/verification/m8-7/npb4",
+    "productCaptureManifest": "ECA85C45BAD8A458098117E198DBACEBB4D39C76A8CEF2B5A471DF6EF0B60C8B",
+    "productSourceFiles": 5116,
+    "currentSourceEquivalentExactSet": true,
+    "newOfflinePythonEnvironment": true,
+    "environmentReceiptSha256": "5C566B6BC178D3EE76EF7BA9F1B14B468ABE97A32DD2448062EE0EF1A02EF96E",
+    "inputsReceiptSha256": "A4447FCA2AC5FE4DEB2F3A3E2166BC8E3CDF8D8E6B2C825DBED95D815125275C",
+    "networkUsed": false,
+    "oldFixedReceiptsRewritten": false,
+    "initialPreparationFailure": "37B55A8282EA90AC0B714A270C571C597EA79063DC001DEC4A1364BF87040269",
+    "initialTestFailure": "E8324DEFFECBD8CF90032D9727E4DB793902B2BC697AA0E2A8B80F2AEF6637B4",
+    "initialCompletionFailure": "42DC96F88CE3FEB98C1FBB02D2A523136718D024180647AA3342BA3AEAEB8DE4",
+    "oldFailuresAccepted": false,
+    "realModel": false,
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "latestCurrentRelocatedClientExecution": {
+    "executedOn": "2026-12-03",
+    "report": "out/verification/m8-7/relocated-client-b4ab-first/test-result.json",
+    "reportSha256": "B4328AE29C15F83C1EB99B8FD927E5087170B36031E97112386979F5E7429543",
+    "audit": "out/verification/m8-7/relocated-client-b4ab-first/post-documentation.json",
+    "preparationSha256": "34DD5704BFAEB9C89768BD31C7A1B5B924716FCDD53996409F8BA13BA0697016",
+    "inputsSha256": "0FECC720842D6C4CFA1E883DF82E2E953AE18F5D29042076852652C0CE0CC7EB",
+    "entries": [
+      "NcmaModuleTests.RelocatedClient"
+    ],
+    "testsExecuted": 2,
+    "checksEach": 1174,
+    "productChecksEach": 1154,
+    "sourceLocksEach": 26,
+    "requestsEach": 192,
+    "negativeFixturesEach": 16,
+    "loadedAssembliesEach": 7,
+    "completePackageFilesEach": 22,
+    "originalTimeoutSeconds": 180,
+    "normalGc": true,
+    "newFullGraphs": 2,
+    "newPublishedOptionalLibraries": 2,
+    "wholeSolutionRebuilt": false,
+    "newEditorPlayerProducts": 0,
+    "privateWorkspace": "out/verification/m8-7/mcb4",
+    "compiledCaptureManifest": "69372894B2C97C977A9CAAC85FC23FFA1BDCA216EBB0BF47DEDEC2A37ECC1093",
+    "sourceFiles": 5116,
+    "exactCurrentSourceBridge": true,
+    "oldReceiptsRestamped": false,
+    "oldFixedIndicesModified": false,
+    "environmentReceiptSha256": "17884C3975F3A403192D1CC1A0EB3FDB138BB7A4F18CFBBF82C57331A418D61F",
+    "inputsReceiptSha256": "E4F928DF5DD6AD23447F746B27758D8812C0668AE09A6165A69AC9143EBD0E43",
+    "networkUsed": false,
+    "actualIsolatedAlc": true,
+    "actualPython": true,
+    "realModel": false,
+    "targetPerformanceAccepted": false,
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "latestCurrentCodeGenExecution": {
+    "executedOn": "2026-12-04",
+    "report": "out/verification/m8-7/codegen-b4ab-first/test-result-v2.json",
+    "reportSha256": "66811984271733A40F85A3D05E911F184AC7A5D14CBE31EC229BA297F27F1C93",
+    "audit": "out/verification/m8-7/codegen-b4ab-first/post-documentation.json",
+    "buildSha256": "1E15B7168BD95ECA8ACC826D075FF7DE47EA18E8A3A7649FD9EE83300389AD49",
+    "preparationSha256": "E1E6D625E19B956D9F31221E24994E83A003BBFA2640091C81A12310AA15C9EB",
+    "entries": [
+      "NcmaCodeGenTests",
+      "NcmaCodeGenTests.BuildContracts",
+      "NcmaCodeGenTests.PublishContracts"
+    ],
+    "testsExecuted": 6,
+    "defaultCasesEach": 26,
+    "buildCommandsEach": 17,
+    "expectedRejectionsEach": 4,
+    "publishedProductsEach": 2,
+    "sourceFilesEach": 5116,
+    "currentFullBuildGraphs": 2,
+    "zeroWarningsErrors": true,
+    "wholeSolutionRebuilt": false,
+    "originalOuterTimeouts": [
+      60,
+      3600,
+      3600
+    ],
+    "childTimeoutSeconds": 180,
+    "drainSeconds": 10,
+    "engineSourceHeldReadOnly": true,
+    "dynamicFixtureSourcesSeparate": true,
+    "offlineRestoreOnly": true,
+    "networkUsed": false,
+    "selectedSdk": "9.0.315",
+    "sdk8VsMatrixAccepted": false,
+    "productApphostsLaunched": false,
+    "firstPrelaunchFailureSha256": "D7DF96EE695F5F4296A0438EA4CB0A1C5B2B70E27DC808F32429C9F6E4CCFD2C",
+    "firstTestsExecuted": 0,
+    "originalAssertionsChanged": false,
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "latestCurrentAiEditorExecution": {
+    "executedOn": "2026-12-04",
+    "report": "out/verification/m8-7/ai-editor-b4ab-first/test-result-v2.json",
+    "reportSha256": "E5271ACA2B7C9FBB20BC0AF572025957F341D70872DCFAD135862F26089EFF2E",
+    "audit": "out/verification/m8-7/ai-editor-b4ab-first/post-documentation.json",
+    "buildSha256": "C206BAB502EF5322828123CBD5F925EF866C2C66E00DD5DA116A78A61BD8C766",
+    "preparationSha256": "38E7AA3BB40CAB29DA7BFCAFB36040F3E5A95F9FACC880922D2FB74EDB07A6DA",
+    "entries": [
+      "NcmaAiEditorTests.Presenter",
+      "NcmaAiEditorTests.Credentials",
+      "NcmaAiEditorTests.HostLifetime",
+      "NcmaAiEditorTests.DomainPresenter",
+      "NcmaAiEditorTests.OfflineHost"
+    ],
+    "testsExecuted": 10,
+    "casesEachConfiguration": 36,
+    "currentFullBuildGraphs": 2,
+    "zeroWarningsErrors": true,
+    "wholeSolutionRebuilt": false,
+    "aiEnabled": true,
+    "extensionsEnabled": false,
+    "originalTimeoutSeconds": 60,
+    "normalGc": true,
+    "actualHostApi": true,
+    "cpuAndDx11": true,
+    "actualMcpChild": true,
+    "independentApphost": false,
+    "realModel": false,
+    "userCredentials": false,
+    "humanAccepted": false,
+    "targetPerformanceAccepted": false,
+    "offlineHostCombinationsEach": 4,
+    "offlineHostFramesEach": 10,
+    "managedNetworkEvents": 0,
+    "osFirewallAssertion": false,
+    "firstTestResultSha256": "AC3EE8EFADE52B06B08AFF9B93C81358FC99AAD655EB83125482C34BFF5FF12D",
+    "firstTestsExecuted": 10,
+    "firstWrapperFailures": 4,
+    "firstRetainedSnapshotSha256": "DDAD9FF4727A091E90C5471E96C420A3E6938D11CFF738F6AD43904734A3EA18",
+    "firstFailuresReclassified": false,
+    "fixtureV2": "predeclared exact two empty working directories for HostLifetime/OfflineHost only",
+    "auditExclusionsAdded": 0,
+    "originalAssertionsChanged": false,
+    "nativeRebuilt": false,
+    "nativeSource": "129E8C2F01C5F979C92EA3FC36EB9F04F895F6DC4DB2A552CBE290F54C36D704",
+    "nativeRestamped": false,
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "latestCurrentWorkflowExecution": {
+    "executedOn": "2026-12-04",
+    "report": "out/verification/m8-7/workflow-b4ab-first/test-result-v2.json",
+    "reportSha256": "EAAE746143E2132444A796DA069CEEB465BE1ED9179BAB4E52C708E422977968",
+    "audit": "out/verification/m8-7/workflow-b4ab-first/post-documentation.json",
+    "preparationSha256": "8D718BB32A927757C0D90B111640437F9D9E1BF2B9AB5E2AFE427C29147D96B9",
+    "entries": [
+      "NcmaWorkflowTests.Contracts",
+      "NcmaWorkflowTests.Lifecycle",
+      "NcmaWorkflowTests.Output",
+      "NcmaWorkflowTests.Toolchain",
+      "NcmaWorkflowTests.Observation",
+      "NcmaWorkflowTests.ManagedClosure",
+      "NcmaWorkflowTests.Staging",
+      "NcmaWorkflowTests.Native",
+      "NcmaWorkflowTests.CaptureContracts",
+      "NcmaWorkflowTests.SourceCreationContracts",
+      "NcmaWorkflowTests.Restore",
+      "NcmaWorkflowTests.Offline",
+      "NcmaWorkflowTests.SdkInputContracts",
+      "NcmaWorkflowTests.OriginalHost",
+      "NcmaWorkflowTests.ContinuationHost",
+      "NcmaWorkflowTests.DomainSourceHost"
+    ],
+    "testsExecuted": 32,
+    "firstTestsExecuted": 32,
+    "totalOriginalInvocations": 64,
+    "firstWrapperFailures": 2,
+    "firstTestReportSha256": "623B7D0325410DFDA72EE136B625B05875195AD1ABBDC65C24B07CF3F5558487",
+    "firstPreservedSha256": "E299A45DF48FFBB16525A37B78C66C20894DF4AFF604D8605EF6CF9558C9EAA6",
+    "firstFailuresReclassified": false,
+    "sessionAuditRecordsEachHost": 2,
+    "casesEachConfiguration": 180,
+    "newBuilds": 0,
+    "reusedCurrentFullBuildSha256": "DDD56F568F4AAE95950B241A59790A5150887E1460CC0727F5FDC206E3A128A8",
+    "wholeSolutionRebuilt": false,
+    "originalTimeoutSeconds": [
+      30,
+      180
+    ],
+    "normalGc": true,
+    "actualMcpChild": true,
+    "actualDx11ImGui": true,
+    "graphicsFramesEach": 2,
+    "graphicsSize": [
+      1280,
+      720
+    ],
+    "actualSdkExecution": false,
+    "nativeRebuilt": false,
+    "nativeRestamped": false,
+    "realModel": false,
+    "userCredentials": false,
+    "independentApphost": false,
+    "humanAccepted": false,
+    "targetPerformanceAccepted": false,
+    "reporterSelfCheckSha256": "E8AA144DC721BA39139C209C38C136B98BAE7BE7F280F172D0F2B11D7FBA6517",
+    "expectedNestedNegative": "Observation original inner8=7pass1fail; outer8 all pass",
+    "historicalPassCredit": 0,
+    "originalAssertionsChanged": false,
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "latestCurrentSmokeReloadExecution": {
+    "executedOn": "2026-12-04",
+    "report": "out/verification/m8-7/smoke-reload-b4ab-first/test-result-v4.json",
+    "reportSha256": "0ADF0E5DCE5F9AB718A077A32728E9ECDB711AF8EC32EF3AB2DA5962A4BE969C",
+    "audit": "out/verification/m8-7/smoke-reload-b4ab-first/post-documentation.json",
+    "preparationSha256": "C77D3AE6B6D37927B9D045C2B00A83548228CDBB4958DE9668C2268272DB0F6E",
+    "entries": [
+      "NcmaCandidateGraphicsSmoke",
+      "NcmaCandidatePresentationSmoke",
+      "NcmaGraphicsReloadTests"
+    ],
+    "testsExecuted": 6,
+    "newBuilds": 0,
+    "reusedCurrentFullBuildSha256": "DDD56F568F4AAE95950B241A59790A5150887E1460CC0727F5FDC206E3A128A8",
+    "wholeSolutionRebuilt": false,
+    "originalTimeoutSeconds": [
+      30,
+      60
+    ],
+    "normalGc": true,
+    "editorFramesEach": 8,
+    "nativeReloadGenerationsEach": 3,
+    "actualNativeExe": true,
+    "independentEditorApphost": false,
+    "nativeRebuilt": false,
+    "nativeRestamped": false,
+    "realModel": false,
+    "userCredentials": false,
+    "humanAccepted": false,
+    "targetPerformanceAccepted": false,
+    "historicalPassCredit": 0,
+    "originalAssertionsChanged": false,
+    "firstPreflightFailureSha256": "06DA508392A95A48532C4603F0066450F12A003F6E4059692B707F981B8B4932",
+    "firstPreservedSha256": "EB8C6224A6BD0F56895AEC92D7BEA28704AF7097F051E967F8311C8DA27E6781",
+    "firstFailureReclassified": false,
+    "secondPreflightFailureSha256": "925FEF01519EE30DCF42E6BA0DD1F3E111A12DD6F6520F80C362C7F1B2FCC550",
+    "secondPreservedSha256": "5DA36A307D7C1D961FF3AE369174266501F42F807F63D2FC187C12A60A920B04",
+    "secondFailureReclassified": false,
+    "thirdFailedReportSha256": "4558667A27B91CF228BAB8F160134511EF94F3ED5B079194B1DE0A1A0CF5BA42",
+    "thirdPreservedSha256": "7036FB1C7D90B245FB392085F585188B5078A72DF7A1854379E8658E180884BA",
+    "thirdFailuresReclassified": false,
+    "historicalOriginalInvocations": 6,
+    "totalOriginalInvocations": 12,
+    "reporterPreflightSha256": "2D3F53503A2DFA2275C341DD2019AD40F5457D5A21859A420435330F63AAF822",
+    "restoredLogsRewritten": false,
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "latestCurrentPoseUiPresentationExecution": {
+    "executedOn": "2026-12-04",
+    "report": "out/verification/m8-7/pose-ui-presentation-b4ab-first/test-result.json",
+    "reportSha256": "7461268B1E606415EFB833D95A2075D74E2747367C8E3D6015F79FFE364E340F",
+    "audit": "out/verification/m8-7/pose-ui-presentation-b4ab-first/post-documentation.json",
+    "preparationSha256": "6D8C97E0EE313A3BD01435EFC877B1D144BE4025AC41BC8C7AD2CB8773F6F132",
+    "buildSha256": "FE55763638ABB491A28E0D826C8D1006F32F716F913A4E6B239C68F6AF09E367",
+    "entries": [
+      "NcmaPoseManagedTests",
+      "NcmaUiTests",
+      "NcmaPresentationTests"
+    ],
+    "testsExecuted": 6,
+    "fullManagedGraphBuilds": 6,
+    "zeroWarningsErrors": true,
+    "wholeSolutionRebuilt": false,
+    "nativeRebuilt": false,
+    "nativeRestamped": false,
+    "originalTimeoutSeconds": 60,
+    "normalGc": true,
+    "casesPerConfiguration": 169,
+    "poseCases": 121,
+    "uiCases": 37,
+    "presentationCases": 11,
+    "historicalPassCredit": 0,
+    "sourceCodeChanged": false,
+    "originalAssertionsChanged": false,
+    "weightsQueries": 16384,
+    "weightsAllocationBytes": 0,
+    "uiCachedLayoutCalls": 4096,
+    "uiPointerInputCalls": 256,
+    "uiZeroAllocationScopes": "Only original cached-layout and isolated pointer-input windows; complete input/text costs are not 0B",
+    "reporterSelfcheckSha256": "424B7D3742896962197915D58DA75D3E6E6A08A25C1A2B91775AC741BDEBE54F",
+    "reporterFirstFailureSha256": "B734D8DAE6E234918D046725022BF17C2A2175B30CE230AC2C4D4CEAA490F230",
+    "reporterFirstPreservedSha256": "E06C9D28CD2D82514A66E018F99A75EC2083FC7743BA6024E8D7E460F5F23122",
+    "oldFailureReclassified": false,
+    "realModel": false,
+    "userCredentials": false,
+    "independentApphost": false,
+    "humanAccepted": false,
+    "targetPerformanceAccepted": false,
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "latestCurrentExtensionsExecution": {
+    "executedOn": "2026-12-04",
+    "report": "out/verification/m8-7/extensions-b4ab-second/test-result-v2.json",
+    "reportSha256": "4CCE481B0D4189D181A5B65D12AF0D32D149C7CF1328884037AA61104608D6EC",
+    "audit": "out/verification/m8-7/extensions-b4ab-second/post-documentation.json",
+    "preparationSha256": "8917C507B83FE256C5A92F0E65B5ADD24169376D7F5BEE3C2F45C4E33E66AAEF",
+    "buildSha256": "DA4FC9B47AEA335F970BB3DF8850DD5070CE525C5729D00D2079D4294BF539E6",
+    "entries": [
+      "NcmaExtensionTests.Editor.extensions",
+      "NcmaExtensionTests.Editor.ai-extensions",
+      "NcmaExtensionTests.Player.extensions",
+      "NcmaExtensionTests.Player.ai-extensions"
+    ],
+    "testsExecuted": 8,
+    "fullManagedGraphBuilds": 8,
+    "zeroWarningsErrors": true,
+    "wholeSolutionRebuilt": false,
+    "nativeRebuilt": false,
+    "nativeRestamped": false,
+    "originalTimeoutSeconds": 60,
+    "normalGc": true,
+    "casesPerConfiguration": 41,
+    "editorExtensions": 16,
+    "editorAiExtensions": 23,
+    "playerCasesPerVariant": 1,
+    "historicalPassCredit": 0,
+    "sourceCodeChanged": false,
+    "originalAssertionsChanged": false,
+    "firstBuildFailureSha256": "1F00617BF4B1608E5C63249FB1E004D0170427EAAC714D10A952AD132DC418D3",
+    "firstPreservedSha256": "209580AA6E4A416902BF981C221D17357DEBB07B97C5BE4FC59000F3F611595D",
+    "reporterSelfcheckSha256": "B4C62878FE535584F750BA133F8E218007BEF3BD661F0EC8A1F2BCB6427C4478",
+    "firstTestFailureSha256": "FAED5B8BEB4F6C5FB4EF739910C43BCA6A30BE6E3E383C437F157BDDDA5B2A17",
+    "firstTestPreservedSha256": "EEEDDB85641075A5F9240D69DA9A21B2A691744F966F12E9EA76775BE883C67C",
+    "actualOriginalInvocations": 16,
+    "strictAuditorUnchanged": true,
+    "oldFailureReclassified": false,
+    "testHarnessAiReferenceNotProductReference": true,
+    "realModel": false,
+    "userCredentials": false,
+    "independentApphost": false,
+    "humanAccepted": false,
+    "targetPerformanceAccepted": false,
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "latestCurrentSceneRenderingExecution": {
+    "executedOn": "2026-12-04",
+    "report": "out/verification/m8-7/scene-rendering-b4ab-second/test-result.json",
+    "reportSha256": "22DF3176FDDDC769AE79EF4F16C48D73A9720FD74CE1C2B342658CDBB49A2087",
+    "audit": "out/verification/m8-7/scene-rendering-b4ab-second/post-documentation.json",
+    "preparationSha256": "BA46008401E22CEA2B3D3F2D74351DF01ACE10F5787D17BA12B332DE33797E23",
+    "buildSha256": "FF04FFB791818D06998833FA78810F4C44602DABD26C8F88F8ADE7D387242870",
+    "entries": [
+      "NcmaSceneRenderingTests",
+      "NcmaSceneRenderingTests.NonApphost",
+      "NcmaSceneRenderingTests.ApphostPartitionContracts"
+    ],
+    "testsExecuted": 6,
+    "fullManagedGraphBuilds": 2,
+    "zeroWarningsErrors": true,
+    "wholeSolutionRebuilt": false,
+    "nativeRebuilt": false,
+    "originalTimeoutSeconds": [
+      60,
+      60,
+      30
+    ],
+    "normalGc": true,
+    "casesPerConfiguration": 304,
+    "originalCases": 147,
+    "nonApphostCases": 147,
+    "partitionContracts": 10,
+    "apphostNegativeExpectedExitCode": 2,
+    "supplementalNotSubstitute": true,
+    "cachedExtractIterations": 4096,
+    "cachedAllocatedBytes": 0,
+    "historicalPassCredit": 0,
+    "sourceCodeChanged": false,
+    "originalAssertionsChanged": false,
+    "firstPreflightFailureSha256": "CAFC75EEFD3E65EC8582775BEDD5B55F9459253A4B151A5A3B7DFCF0EC870912",
+    "oldFailureReclassified": false,
+    "realModel": false,
+    "userCredentials": false,
+    "humanAccepted": false,
+    "targetPerformanceAccepted": false,
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "latestCurrentPlayerExecution": {
+    "executedOn": "2026-12-04",
+    "report": "out/verification/m8-7/player-b4ab-second/test-result-v2.json",
+    "reportSha256": "30D46009AB320EB12F57A396BCFC90A38D3F4433C24F0B1B4B14AFB8A7C01A98",
+    "audit": "out/verification/m8-7/player-b4ab-second/post-documentation.json",
+    "preparationSha256": "2D935D3EC553010955B04F6AD04D488DEA7D4D7E2E57432B9E4CED97088C4385",
+    "buildSha256": "B6417328C06401DEFA17237C129B6A865D321924CD90F20461FAB114935E900E",
+    "entries": [
+      "NcmaPlayerTests",
+      "NcmaPlayerTests.NonApphost",
+      "NcmaPlayerTests.ApphostPartitionContracts"
+    ],
+    "testsExecuted": 6,
+    "fullManagedGraphBuilds": 2,
+    "zeroWarningsErrors": true,
+    "wholeSolutionRebuilt": false,
+    "nativeRebuilt": false,
+    "packagesRepublished": false,
+    "originalTimeoutSeconds": [
+      120,
+      120,
+      30
+    ],
+    "normalGc": true,
+    "casesPerConfiguration": 85,
+    "originalCases": 37,
+    "nonApphostCases": 38,
+    "partitionContracts": 10,
+    "actualApphostBoundariesPerConfiguration": 12,
+    "runtimePackagesPerGameplayEntry": 2,
+    "supplementalNotSubstitute": true,
+    "historicalPassCredit": 0,
+    "sourceCodeChanged": false,
+    "originalAssertionsChanged": false,
+    "loaderFailureObservationSha256": "F5ACCE05D09E5931EAE9F6730917AF50B4F3CDB408783320029EDBF20B97EE8E",
+    "preparationFailureSha256": "85BFC12CCCA31968B641E55D6801C0F26F3511488A9E2A517F56F92EAAF962B1",
+    "failurePreservationSha256": "DA99D01C41DC516B1A57490F6FEBD4258084CDC7CE6F40E645855DE3E8E5DE9E",
+    "strictAuditorUnchanged": true,
+    "oldFailureReclassified": false,
+    "realModel": false,
+    "userCredentials": false,
+    "humanAccepted": false,
+    "targetPerformanceAccepted": false,
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "latestCurrentRenderingSupplementalExecution": {
+    "executedOn": "2026-12-04",
+    "report": "out/verification/m8-7/rendering-supplements-b4ab-audit/result.json",
+    "reportSha256": "581E3DE0F6952E9F512AD8EA4947DECC95A27641623AD648630136E0B088E60A",
+    "audit": "out/verification/m8-7/rendering-supplements-b4ab-audit/post-documentation.json",
+    "originalFailedReporter": "out/verification/m8-7/rendering-supplements-b4ab-first/test-result.json",
+    "originalFailedReporterSha256": "5F9EE81B1E5BF4C8B865DBBA2DC13DA053220C36A5A26DDDC46AD767E8440ED2",
+    "entries": [
+      "NcmaRenderingTests.NonApphost",
+      "NcmaRenderingTests.SceneUiHosts.NonApphost",
+      "NcmaRenderingTests.SceneUiRelocatedInteraction.NonApphost",
+      "NcmaRenderingTests.SceneUiPublicationProducts.NonApphost",
+      "NcmaRenderingTests.SceneUiJointProducts.NonApphost",
+      "NcmaRenderingTests.ShadowJointProducts.NonApphost",
+      "NcmaRenderingTests.GraphicsRecoveryJoint.NonApphost",
+      "NcmaRenderingTests.GraphicsRecoveryJointOff.NonApphost",
+      "NcmaRenderingTests.GraphicsRecoveryJointLow.NonApphost",
+      "NcmaRenderingTests.GraphicsRecoveryJointMedium.NonApphost",
+      "NcmaRenderingTests.ApphostPartitionContracts"
+    ],
+    "supplementalTestsExecuted": 22,
+    "dependencyTestsExecuted": 2,
+    "reconciliationTestsExecuted": 0,
+    "newBuilds": 0,
+    "originalTimeouts": true,
+    "normalGc": true,
+    "isolatedProductProbesPerConfiguration": 61,
+    "explicitDeferredBoundariesPerConfiguration": 71,
+    "contractCasesPerConfiguration": 12,
+    "kernelDependencyPreserved": true,
+    "supplementalNotSubstitute": true,
+    "historicalPassCredit": 0,
+    "sourceCodeChanged": false,
+    "originalAssertionsChanged": false,
+    "oldFailureReclassified": false,
+    "ps51Executed": false,
+    "stageAccepted": false
+  },
+  "source": {
+    "captureManifestSha256": "C3E89618D71B3A11A70FC21F836FB686F651840E0BDEF3D1365F76020BC7258E",
+    "captureId": "7a4432c2527b4a36ae9da359a71d40b4",
+    "sourceInputsSha256": "B4AB76CAE2B2DBAD0E6A460643781659FB3D686BA83495036B83548148C7925F"
+  },
+  "configurations": [
+    "Debug",
+    "Release"
+  ],
+  "countsPerConfiguration": {
+    "blockedPs51Environment": 24,
+    "notAcceptedCurrentSourceOriginal": 0,
+    "original": 180,
+    "total": 197,
+    "currentDefaultMainGates": 13,
+    "supplemental": 17,
+    "passedCurrentSourceOriginal": 156,
+    "notAcceptedCurrentSourceSupplemental": 0,
+    "passedCurrentSourceSupplemental": 17
+  },
+  "policies": {
+    "all24Ps51RequiredBeforeExeCommitPush": true,
+    "deferPs51": false,
+    "changeSecurityPolicy": false,
+    "substituteOriginalHosts": false,
+    "promoteHistoricalSourceResults": false,
+    "supplementalMayReplaceOriginal": false,
+    "privateBusyControlsOutside197": 72
+  },
+  "ps51": {
+    "version": "5.1.19041.6456",
+    "edition": "Desktop",
+    "languageMode": "FullLanguage",
+    "effectivePolicy": "Restricted",
+    "allFivePolicyScopes": "Undefined",
+    "queryOnly": true,
+    "directEntries": 21,
+    "indirectEntries": 3,
+    "historicalFirstEntry": "InventoryContracts",
+    "historicalCompletedCases": 0,
+    "dependentChain": "not-executed(environment)",
+    "requiredAction": "Supported original Windows PowerShell 5.1 environment allowing original trusted scripts; preserve commands, assertions and timeouts."
+  },
+  "delivery": {
+    "requested": true,
+    "accepted": false,
+    "requiredVariant": {
+      "configuration": "Release",
+      "aiEnabled": true,
+      "extensionsEnabled": false
+    },
+    "currentAiCandidateReady": false,
+    "currentAiCandidateBuilt": false,
+    "currentAiIndependentPreflightPassed": false,
+    "readyMeansAcceptedForDelivery": true,
+    "defaultCandidateMayReplaceAi": false,
+    "secretsAndLocalAiConfigExcluded": true,
+    "sequence": [
+      "all-required-automatic-gates-including-24-ps51-pass",
+      "original-package-preflight-backup-journal-install",
+      "commit-and-push-reviewed-source-excluding-secrets"
+    ]
+  },
+  "installed": {
+    "sourceInputsSha256": "8BB33BF03B571489DBD5928518957047D0275B6F57615F95D1F0F8CB4C60DED7",
+    "exeSha256": "F60240AE65E0C8D0D1F9671DB369EEBC85FFF3F059D194AA4C291FEF1E938182",
+    "manifestSha256": "85418BD01B45166FE58F9FD74A3A1938A8128F8E5411A5D092E98B5CB09B87FD",
+    "fileCount": 151,
+    "journalSha256": "6FD35018DA409CF9D2B23AA988F2E0209B99EBD1D1DE308E127F4E5A480B2399",
+    "modified": false
+  },
+  "resourceRetention": {
+    "planSha256": "289FD12A4D69D89302C2E683D2C6CFE8DD6B9E35E67F96CD799D6D4E715EB79F",
+    "archiveResultSha256": "6C9F8B8CFE6583B7D54D6214D6221AEB9E60FD8A76F3E0C28B059EF8D90045B4",
+    "removedCaches": 114,
+    "removedFiles": 136968,
+    "removedLogicalBytes": 18832987156,
+    "archives": 4,
+    "currentAndInstalledCachesRetained": 14,
+    "archiveRoot": "out/test-archives/2026-12-01",
+    "reference": "out/verification/test-retention-2026-12-01/active-retention.json",
+    "audit": "out/verification/test-retention-2026-12-01/final-audit.json",
+    "guide": "docs/TEST_RESOURCE_RETENTION.md",
+    "historicalReceiptsUnmodified": true,
+    "archivesAreNotLivePreparation": true,
+    "testsExecuted": 0
+  },
+  "previousSourceAcceptance": {
+    "totalPassedPerConfiguration": 106,
+    "additionalVerifiedOriginals": [
+      "NcmaEditorServiceTests",
+      "NcmaEditorServiceTests.UiPackagePreparation"
+    ],
+    "countReconciliation": "out/verification/m8-7/editor-services-current-first/reconciliation.json",
+    "historicalPassCreditForNewCapture": 0,
+    "source": {
+      "captureId": "d55c8a0869454284b3b5b12acd965ffe",
+      "sourceInputsSha256": "129E8C2F01C5F979C92EA3FC36EB9F04F895F6DC4DB2A552CBE290F54C36D704",
+      "captureManifestSha256": "6C9D75F61EDC31E3E819F9E66D17DA978C21D19F15D30712B9611E36A5184CEF"
+    },
+    "matrixArchive": "docs/M8_7_ACCEPTANCE_MATRIX_129E8C2F.json",
+    "batchReportSha256": "C967784DABC9F895E3A0F92AE22B857446E9DC60BE0C60DE54F844D768155CC8",
+    "batchReport": "out/verification/m8-7/editor-services-current-first/final.json",
+    "recordedPassedPerConfiguration": 104,
+    "matrixArchiveSha256": "A18F477D0B7A7A8885882DD48D7E5BF41DF60F525B6E36C320B68013814D5521",
+    "countReconciliationSha256": "7DE52C017B84EF994F38713DBC341522E86B63F29165CC93F8DD959515E0EFFA",
+    "historicalFailuresPreserved": true,
+    "failedEntry": "NcmaEditorServiceTests.UiSelection"
+  },
+  "latestEditorServiceExecution": {
+    "originalTimeoutSeconds": [
+      180,
+      60,
+      60
+    ],
+    "newDefaultGraphsZeroWarningsErrors": true,
+    "nativeRebuilt": false,
+    "currentAiPackageBuilt": false,
+    "supportPackageSource": "129E8C2F01C5F979C92EA3FC36EB9F04F895F6DC4DB2A552CBE290F54C36D704",
+    "changedFiles": 3,
+    "equalCaptureFiles": 5113,
+    "sourceBridge": "out/verification/m8-7/ui-widget-identity-fix-first/capture.json",
+    "newWorkerGraphsZeroWarningsErrors": true,
+    "casesPerConfiguration": 492,
+    "sourceBridgeSha256": "CEDCEF46E61D0EAF0FAF1D6AEDEBEB93024D2774B8DF68A1D4E4500E0E95B433",
+    "entries": [
+      "NcmaEditorServiceTests",
+      "NcmaEditorServiceTests.UiPackagePreparation",
+      "NcmaEditorServiceTests.UiSelection"
+    ],
+    "nativeSourceUnchanged": true,
+    "testsExecuted": 6,
+    "supportPackageRestamped": false,
+    "audit": "out/verification/m8-7/ui-widget-identity-fix-first/post-documentation.json",
+    "reportSha256": "367A329124C236244A00316C92E5E25DA9EFF92B128D47A0D2EC3123D63741F9",
+    "report": "out/verification/m8-7/editor-services-repaired-first/final.json",
+    "actualModelCalled": false
+  },
+  "currentSdkInputsReady": false,
+  "previousSdkInputsReference": "out/verification/m8-7/sdk-current-first/active-sdk-inputs.json",
+  "testsExecutedThisAudit": 6,
+  "wholeCurrent197Accepted": false,
+  "humanAccepted": false,
+  "stageAccepted": false,
+  "deployed": false,
+  "committed": false,
+  "pushed": false,
+  "entries": [
+    {
+      "name": "NcmaAiEditorTests.Credentials",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiEditorTests.DomainPresenter",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiEditorTests.HostLifetime",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiEditorTests.OfflineHost",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiEditorTests.Presenter",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiPackageTests.Contracts",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiPackageTests.Input.CrossShell",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiPackageTests.Input.Fingerprint",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiPackageTests.Input.Index",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiPackageTests.ProductHost.AiConfiguredCpu",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiPackageTests.ProductHost.AiConfiguredDx11",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiPackageTests.ProductHost.AiCpu",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiPackageTests.ProductHost.AiDx11",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiPackageTests.ProductHost.DefaultCpu",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiPackageTests.ProductHost.DefaultDx11",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiPackageTests.Relocated.AiCpu",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiPackageTests.Relocated.AiDx11",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiPackageTests.Relocated.DefaultCpu",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiPackageTests.Relocated.DefaultDx11",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAiPackageTests.VerificationInputs",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaAnimationTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": []
+    },
+    {
+      "name": "NcmaApplicationServiceTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaArchitectureTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaAssetImportTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaAssetTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaCandidateGraphicsSmoke",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaCandidatePresentationSmoke",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaCharacterNativeTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaClosedShaderBuildTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": []
+    },
+    {
+      "name": "NcmaCodeGenTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaCodeGenTests.BuildContracts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        3600.0
+      ]
+    },
+    {
+      "name": "NcmaCodeGenTests.PublishContracts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        3600.0
+      ]
+    },
+    {
+      "name": "NcmaDependencyTrackingTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        300.0
+      ]
+    },
+    {
+      "name": "NcmaEditorCoreTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaEditorDeploymentTests",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaEditorServiceTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaEditorServiceTests.UiPackagePreparation",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaEditorServiceTests.UiSelection",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaEditorTransportTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaExtensionTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaExtensionTests.CapturedBuild",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaExtensionTests.Editor.ai-extensions",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaExtensionTests.Editor.extensions",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaExtensionTests.PackageContracts",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaExtensionTests.Player.ai-extensions",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaExtensionTests.Player.extensions",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaFbxImportTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": []
+    },
+    {
+      "name": "NcmaGameplayTests.Baseline",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.BaselineV2",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Core",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.DenseDiagnostics",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Harness",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.IncrementalCommit",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.IncrementalGameplay",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Joint.100.full",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Joint.100.membership",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Joint.100.none",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Joint.100.replace",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Joint.100.sparse",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Joint.1000.full",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Joint.1000.membership",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Joint.1000.none",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Joint.1000.replace",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Joint.1000.sparse",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Joint.4096.full",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Joint.4096.membership",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Joint.4096.none",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Joint.4096.replace",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Joint.4096.sparse",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.MemoryV2",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Movement",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.ReadBaseline",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.ReadBaselineV2",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.ReadDiagnostics",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Recovery",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Schedule",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.SimulationCosts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.StructuralBatch",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGameplayTests.Ui",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaGraphicsReloadTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaGuiShaderBuildTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": []
+    },
+    {
+      "name": "NcmaImportContractC",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": []
+    },
+    {
+      "name": "NcmaImportKernelTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaInteropTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaKernelReferenceCapture",
+      "role": "original-prerequisite",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaManagedHeadlessTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaModuleTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaModuleTests.AIContracts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaModuleTests.ApphostPartitionContracts",
+      "role": "supplemental-not-substitute",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaModuleTests.Grpc",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        300.0
+      ]
+    },
+    {
+      "name": "NcmaModuleTests.NoPythonProducts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaModuleTests.NoPythonProducts.NonApphost",
+      "role": "supplemental-not-substitute",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaModuleTests.RelocatedClient",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaPhysicsNativeTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaPhysicsTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaPlatformPixelWindowTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaPlayerTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaPlayerTests.ApphostPartitionContracts",
+      "role": "supplemental-not-substitute",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaPlayerTests.NonApphost",
+      "role": "supplemental-not-substitute",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaPluginAbiTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": []
+    },
+    {
+      "name": "NcmaPluginContractC",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": []
+    },
+    {
+      "name": "NcmaPoseKernelTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": []
+    },
+    {
+      "name": "NcmaPoseManagedTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaPresentationNativeTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaPresentationTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaRendererNativeTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        240.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.ApphostPartitionContracts",
+      "role": "supplemental-not-substitute",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.CustomizationExamples",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.EditorGraphicsRecovery",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.EditorLifetime",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.EditorRecoveryLoop",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.GpuDiagnostics",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.GpuTiming",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.GpuWorkTiming",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.GraphicsRecoveryJoint",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        300.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.GraphicsRecoveryJoint.NonApphost",
+      "role": "supplemental-not-substitute",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        300.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.GraphicsRecoveryJointLow",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        300.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.GraphicsRecoveryJointLow.NonApphost",
+      "role": "supplemental-not-substitute",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        300.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.GraphicsRecoveryJointMedium",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        300.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.GraphicsRecoveryJointMedium.NonApphost",
+      "role": "supplemental-not-substitute",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        300.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.GraphicsRecoveryJointOff",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        300.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.GraphicsRecoveryJointOff.NonApphost",
+      "role": "supplemental-not-substitute",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        300.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.JointPostImages",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.MemoryOperationCosts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.NonApphost",
+      "role": "supplemental-not-substitute",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        240.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.PipelineHosts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.PlayerGraphicsRecovery",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.PlayerRunnerLifetime",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.PlayGraphicsRecovery",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.PostAuthorHosts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.PostHosts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.PostLibrary",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.PostModules",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.PostScene",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.PresentationCosts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        90.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.PresentationState",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.RendererMemory",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.ReportSerialization",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.ResourceLedger",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.ResourceUpdateSafety",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneCandidateSafety",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneConstructionSafety",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneCostJointHigh",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneCostJointLow",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneCostJointMedium",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneCostJointOff",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneExchangeSafety",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneUiHosts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneUiHosts.NonApphost",
+      "role": "supplemental-not-substitute",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneUiInteraction",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneUiJointProducts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        300.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneUiJointProducts.NonApphost",
+      "role": "supplemental-not-substitute",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        300.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneUiPublication",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneUiPublicationProducts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneUiPublicationProducts.NonApphost",
+      "role": "supplemental-not-substitute",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneUiRelocatedInteraction",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneUiRelocatedInteraction.NonApphost",
+      "role": "supplemental-not-substitute",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.SceneUiSurfaces",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.ShadowAnimation",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        240.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.ShadowBoundaryImages",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.ShadowFilterImages",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.ShadowHosts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.ShadowJointProducts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        300.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.ShadowJointProducts.NonApphost",
+      "role": "supplemental-not-substitute",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        300.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.ShadowLibrary",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.ShadowPresets",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.ShadowScene",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.UiCostJoint",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        90.0
+      ]
+    },
+    {
+      "name": "NcmaRenderingTests.WindowSurface",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        120.0
+      ]
+    },
+    {
+      "name": "NcmaSceneDocumentTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaSceneRenderingTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaSceneRenderingTests.ApphostPartitionContracts",
+      "role": "supplemental-not-substitute",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaSceneRenderingTests.NonApphost",
+      "role": "supplemental-not-substitute",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaUiSampleSmoke",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaUiTests",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.CaptureContracts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.CaptureHost",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "indirect",
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.CaptureInputs",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        60.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.ContinuationHost",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.Contracts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.DomainSourceHost",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.InventoryContracts",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "direct",
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.Lifecycle",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.ManagedClosure",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.Native",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.Observation",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.Offline",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.OriginalHost",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.Output",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.Restore",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.SdkChain",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "indirect",
+      "timeoutSeconds": [
+        3900.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.SdkInputContracts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.SourceCreationContracts",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.SourceCreationHost",
+      "role": "original",
+      "status": "blocked-ps51-environment",
+      "ps51": "indirect",
+      "timeoutSeconds": [
+        180.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.Staging",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    },
+    {
+      "name": "NcmaWorkflowTests.Toolchain",
+      "role": "original",
+      "status": "passed-current-source",
+      "ps51": null,
+      "timeoutSeconds": [
+        30.0
+      ]
+    }
+  ]
+}

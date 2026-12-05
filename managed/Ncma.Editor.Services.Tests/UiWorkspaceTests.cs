@@ -29,7 +29,7 @@ internal static unsafe class UiWorkspaceTests
         var definition=ui.Capture()!;var a=UiElement.Create(Guid.NewGuid(),"A",UiKind.Rectangle,definition.Root) with{Layout=UiLayout.Fixed(16,16,64,48),Style=UiStyle.Default with{Fill=new(1,0,0,1)}};
         var b=UiElement.Create(Guid.NewGuid(),"B",UiKind.Button,definition.Root) with{Order=1,Layout=UiLayout.Fixed(160,16,64,48),Style=UiStyle.Default with{Fill=new(0,1,0,1)},Action="preview.test"};
         ui.Edit(ui.Stamp,[new(UiEditKind.Add,a.Id,a),new(UiEditKind.Add,b.Id,b)]);int history=owner.Edit!.State.UndoCount;
-        using var loader=new PluginLoader();loader.Load(plugins,[new("platform",ModuleKind.Platform,"NcmaPlatform.dll","NcmaPlatform.dll",1,0,[]),new("renderer",ModuleKind.Renderer,"NcmaRenderer.dll","NcmaRenderer.dll",1,2,["platform"]),new("gui",ModuleKind.Gui,"NcmaGui.dll","NcmaGui.dll",1,6,["platform","renderer"])]);
+        using var loader=new PluginLoader();loader.Load(plugins,[new("platform",ModuleKind.Platform,"NcmaPlatform.dll","NcmaPlatform.dll",1,0,[]),new("renderer",ModuleKind.Renderer,"NcmaRenderer.dll","NcmaRenderer.dll",1,2,["platform"]),new("gui",ModuleKind.Gui,"NcmaGui.dll","NcmaGui.dll",1,7,["platform","renderer"])]);
         using var window=new PlatformWindow(loader.Modules.Single(m=>m.Kind==ModuleKind.Platform),"UI authoring verification",1280,720,false);
         using var renderer=new RendererSession(loader.Modules.Single(m=>m.Kind==ModuleKind.Renderer),window,1280,720,pureUi:true);
         using var preview=new EditorUiPreview(renderer,plugins);
@@ -54,7 +54,13 @@ internal static unsafe class UiWorkspaceTests
         var runtime=preview.Runtime!;runtime.Input(runtime.Stamp,[new(UiInputKind.PointerDown,1,new(170,20)),new(UiInputKind.PointerUp,2,new(170,20))]);var actions=new UiAction[128];Check(runtime.Drain(runtime.Stamp,actions)==1&&actions[0].Action=="preview.test"&&actions[0].Stamp.PlaySession==Guid.Empty);
         Check(scene.AsSpan().SequenceEqual(owner.Document.CaptureBytes())&&owner.Document.SessionId==sceneIdentity);
         int beforeGesture=owner.Edit.State.UndoCount;
-        void Canvas(uint phase,string value){var input=Event(presenter,31,90,phase);input.Value=4;input.TextLength=(uint)Encoding.UTF8.GetByteCount(value);presenter.Apply([input],Encoding.UTF8.GetBytes(value));}
+        void Canvas(uint phase,string value){
+            // Original document-space gesture and assertions retained; CanvasInput
+            // now normalizes against the complete workbench, not the target image.
+            var parts=value.Split(' ');float px=float.Parse(parts[0],System.Globalization.CultureInfo.InvariantCulture)*1024,py=float.Parse(parts[1],System.Globalization.CultureInfo.InvariantCulture)*640;
+            string workbench=FormattableString.Invariant($"{px/presenter.Viewport.Width} {py/presenter.Viewport.Height} {parts[2]}");
+            var input=Event(presenter,31,90,phase);input.Value=4;input.TextLength=(uint)Encoding.UTF8.GetByteCount(workbench);presenter.Apply([input],Encoding.UTF8.GetBytes(workbench));
+        }
         Canvas(1,"0.01953125 0.03125 0");Check(ui.HasDraft);Canvas(2,"0.0390625 0.03125 0");Check(ui.HasDraft&&owner.Edit.State.UndoCount==beforeGesture);Canvas(3,"0.0390625 0.03125 0");Check(!ui.HasDraft&&owner.Edit.State.UndoCount==beforeGesture+1&&ui.Capture()!.Elements.Single(e=>e.Id==a.Id).Layout.X==36);
         presenter.Apply([Event(presenter,31,90,3)],Encoding.UTF8.GetBytes("0 0 0"));Check(owner.Edit.State.UndoCount==beforeGesture+1); // Old frame/stamp cannot commit twice.
         // Real trusted font parsing, exact content review and shared runtime glyph preparation.
@@ -93,6 +99,8 @@ internal static unsafe class UiWorkspaceTests
         presenter.SynchronizeUi();presenter.Build(viewFrame++,520,360);float narrow=presenter.Viewport.Width;var frozen=owner.Document.CaptureBytes();Guid frozenIdentity=owner.Document.SessionId;presenter.Apply([Event(presenter,31,87)],[]);presenter.Build(viewFrame++,520,360);Check(presenter.Viewport.Width>narrow&&presenter.Items.ToArray().All(i=>i.WidgetHigh!=1||i.WidgetLow!=201));presenter.Apply([Event(presenter,31,87)],[]);presenter.Build(viewFrame++,1280,720);presenter.Apply([Event(presenter,31,121)],[]);Check(presenter.UiPreviewViewport.Width==1920&&presenter.UiPreviewViewport.Height==1080&&frozen.AsSpan().SequenceEqual(owner.Document.CaptureBytes())&&frozenIdentity==owner.Document.SessionId);
         presenter.SynchronizeUi();presenter.Build(viewFrame++,1280,720);presenter.Apply([Event(presenter,31,75)],[]);gui.Begin(window.Poll(),1.0/60);presenter.Build(viewFrame++,1280,720);var finalFrame=presenter.AttachUiImage(preview.Acquire(presenter.Frame.Frame)!.Value);gui.Draw(finalFrame,presenter.Items,presenter.Text);renderer.SubmitUi(clear,presenter.Frame.Frame,new(.02f,.03f,.04f,1));gui.RenderGpu();byte[] authorImage=new byte[1280*720*4];renderer.Capture(authorImage);SaveBmp(Path.Combine(output,"ui-authoring-review.bmp"),authorImage,1280,720);renderer.Present();preview.ReleasePresentation();Check(frozen.AsSpan().SequenceEqual(owner.Document.CaptureBytes())&&frozenIdentity==owner.Document.SessionId);
         string documentPath=Path.Combine(directory,"assets/Hud.ncmaui");byte[] original=File.ReadAllBytes(documentPath);byte[] external=UiCodec.Encode(ui.Capture()! with{Name="External file change"});File.WriteAllBytes(documentPath,external);Reject(()=>ui.Begin(ui.Stamp));Check(!ui.HasDraft&&external.AsSpan().SequenceEqual(File.ReadAllBytes(documentPath)));File.WriteAllBytes(documentPath,original); // Restore only this isolated test fixture.
+        UiNavigationTests.ResumeField(presenter,ui,workspace,ref viewFrame);
+        UiWorkbenchTests.RealCanvasAndMixed(presenter,ui,preview,workspace,ref viewFrame);
         ui.Revoke();Reject(()=>ui.Begin(ui.Stamp));review=ui.ReviewFile(workspace.Stamp,"assets/Hud.ncmaui",false);ui.ConfirmFile(review.Review,review.Document,false);Check(!ui.Writable&&ui.DocumentId!=Guid.Empty);
         review=ui.ReviewFile(workspace.Stamp,"assets/Hud.ncmaui",false);ui.ConfirmFile(review.Review,review.Document,true);
         owner.RefreshAssets();workspace.PlayControl(workspace.Stamp,"start");workspace.PlayControl(workspace.Stamp,"pause");var play=owner.Play!;ulong tick=play.Tick;Guid session=play.SessionId,world=play.Status.WorldId;

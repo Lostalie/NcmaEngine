@@ -5,13 +5,14 @@ using System.Text.Json;
 
 internal static partial class Program
 {
-    private static void NoPythonProducts(string repository, string configuration)
+    private static void NoPythonProducts(string repository, string configuration, NoPythonApphostPartition? partition = null)
     {
         if (configuration is not ("Debug" or "Release")) throw new ArgumentException("Configuration required.");
         using var index = JsonDocument.Parse(File.ReadAllText(Path.Combine(repository, "out/verification/m2-7", configuration, "packages.json")));
         var output = Path.GetFullPath(Path.Combine(repository, "out/verification/m8-2/no-python-products", Guid.NewGuid().ToString("N")));
         Directory.CreateDirectory(output);
         var locks = new List<FileStream>();
+        bool retainedPassed = false;
         try
         {
             // Lock known source interpreters when installed; this test also works if absent.
@@ -49,22 +50,30 @@ internal static partial class Program
                 }
                 if (product == "editor")
                 {
-                    RunNoPython(Path.Combine(moved, "NcmaEngine.exe"), output, "--validate-package");
-                    RunNoPython(Path.Combine(moved, "NcmaEngine.exe"), output, "--smoke-test");
+                    NoPythonApphostPartition.Actual(partition, "editor.validate", () => RunNoPython(Path.Combine(moved, "NcmaEngine.exe"), output, "--validate-package"));
+                    NoPythonApphostPartition.Actual(partition, "editor.smoke", () => RunNoPython(Path.Combine(moved, "NcmaEngine.exe"), output, "--smoke-test"));
                 }
                 else
                 {
+                    NoPythonApphostPartition.Actual(partition, "playerNull.ticks", () => {
                     var report = Path.Combine(output, "null-report.json");
                     RunNoPython(Path.Combine(moved, "NcmaPlayer.exe"), output, "--project", Path.Combine(moved, "sample/sample.ncmaproject"),
                         "--headless", "--ticks", "2", "--report", report);
                     using var document = JsonDocument.Parse(File.ReadAllText(report));
                     Check(document.RootElement.GetProperty("exitCode").GetInt32() == 0 && document.RootElement.GetProperty("tick").GetInt64() == 2 &&
                         document.RootElement.GetProperty("modules").GetArrayLength() == 0, "Actual relocated Null player executes exactly two ticks without native/Python modules.");
+                    });
                 }
             }
-            Console.WriteLine($"PASS relocated default Editor/Null apphosts with minimal environment, no transport package and {locks.Count} source interpreter locks; evidence {output}.");
+            partition?.RequireComplete(); retainedPassed = true;
+            Console.WriteLine(partition is null ? $"PASS relocated default Editor/Null apphosts with minimal environment, no transport package and {locks.Count} source interpreter locks; evidence {output}." : $"PASS retained manifest/dependency/isolation checks with {locks.Count} interpreter locks; actual apphosts deferred(user); evidence {output}.");
         }
-        finally { foreach (var file in locks) file.Dispose(); }
+        finally {
+            foreach (var file in locks) file.Dispose();
+            if (partition is not null) File.WriteAllBytes(Path.Combine(output, "apphost-partition.json"), JsonSerializer.SerializeToUtf8Bytes(new {
+                scope = "NoPythonProducts.NonApphost", originalSuiteAccepted = false, retainedPassed,
+                boundaries = partition.Snapshot().Select(row => new { id = row.Id, status = row.Status }) }));
+        }
     }
 
     private static void RunNoPython(string executable, string directory, params string[] arguments)

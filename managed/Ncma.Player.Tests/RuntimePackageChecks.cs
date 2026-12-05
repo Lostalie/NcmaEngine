@@ -13,7 +13,7 @@ internal static class RuntimePackageChecks
     private static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     // Input is the trusted, completed import fixture. Output is a fresh test-owned runtime package,
     // not a merge into an installation and not a release/public distribution of private user assets.
-    internal static void Run(string repository, string source, string output, string configuration, ProjectConfiguration config, SceneDocumentSnapshot scene, string verificationWorkspace)
+    internal static void Run(string repository, string source, string output, string configuration, ProjectConfiguration config, SceneDocumentSnapshot scene, string verificationWorkspace, PlayerApphostPartition? partition = null, bool ascii = false)
     {
 
         using var playerRunOwner0 = new Ncma.Player.App.PlayerRunner();
@@ -78,6 +78,9 @@ internal static class RuntimePackageChecks
         // This fixture is presentation-only: Null does not open its pack or initialize GPU/pose;
         // graphical exercises the actual DLLs. Root-consuming Null tamper coverage is below in SkinnedHostChecks.
         foreach (bool headless in new[] { true, false }) {
+            PlayerApphostPartition.Actual(partition, ascii
+                ? (headless ? PlayerApphostCheck.PackedAsciiNull : PlayerApphostCheck.PackedAsciiDx11)
+                : (headless ? PlayerApphostCheck.PackedBinaryNull : PlayerApphostCheck.PackedBinaryDx11), () => {
             var start = new ProcessStartInfo(Path.Combine(package, "NcmaPlayer.exe")) { WorkingDirectory = output, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true, RedirectStandardError = true };
             string childReport = Path.Combine(output, Guid.NewGuid().ToString("N") + "-packed-apphost.json");
@@ -93,6 +96,7 @@ internal static class RuntimePackageChecks
             Check(result.GetProperty("validationErrors").GetUInt64() == 0 && result.GetProperty("validationWarnings").GetUInt64() == 0, "Packed apphost GPU validation failed");
             Check(headless ? result.GetProperty("modules").GetArrayLength() == 0 && result.GetProperty("tick").GetUInt64() == 4 :
                 result.GetProperty("renderedFrames").GetUInt64() > 0 && result.GetProperty("modules").GetArrayLength() == 2, "Packed apphost loaded wrong services");
+            });
         }
         string packed = Path.Combine(package, "sample/assets/game.ncpak");
         // Corruption is at an exact fresh fixture target after all readers are closed. Keep the

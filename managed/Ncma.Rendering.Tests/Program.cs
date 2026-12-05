@@ -313,7 +313,7 @@ internal static unsafe partial class Program
         File.WriteAllText(Path.Combine(output,"static-mesh-results.json"),JsonSerializer.Serialize(new{schema=1,sourceHash=prepared.SourceHash,service="static-unlit-v1",deviceGeneration=stats.DeviceGeneration,cycles=8,residentFramesPerCycle=33,stableMeasuredFrames=256,stableOwnerAllocatedBytes,stableElapsedMs,perDrawFrameBytes=176,meshCreates=stats.MeshCreates-before.MeshCreates,uploadedBytes=stats.UploadedBytes-before.UploadedBytes,liveMeshes=stats.LiveMeshes,residentBytes=stats.ResidentBytes,maximumColorError,checkedPixels,validation=true,validationErrors=validation.ValidationErrors,validationWarnings=validation.ValidationWarnings,depth=true,resize=true,materialRanges=true,pbr=false,gpuSkinning=false},new JsonSerializerOptions{WriteIndented=true}));
         Console.WriteLine($"PASS actual FBX->NCA->static mesh GPU/RH/sRGB/depth/ranges/resize/8 cycles; pixel max={maximumColorError}; validation=0/0; stable geometry uploaded once per lease");
     }
-    public static int Main(string[] args)
+    private static int RunOriginal(string[] args, RenderingApphostPartition? partition = null)
     {
 
         using var playerRunOwner0 = new Ncma.Player.App.PlayerRunner();
@@ -339,9 +339,10 @@ internal static unsafe partial class Program
             if (args.Length == 3 && args[0] == "--shadow-host-tests") return ShadowHostTests(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--shadow-animation-tests") return ShadowAnimationTests(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--shadow-boundary-tests") return ShadowBoundaryImageTests(args[1], args[2]);
-            if (args.Length == 3 && args[0] == "--shadow-joint-products-tests") return SceneUiJointProductTests(args[1], args[2],true);
+            if (args.Length == 3 && args[0] == "--shadow-joint-products-tests") return SceneUiJointProductTests(args[1], args[2],true,partition:partition);
             if (args.Length == 3 && args[0] == "--shadow-library-preflight") return ShadowLibraryChild(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--window-surface-tests") return WindowSurfaceTests(args[1], args[2]);
+            if (args.Length == 3 && args[0] == "--skin-backpressure-control-tests") return SkinBackpressureControlTests(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--renderer-diagnostic-tests") return RendererFailureDiagnosticTests(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--gpu-timing-tests") return GpuTimingTests(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--gpu-work-timing-tests") return GpuWorkTimingTests(args[1], args[2]);
@@ -366,15 +367,15 @@ internal static unsafe partial class Program
             if (args.Length == 3 && args[0] == "--joint-post-image-tests") return JointPostImageTests(args[1], args[2]);
             if (args.Length == 4 && args[0] == "--scene-cost-joint-tests") return JointPostImageTests(args[1], args[2],Enum.Parse<SceneShadowQuality>(args[3],false));
             if (args.Length == 3 && args[0] == "--pipeline-host-tests") return PipelineHostTests(args[1], args[2]);
-            if (args.Length == 3 && args[0] == "--scene-ui-host-tests") return SceneUiHostTests(args[1], args[2]);
+            if (args.Length == 3 && args[0] == "--scene-ui-host-tests") return SceneUiHostTests(args[1], args[2],partition:partition);
             if (args.Length == 3 && args[0] == "--scene-ui-surface-tests") return SceneUiSurfaceTests(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--scene-ui-interaction-tests") return SceneUiInteractionTests(args[1], args[2]);
-            if (args.Length == 3 && args[0] == "--scene-ui-relocated-interaction-tests") return SceneUiInteractionTests(args[1], args[2],true);
+            if (args.Length == 3 && args[0] == "--scene-ui-relocated-interaction-tests") return SceneUiInteractionTests(args[1], args[2],true,partition);
             if (args.Length == 3 && args[0] == "--scene-ui-publication-tests") return SceneUiPublicationTests(args[1], args[2]);
-            if (args.Length == 3 && args[0] == "--scene-ui-publication-products-tests") return SceneUiPublicationTests(args[1], args[2],true);
-            if (args.Length == 3 && args[0] == "--scene-ui-joint-products-tests") return SceneUiJointProductTests(args[1],args[2]);
-            if (args.Length == 3 && args[0] == "--graphics-recovery-joint-tests") return SceneUiJointProductTests(args[1],args[2],highShadow:true,recoveryJoint:true);
-            if (args.Length == 4 && args[0] == "--graphics-recovery-joint-tests") return SceneUiJointProductTests(args[1],args[2],highShadow:true,recoveryJoint:true,recoveryQuality:Enum.Parse<Ncma.Assets.SceneShadowQuality>(args[3],false));
+            if (args.Length == 3 && args[0] == "--scene-ui-publication-products-tests") return SceneUiPublicationTests(args[1], args[2],true,partition);
+            if (args.Length == 3 && args[0] == "--scene-ui-joint-products-tests") return SceneUiJointProductTests(args[1],args[2],partition:partition);
+            if (args.Length == 3 && args[0] == "--graphics-recovery-joint-tests") return SceneUiJointProductTests(args[1],args[2],highShadow:true,recoveryJoint:true,partition:partition);
+            if (args.Length == 4 && args[0] == "--graphics-recovery-joint-tests") return SceneUiJointProductTests(args[1],args[2],highShadow:true,recoveryJoint:true,recoveryQuality:Enum.Parse<Ncma.Assets.SceneShadowQuality>(args[3],false),partition:partition);
             if (args.Length == 3 && args[0] == "--scene-ui-host-source-tests") return SceneUiHostTests(args[1], args[2],true);
             if (args.Length == 3 && args[0] == "--pipeline-host-source-tests") return PipelineHostTests(args[1], args[2],true);
             if (args.Length == 3 && args[0] == "--post-library-preflight") return PostLibraryChild(args[1], args[2]);
@@ -460,13 +461,13 @@ internal static unsafe partial class Program
             Console.WriteLine($"CHECKPOINT original rendering environment shaders seconds={fullSuiteTime.Elapsed.TotalSeconds:F3}");
             EnvironmentRenderSessionTests(root,Path.Combine(output,"environment-render-session"));
             Console.WriteLine($"CHECKPOINT original rendering environment session seconds={fullSuiteTime.Elapsed.TotalSeconds:F3}");
-            EnvironmentHostTests(root,Path.Combine(output,"environment-hosts"));
+            EnvironmentHostTests(root,Path.Combine(output,"environment-hosts"),partition);
             Console.WriteLine($"CHECKPOINT original rendering environment hosts seconds={fullSuiteTime.Elapsed.TotalSeconds:F3}");
             EnvironmentPresetTests(root,Path.Combine(output,"environment-presets"));
             Console.WriteLine($"CHECKPOINT original rendering environment presets seconds={fullSuiteTime.Elapsed.TotalSeconds:F3}");
             EnvironmentAuthoringHostTests(root,Path.Combine(output,"environment-authoring-hosts"));
             Console.WriteLine($"CHECKPOINT original rendering environment author hosts seconds={fullSuiteTime.Elapsed.TotalSeconds:F3}");
-            EnvironmentProductTests(root,Path.Combine(output,"environment-products"));
+            EnvironmentProductTests(root,Path.Combine(output,"environment-products"),partition);
             Console.WriteLine($"CHECKPOINT original rendering environment/product groups seconds={fullSuiteTime.Elapsed.TotalSeconds:F3}");
             using var loader=new PluginLoader();loader.Load(root,Specs());
             var platform=loader.Modules.Single(m=>m.Kind==ModuleKind.Platform);var native=loader.Modules.Single(m=>m.Kind==ModuleKind.Renderer);var guiModule=loader.Modules.Single(m=>m.Kind==ModuleKind.Gui);
@@ -516,7 +517,7 @@ internal static unsafe partial class Program
 
                 if(cycleIndex==0) {
                     TestGuiImages(renderer,gui,window,ref frame,output);
-                    if(args.Length==6){TestStaticMeshes(renderer,ref frame,Path.GetFullPath(args[4]),Path.GetFullPath(args[5]),output);TestBindPoseMeshes(renderer,ref frame,Path.GetFullPath(args[4]),Path.GetFullPath(args[5]),output);TestResourceDrawing(renderer,ref frame,Path.GetFullPath(args[4]),Path.GetFullPath(args[5]),output);TestScenePipeline(renderer,ref frame,output);TestSceneResources(renderer,ref frame,output);TestSceneProfiles(renderer,ref frame,output);TestSkinnedScenes(renderer,ref frame,Path.GetFullPath(args[4]),Path.GetFullPath(args[5]),output);}
+                    if(args.Length==6){TestStaticMeshes(renderer,ref frame,Path.GetFullPath(args[4]),Path.GetFullPath(args[5]),output);TestBindPoseMeshes(renderer,ref frame,Path.GetFullPath(args[4]),Path.GetFullPath(args[5]),output);TestResourceDrawing(renderer,ref frame,Path.GetFullPath(args[4]),Path.GetFullPath(args[5]),output);TestScenePipeline(renderer,ref frame,output);TestSceneResources(renderer,ref frame,output);TestSceneProfiles(renderer,ref frame,output);TestSkinnedScenes(renderer,ref frame,Path.GetFullPath(args[4]),Path.GetFullPath(args[5]),output,partition);}
                     TestConfiguration(renderer,ref frame,baseline,image);
                     var variations=new RenderPipeline[]{
                         new ReferencePreviewPipeline(toneExposureOverride:2),
@@ -562,7 +563,7 @@ internal static unsafe partial class Program
                 Check(native.Status.LiveResources==0 && guiModule.Status.LiveResources==0 && platform.Status.LiveResources==0,"Native live resource leak");
                 Console.WriteLine($"CHECKPOINT original rendering lifecycle cycle={cycleIndex+1}/32 seconds={fullSuiteTime.Elapsed.TotalSeconds:F3}");
             }
-            File.WriteAllText(Path.Combine(output,"render-results.json"),JsonSerializer.Serialize(new{schema=1,backend="DX11 reference",hardware,cycles=32,width=256,height=256,vsync=false,validation=true,maxChannelError=max,meanChannelError=mean,submitCalls=calls,copiedBytes=bytes,lastSubmitMsAverage=submit/32,gpuMsAverage=gpu/32,kernelReference=true,legacyComparison=args.Length>=4,staticMesh=args.Length==6,legacyMaxChannelError=legacyMax,legacyMeanChannelError=legacyMean,cachedSubmitFrames=64,cachedOwnerAllocatedBytes=_cachedThreadBytes,cachedProcessAllocatedBytes=_cachedProcessBytes,cachedSubmitElapsedMs=_cachedElapsedMs,manualAcceptance=false},new JsonSerializerOptions{WriteIndented=true}));
+            File.WriteAllText(Path.Combine(output,"render-results.json"),JsonSerializer.Serialize(new{schema=1,apphostDeferred=partition is not null,backend="DX11 reference",hardware,cycles=32,width=256,height=256,vsync=false,validation=true,maxChannelError=max,meanChannelError=mean,submitCalls=calls,copiedBytes=bytes,lastSubmitMsAverage=submit/32,gpuMsAverage=gpu/32,kernelReference=true,legacyComparison=args.Length>=4,staticMesh=args.Length==6,legacyMaxChannelError=legacyMax,legacyMeanChannelError=legacyMean,cachedSubmitFrames=64,cachedOwnerAllocatedBytes=_cachedThreadBytes,cachedProcessAllocatedBytes=_cachedProcessBytes,cachedSubmitElapsedMs=_cachedElapsedMs,manualAcceptance=false},new JsonSerializerOptions{WriteIndented=true}));
             Console.WriteLine($"PASS real reference/GUI/customization/32 cycles; max={max}; mean={mean}; validation=0/0");
             return 0;
         }catch(Exception e){Console.Error.WriteLine(e);return 1;}

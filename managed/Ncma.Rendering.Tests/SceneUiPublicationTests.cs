@@ -14,7 +14,7 @@ using Ncma.Ui.Rendering;
 
 internal static unsafe partial class Program
 {
-    private static int SceneUiPublicationTests(string plugins,string output,bool relocated=false)
+    private static int SceneUiPublicationTests(string plugins,string output,bool relocated=false,RenderingApphostPartition? partition = null)
     {
 
         using var playerRunOwner0 = new Ncma.Player.App.PlayerRunner();
@@ -70,7 +70,7 @@ internal static unsafe partial class Program
         var headless=playerRunOwner1.Run(options with{Headless=true,Renderer="null",Report=Path.Combine(output,"null.json")},pluginRoot:"unused",visible:false);
         Pass(headless.ExitCode==0&&headless.Tick==2&&headless.Modules.Length==0,"Null validates saved selected closure without native");
         using(var editor=new CandidatePresentation(plugins,ProjectContext.Load(project),true,false,false)){editor.Start();Pass(EnvironmentProductEvidence.Field<RuntimeUiPackage>(editor,"_sceneHudPackage").Generation==published.Generation,"Editor reopens saved scene-selected generation");}
-        if(relocated)SceneUiPublicationProducts(repo.FullName,runtime,output,Pass);
-        File.WriteAllText(Path.Combine(output,"results.json"),JsonSerializer.Serialize(new{checks,wholeD3Accepted=false,formalToolbar=false,relocated}));Console.WriteLine($"PASS UI publication hosts: {checks}; {output}");return 0;
+        if(relocated)SceneUiPublicationProducts(repo.FullName,runtime,output,Pass,partition:partition);
+        File.WriteAllText(Path.Combine(output,"results.json"),JsonSerializer.Serialize(new{checks,apphostDeferred=partition is not null,wholeD3Accepted=false,formalToolbar=false,relocated}));Console.WriteLine($"PASS UI publication hosts: {checks}; {output}");return 0;
     }
 }

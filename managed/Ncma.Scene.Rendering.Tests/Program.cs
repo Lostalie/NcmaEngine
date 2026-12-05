@@ -43,7 +43,7 @@ internal static partial class Program
         if (root is null) throw new Exception("Repository not found.");
         var path = Path.Combine(root.FullName, "out/verification/m3-4"); Directory.CreateDirectory(path); return path;
     }
-    public static int Main(string[] args)
+    private static int RunOriginal(string[] args, SceneApphostPartition? partition = null)
     {
         var tests = new List<(string Name, Action Run)> {
             ("registry-shared-values", () => { var r = global::Ncma.Runtime.CompositionRegistry.Build(global::Ncma.Scene.Rendering.Generated.ComponentModule.Module); Check(r.Describe().Count == 14 && r.Describe().Count(c => c.TypeId != EnvironmentLightingData.TypeId && c.TypeId != PostProcessData.TypeId&&c.TypeId!=SceneUiData.TypeId&&c.TypeId!=SceneShadowData.TypeId) == 10);Check(r.Decode<SceneUiData>(new(SceneUiData.TypeId,1,r.Encode(SceneUiData.Off)))==SceneUiData.Off); Check(r.Decode<PostProcessData>(new(PostProcessData.TypeId,1,r.Encode(PostProcessData.Off)))==PostProcessData.Off); Check(r.Decode<StaticMeshData>(new(StaticMeshData.TypeId, 1, r.Encode(Mesh))) == Mesh); Check(r.Decode<Ncma.Animation.RootMotionData>(new(Ncma.Animation.RootMotionData.TypeId,1,r.Encode(new Ncma.Animation.RootMotionData(0))))==new Ncma.Animation.RootMotionData(0)); Reject(() => r.Decode<CameraData>(new(StaticMeshData.TypeId, 1, r.Encode(Mesh)))); }),
@@ -109,7 +109,7 @@ internal static partial class Program
         RegisterAssetPolicyTests(tests);
         RegisterBakeDependencyTests(tests);
         RegisterPackageTests(tests);
-        RegisterEnvironmentAssetTests(tests);
+        RegisterEnvironmentAssetTests(tests, partition);
         RegisterShadowSelectionTests(tests);
         RegisterStartupEntityTests(tests);
         RegisterRenderQueryTests(tests);

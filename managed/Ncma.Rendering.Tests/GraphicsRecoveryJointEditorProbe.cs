@@ -28,9 +28,9 @@ internal static class GraphicsRecoveryJointEditorProbe
             RenderPipeline Factory(float exposure,float ambient,bool shadows){if(preparationFailure)throw new InvalidOperationException("test-only preparation fault");return ShadowJointPipelines.Create(mode,exposure,ambient,shadows,shadowResolution);}
             var context=ProjectContext.Load(GraphicsRecoveryJointState.Interactive(e.Project));
             using var editor=new CandidatePresentation(e.Plugins,context,true,false,false,pipelineFactory:mode==0?null:Factory,uiActions:GraphicsRecoveryJointState.Routes(),presentationCosts:true,simulationCosts:true);
-            editor.Start();ulong frame=0;
+            editor.Start();ulong frame=0;uint captureWidth=0,captureHeight=0;
             var inputState=EnvironmentProductEvidence.Field<PlatformWindow>(editor,"_window").State;inputState.Focused=1;inputState.InputReset=inputState.Overflow=0;ulong inputSequence=inputState.Sequence;
-            byte[] Draw(bool fault=false,bool sliderInput=false,double delta=0,bool capture=true){byte[]? image=null;if(capture)editor.CaptureNextCompositeViewportForVerification((p,_,_)=>{image=p;if(fault)throw new InvalidOperationException("joint capture fault");});
+            byte[] Draw(bool fault=false,bool sliderInput=false,double delta=0,bool capture=true){byte[]? image=null;if(capture)editor.CaptureNextCompositeViewportForVerification((p,w,h)=>{image=p;captureWidth=w;captureHeight=h;if(fault)throw new InvalidOperationException("joint capture fault");});
                 InputEvent[] events=[];if(sliderInput){var area=editor.VerificationPresenter.Viewport;inputState.PointerX=area.X+58;inputState.PointerY=area.Y+66;InputEvent Pointer(uint action)=>new(){Kind=2,Action=action,Sequence=++inputSequence,X=inputState.PointerX,Y=inputState.PointerY};events=[Pointer(1),Pointer(0)];}inputState.Sequence=inputSequence;editor.SetWindowInputForVerification(inputState,events);
                 var f=new FrameContext(++frame,delta);editor.ApplyEditorIntents(f);editor.PumpAgent(f);editor.BeginPresentation(f);editor.SubmitInput(f);editor.AdvancePlay(f);try{editor.Present(f);}finally{if(capture)costs.Diagnostic(editor.LastPresentationCosts);}return image??(capture?throw new Exception("No final viewport"):[]);}
             Draw();var editImage=Draw();var owner=editor.VerificationEditor;var edit=owner.Edit!;var editDocument=owner.Document;var editProjection=OwnedEditProjection(editor);var editBytes=owner.Document.CaptureBytes();var editHistory=edit.State;
@@ -77,12 +77,23 @@ internal static class GraphicsRecoveryJointEditorProbe
             // Use the same monotonic verification stream throughout; never mix synthetic
             // observations with an unrelated real window sequence. Simulation remains paused.
             var visible=inputState;var windowImage=Draw();var windowState=State();var stats=warmRenderer.Stats;
+            uint windowWidth=captureWidth,windowHeight=captureHeight;
+            var windowScene=EnvironmentProductEvidence.Field<SceneRenderSession>(editor,"_playScene");
+            var windowCosts=windowScene.Costs;ulong windowBackpressure=windowScene.SkinBackpressureFrames;
             var target=EnvironmentProductEvidence.Field<GpuViewTarget>(editor,"_viewportTarget");var imageToken=target.ImageToken;
             var beforeSuspend=editor.LastPresentationCosts;inputState.Minimized=1;inputState.FramebufferWidth=inputState.FramebufferHeight=0;Draw(capture:false);
             inputState.Minimized=0;inputState.FramebufferHeight=visible.FramebufferHeight;Draw(capture:false);
             e.Pass(warmRenderer.Stats.SubmittedFrames==stats.SubmittedFrames&&warmRenderer.Stats.Presents==stats.Presents&&target.ImageToken==imageToken&&State()==windowState,"full joint minimized and zero-width frames neither submit nor advance graph/solver");
             e.Pass(editor.LastPresentationCosts==beforeSuspend,"suspended Editor retains old report identity, does not invent a new measurement");
-            inputState=visible;e.Pass(Draw().SequenceEqual(windowImage)&&State()==windowState,"full joint restore keeps exact paused image and simulation");
+            inputState=visible;var restoredImage=Draw();
+            bool sameImage=restoredImage.SequenceEqual(windowImage);
+            string? restoredState=sameImage?State():null; // Preserve the original successful-path short circuit.
+            bool restored=sameImage&&restoredState==windowState;
+            if(!restored)ObserveRestoreFailure(e,mode,quality.ToString(),frame,
+                windowImage,restoredImage,windowWidth,windowHeight,captureWidth,captureHeight,
+                windowState,restoredState??State(),windowCosts,windowBackpressure,
+                EnvironmentProductEvidence.Field<SceneRenderSession>(editor,"_playScene"),warmRenderer,editor);
+            e.Pass(restored,"full joint restore keeps exact paused image and simulation");
             inputState.Width=visible.Width-137;inputState.Height=visible.Height-83;inputState.FramebufferWidth=visible.FramebufferWidth-137;inputState.FramebufferHeight=visible.FramebufferHeight-83;
             var resized=Draw();e.Pass(resized.Length!=windowImage.Length&&State()==windowState,"real full joint targets resize without advancing CPU animation or physics");
             inputState=visible;Draw();e.Pass(Draw().SequenceEqual(windowImage)&&State()==windowState,"restored dimensions reproduce exact complete joint image");
@@ -130,5 +141,50 @@ internal static class GraphicsRecoveryJointEditorProbe
         File.WriteAllText(Path.Combine(e.Output,"simulation-observations.json"),JsonSerializer.Serialize(new{selectedFunctionalObservations=simulationObservations,formalMatrix=false,wholeFrame=false,targetPerformanceAccepted=false}));
         File.WriteAllText(Path.Combine(e.Output,"recovery-scope.json"),JsonSerializer.Serialize(new{actualProduct=true,shadowQuality=quality.ToString(),shadowResolution,realAsciiOrBinaryFbx=true,syntheticRootCompanion=true,physicalDeviceLoss=false,interactiveHud=true,syntheticPlatformEvents=true,privateBehaviourState=true,windowTransitions=true,repeatedRecovery=true,playReloadStopCycles=3,wholeM76Accepted=false}));e.Finish(native);
     }
+    // Failure-only observation: no extra Draw/Present/wait/retry/Step or state mutation.
+    // The original predicate still fails even if recording diagnostics itself fails.
+    private static void ObserveRestoreFailure(UiPublicationProductEvidence evidence,int mode,string quality,ulong frame,
+        byte[] before,byte[] after,uint beforeWidth,uint beforeHeight,uint afterWidth,uint afterHeight,
+        string expectedState,string actualState,SceneRenderCosts beforeCosts,ulong beforeBackpressure,
+        SceneRenderSession scene,RendererSession renderer,CandidatePresentation editor)
+    {
+        try {
+            int first=-1,different=Math.Abs(before.Length-after.Length),maximum=0;
+            for(int i=0;i<Math.Min(before.Length,after.Length);i++){
+                int delta=Math.Abs((int)before[i]-after[i]);maximum=Math.Max(maximum,delta);
+                if(delta!=0){if(first<0)first=i;different++;}
+            }
+            if(first<0&&before.Length!=after.Length)first=Math.Min(before.Length,after.Length);
+            string Hash(byte[] bytes)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+            int pixel=first<0?-1:first/4;
+            byte[] Pixel(byte[] bytes)=>pixel<0||pixel*4+4>bytes.Length?[]:bytes.AsSpan(pixel*4,4).ToArray();
+            var report=new {
+                kind="m8.7.graphics-restore-failure.v1",mode,quality,frame,
+                imageEqual=before.AsSpan().SequenceEqual(after),stateEqual=expectedState==actualState,
+                beforeWidth,beforeHeight,afterWidth,afterHeight,beforeBytes=before.Length,afterBytes=after.Length,
+                beforeSha256=Hash(before),afterSha256=Hash(after),differentBytes=different,maximumChannelDifference=maximum,
+                firstByte=first,firstPixel=pixel,firstX=pixel<0||beforeWidth==0?-1:pixel%(int)beforeWidth,
+                firstY=pixel<0||beforeWidth==0?-1:pixel/(int)beforeWidth,expectedPixel=Pixel(before),actualPixel=Pixel(after),
+                expectedStateSha256=Hash(System.Text.Encoding.UTF8.GetBytes(expectedState)),
+                actualStateSha256=Hash(System.Text.Encoding.UTF8.GetBytes(actualState)),
+                beforeCosts,afterCosts=scene.Costs,beforeBackpressure,afterBackpressure=scene.SkinBackpressureFrames,
+                rendererFrame=renderer.ReadFrameState(),native=NativeObservation(renderer.Stats,renderer.SkinStats),
+                presentation=editor.LastPresentationCosts,simulation=editor.LastSimulationCosts,
+                observationOnly=true,additionalDraws=0,additionalWaits=0,retryPerformed=false
+            };
+            string json=JsonSerializer.Serialize(report);
+            Console.Error.WriteLine("M87-RECOVERY-RESTORE-FAILURE "+json);
+            using var output=new FileStream(Path.Combine(evidence.Output,$"restore-failure-{mode}.json"),FileMode.CreateNew,FileAccess.Write,FileShare.Read);
+            output.Write(System.Text.Encoding.UTF8.GetBytes(json));
+        }
+        catch(Exception error)when(error is not OutOfMemoryException){
+            Console.Error.WriteLine("M87-RECOVERY-DIAGNOSTIC-ERROR "+error.GetType().Name);
+        }
+    }
+    // Native structs expose fields; copy only bounded scalar observations to JSON properties.
+    private static object NativeObservation(RendererStats renderer,GpuSkinStats skin)=>new {
+        renderer=new {renderer.Width,renderer.Height,renderer.SubmittedFrames,renderer.Presents,renderer.ValidationErrors,renderer.ValidationWarnings},
+        skin=new {skin.Generation,skin.Meshes,skin.Batches,skin.PaletteBytes,skin.Vertices,skin.Captures}
+    };
     private static void Reject(Action action){try{action();}catch(Exception error)when(error is InvalidOperationException or Ncma.Interop.PluginException){return;}throw new Exception("Expected joint recovery rejection");}
 }

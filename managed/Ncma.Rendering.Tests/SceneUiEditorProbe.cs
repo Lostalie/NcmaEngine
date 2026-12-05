@@ -15,6 +15,7 @@ internal static class SceneUiEditorProbe
         using var request=JsonDocument.Parse(File.ReadAllBytes(requestPath));var r=request.RootElement;
         string project=r.GetProperty("project").GetString()!,output=r.GetProperty("output").GetString()!,plugins=r.GetProperty("plugins").GetString()!,root=r.GetProperty("productRoot").GetString()!;
         bool relocated=r.GetProperty("relocated").GetBoolean();int checks=0;
+        bool deferApphost=RenderingApphostPartition.ChildDeferral(r);
         void Pass(bool value,string name){if(!value)throw new Exception("Editor HUD "+name);checks++;}
         string Project(string name)=>Path.Combine(Path.GetDirectoryName(project)!,name+".ncmaproject");
         byte[]? baseline=null;uint baselineWidth=0;
@@ -70,13 +71,14 @@ internal static class SceneUiEditorProbe
             bool rejected=false;try{editor.Start();}catch(Exception e)when(e is ArgumentException or InvalidOperationException or System.IO.IOException or NotSupportedException or Ncma.Interop.PluginException){rejected=true;}
             Pass(rejected,name+" fails before successful startup");
         }
-        if(relocated) {
+        if(relocated&&!deferApphost) {
             var info=new System.Diagnostics.ProcessStartInfo(Path.Combine(root,"NcmaEngine.exe")){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
             foreach(string arg in new[]{"--project",project,"--smoke-test","--frames","4"})info.ArgumentList.Add(arg);
             using var child=System.Diagnostics.Process.Start(info)!;var stdout=child.StandardOutput.ReadToEndAsync();var stderr=child.StandardError.ReadToEndAsync();
             if(!child.WaitForExit(45000)){child.Kill(entireProcessTree:true);child.WaitForExit();throw new Exception("Owned Editor child timeout");}
             File.WriteAllText(Path.Combine(output,"editor-apphost.log"),stdout.GetAwaiter().GetResult()+stderr.GetAwaiter().GetResult());Pass(child.ExitCode==0,"real relocated Editor apphost");
         }
-        File.WriteAllText(Path.Combine(output,"probe.json"),JsonSerializer.Serialize(new{checks,relocated,interactionAccepted=false,wholeD3Accepted=false}));
+        File.WriteAllText(Path.Combine(output,"probe.json"),JsonSerializer.Serialize(new{checks,relocated,interactionAccepted=false,wholeD3Accepted=false,
+            apphostBoundary="ui-host.editor",apphostStatus=deferApphost?"deferred(user)":relocated?"executed":"not-applicable"}));
     }
 }

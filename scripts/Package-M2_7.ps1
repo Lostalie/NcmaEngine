@@ -240,8 +240,9 @@ $packageChanges = @(& git -C $packageWorkspace status --porcelain --untracked-fi
 if ($LASTEXITCODE -ne 0) { throw 'Cannot identify package source state.' }
 $packageDirty = $packageChanges.Count -gt 0
 $platformModule = @{ id = 'ncma.platform'; abiMajor = 1; abiMinor = 0; capabilities = 0 }
+$editorPlatformModule = @{ id = 'ncma.platform'; abiMajor = 1; abiMinor = 3; capabilities = 0 }
 $rendererModule = @{ id = 'ncma.renderer'; abiMajor = 1; abiMinor = 1; capabilities = 15 }
-Manifest $editor 'NcmaEngine-editor-candidate' @($platformModule, $rendererModule, @{ id = 'ncma.gui'; abiMajor = 1; abiMinor = 8; capabilities = 0 }, @{ id = 'ncma.physics'; abiMajor = 1; abiMinor = 1; capabilities = 63 })
+Manifest $editor 'NcmaEngine-editor-candidate' @($editorPlatformModule, $rendererModule, @{ id = 'ncma.gui'; abiMajor = 1; abiMinor = 8; capabilities = 0 }, @{ id = 'ncma.physics'; abiMajor = 1; abiMinor = 1; capabilities = 63 })
 Manifest $playerNull 'NcmaPlayer-null-candidate' @()
 Manifest $playerDx11 'NcmaPlayer-dx11-candidate' @($platformModule, $rendererModule)
 $physicsModule = @{ id = 'ncma.physics'; abiMajor = 1; abiMinor = 2; capabilities = 255 }
@@ -257,7 +258,7 @@ if ($IncludeAI) {
             Copy-Exact (Join-Path $sourceDirectory $file.path) (Join-Path $editorAi "$directory/$($file.path)")
         }
     }
-    Manifest $editorAi 'NcmaEngine-ai-editor-candidate' @($platformModule, $rendererModule,
+    Manifest $editorAi 'NcmaEngine-ai-editor-candidate' @($editorPlatformModule, $rendererModule,
         @{ id = 'ncma.gui'; abiMajor = 1; abiMinor = 8; capabilities = 0 },
         @{ id = 'ncma.physics'; abiMajor = 1; abiMinor = 1; capabilities = 63 })
     $afterInputs = @(if($null -ne $capture){$capture.Manifest.files}else{Get-AiCandidateSourceInputs $packageWorkspace})

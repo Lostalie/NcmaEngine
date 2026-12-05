@@ -11,7 +11,7 @@ using Ncma.Scene.Rendering;
 
 internal static unsafe partial class Program
 {
-    private static int EnvironmentProductTests(string root,string output)
+    private static int EnvironmentProductTests(string root,string output,RenderingApphostPartition? partition = null)
     {
         output=Path.Combine(Path.GetFullPath(output),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(output);
         int checks=0;void Pass(bool ok,string label){Check(ok,"C3-C "+label);checks++;}
@@ -43,10 +43,12 @@ internal static unsafe partial class Program
             string text=stdout.GetAwaiter().GetResult()+stderr.GetAwaiter().GetResult();File.WriteAllText(Path.Combine(output,label+".log"),text);runs.Add(new{label,exit=process.ExitCode});
             if(expected is not null)Pass(process.ExitCode==expected,label+" exit="+process.ExitCode+": "+text);return process.ExitCode;
         }
-        void Actual(string product,string project,string label,bool isEditor=false,bool isNull=false,int expected=0){
+        bool Actual(string product,string project,string label,bool isEditor=false,bool isNull=false,int expected=0){
+            return RenderingApphostPartition.Actual(partition,"environment."+label,()=>{
             var args=new List<string>{"--project",project};if(isEditor)args.AddRange(["--smoke-test","--frames","3"]);else{args.AddRange(["--ticks","8","--report",Path.Combine(output,label+"-report.json")]);if(isNull)args.Add("--headless");}
             ProcessRun(Path.Combine(product,isEditor?"NcmaEngine.exe":"NcmaPlayer.exe"),args,label,expected);
             if(expected==0&&!isEditor){using var report=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(output,label+"-report.json")));var v=report.RootElement;Pass(v.GetProperty("exitCode").GetInt32()==0&&(isNull?v.GetProperty("tick").GetUInt64()==8:v.GetProperty("tick").GetUInt64()>=8)&&v.GetProperty("validationErrors").GetUInt64()==0&&v.GetProperty("validationWarnings").GetUInt64()==0&&v.GetProperty("shutdownErrors").GetArrayLength()==0,"actual apphost fixed ticks/API/close "+label);}
+            });
         }
         void Probe(string product,string project,string label,Guid env,bool skin=false,bool dynamic=false,string? replacement=null,string? replacementOracle=null,bool isNull=false){
             string evidence=Path.Combine(output,label);Directory.CreateDirectory(evidence);string request=Path.Combine(evidence,"request.json");
@@ -85,18 +87,20 @@ internal static unsafe partial class Program
         EnvironmentPackage next;using(var loader=new PluginLoader()){loader.Load(Path.GetFullPath(root),Specs().Take(2).ToArray());using var cook=new EnvironmentCookService(loader.Modules.Single(m=>m.Kind==ModuleKind.Renderer),()=>true);float[] pixels=new float[128*64*4];for(int y=0;y<64;y++)for(int x=0;x<128;x++){float z=MathF.Sin((y+.5f)/64*MathF.PI)*MathF.Cos((x+.5f)/128*2*MathF.PI);int i=(y*128+x)*4;pixels[i]=1.1f+.9f*z;pixels[i+1]=.8f+.6f*z;pixels[i+2]=.5f+.3f*z;pixels[i+3]=1;}next=cook.Cook(environment.AssetId,2,HdrEnvironmentSource.Prepare(Guid.NewGuid(),128,64,pixels),new(16,8,32,512));}
         var replacement=EnvironmentAssetDescriptor.FromPackage(dynamicFixture.Project,next);string nce=Path.Combine(dynamicFixture.Root,replacement.Path);Directory.CreateDirectory(Path.GetDirectoryName(nce)!);File.WriteAllBytes(nce,next.CopyBytes());string descriptor=Path.Combine(output,"replacement.ncenv");File.WriteAllBytes(descriptor,replacement.Encode());string oracle2=Path.Combine(output,"oracle2.nce");File.WriteAllBytes(oracle2,next.CopyBytes());Probe(editor,dp.Path,"editor-generation",dp.Env,dynamic:true,replacement:descriptor,replacementOracle:oracle2);
         // Exact generated test copies only; retain all corrupt fixtures/logs for diagnosis.
-        string bad=CopyProduct(player,"bad-default");string badNce=Directory.GetFiles(bad,"*.nce",SearchOption.AllDirectories).Single();byte[] corrupted=File.ReadAllBytes(badNce);corrupted[^1]^=1;File.WriteAllBytes(badNce,corrupted);Actual(bad,project.Path,"bad-default-apphost",expected:3);
-        Pass(!File.Exists(Path.Combine(output,"bad-default-apphost-report.json")),"default NCE manifest rejected before runner");
+        string bad=CopyProduct(player,"bad-default");string badNce=Directory.GetFiles(bad,"*.nce",SearchOption.AllDirectories).Single();byte[] corrupted=File.ReadAllBytes(badNce);corrupted[^1]^=1;File.WriteAllBytes(badNce,corrupted);
+        if(Actual(bad,project.Path,"bad-default-apphost",expected:3))Pass(!File.Exists(Path.Combine(output,"bad-default-apphost-report.json")),"default NCE manifest rejected before runner");
         string badShader=CopyProduct(editor,"bad-shader");string shader=Directory.GetFiles(badShader,"*.ncshader",SearchOption.AllDirectories).First();corrupted=File.ReadAllBytes(shader);corrupted[^1]^=1;File.WriteAllBytes(shader,corrupted);Actual(badShader,project.Path,"bad-shader-apphost",isEditor:true,expected:2);
-        string ncp=Path.Combine(Path.GetDirectoryName(project.Path)!,"assets/game.ncpak");byte[] good=File.ReadAllBytes(ncp);corrupted=good.ToArray();corrupted[^1]^=1;File.WriteAllBytes(ncp,corrupted);Actual(player,project.Path,"bad-ncp-apphost",expected:3);File.WriteAllBytes(ncp,good);
-        using(var rejected=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(output,"bad-ncp-apphost-report.json")))){var v=rejected.RootElement;Pass(v.GetProperty("tick").GetUInt64()==0&&v.GetProperty("sessionId").GetGuid()==Guid.Empty&&v.GetProperty("renderedFrames").GetUInt64()==0,"bad NCP before gameplay");}
+        string ncp=Path.Combine(Path.GetDirectoryName(project.Path)!,"assets/game.ncpak");byte[] good=File.ReadAllBytes(ncp);corrupted=good.ToArray();corrupted[^1]^=1;File.WriteAllBytes(ncp,corrupted);bool ncpApphostRan=Actual(player,project.Path,"bad-ncp-apphost",expected:3);File.WriteAllBytes(ncp,good);
+        if(ncpApphostRan)using(var rejected=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(output,"bad-ncp-apphost-report.json")))){var v=rejected.RootElement;Pass(v.GetProperty("tick").GetUInt64()==0&&v.GetProperty("sessionId").GetGuid()==Guid.Empty&&v.GetProperty("renderedFrames").GetUInt64()==0,"bad NCP before gameplay");}
         Guid envObject=project.Env;var original=doc.GetComponent<EnvironmentLightingData>(envObject);int badIdentity=0;
         foreach(var value in new[]{original with{AssetId=Guid.NewGuid()},original with{Generation=999},original with{ContentHash=new string('A',64)}}){
-            doc.SetComponent(envObject, value);SceneDocumentFiles.Save(doc,Path.Combine(Path.GetDirectoryName(project.Path)!,"start.ncmascene"));string label="bad-identity-"+(++badIdentity);Actual(player,project.Path,label,expected:3);
+            doc.SetComponent(envObject, value);SceneDocumentFiles.Save(doc,Path.Combine(Path.GetDirectoryName(project.Path)!,"start.ncmascene"));string label="bad-identity-"+(++badIdentity);
+            if(Actual(player,project.Path,label,expected:3)){
             using var report=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(output,label+"-report.json")));var v=report.RootElement;Pass(v.GetProperty("tick").GetUInt64()==0&&v.GetProperty("sessionId").GetGuid()==Guid.Empty&&v.GetProperty("renderedFrames").GetUInt64()==0&&v.GetProperty("shutdownErrors").GetArrayLength()==0,"identity rejected before gameplay "+badIdentity);
+            }
         }
         doc.SetComponent(envObject, original);SceneDocumentFiles.Save(doc,Path.Combine(Path.GetDirectoryName(project.Path)!,"start.ncmascene"));Actual(player,project.Path,"healthy-after-negative");
         DeploymentManifest.Validate(editor);DeploymentManifest.Validate(player);DeploymentManifest.Validate(headless);
-        File.WriteAllText(Path.Combine(output,"product-results.json"),JsonSerializer.Serialize(new{checks,configuration,runs,manualAccepted=false,fullPerformanceAccepted=false},json));Console.WriteLine($"PASS M7.3-C3-C relocated checked products: {checks} checks; reports={output}");return 0;
+        File.WriteAllText(Path.Combine(output,"product-results.json"),JsonSerializer.Serialize(new{checks,configuration,runs,apphostDeferred=partition is not null,manualAccepted=false,fullPerformanceAccepted=false},json));Console.WriteLine($"PASS M7.3-C3-C relocated checked products: {checks} checks; reports={output}");return 0;
     }
 }

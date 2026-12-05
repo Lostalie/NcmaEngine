@@ -11,7 +11,7 @@ using Ncma.Ui.Rendering;
 
 internal static unsafe partial class Program
 {
-    private static int SceneUiJointProductTests(string plugins,string output,bool highShadow=false,bool recoveryJoint=false,SceneShadowQuality recoveryQuality=SceneShadowQuality.High)
+    private static int SceneUiJointProductTests(string plugins,string output,bool highShadow=false,bool recoveryJoint=false,SceneShadowQuality recoveryQuality=SceneShadowQuality.High,RenderingApphostPartition? partition = null)
     {
         if(!Enum.IsDefined(recoveryQuality))throw new ArgumentOutOfRangeException(nameof(recoveryQuality));
         output=Path.Combine(Path.GetFullPath(output),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(output);int checks=0;
@@ -108,8 +108,8 @@ internal static unsafe partial class Program
             }
             Pass(!Directory.GetFiles(runtime,"*",SearchOption.AllDirectories).Any(p=>new[]{".fbx",".nca",".ncmeta",".nce",".ncenv",".ncmaui",".hlsl"}.Contains(Path.GetExtension(p))),"runtime no author sources");
             var pins=Directory.GetFiles(skin.Root,"*",SearchOption.AllDirectories).Concat(recoveryJoint?Directory.GetFiles(Path.Combine(folder,"root-author"),"*",SearchOption.AllDirectories):[]).Append(fbx).Select(p=>new FileStream(p,FileMode.Open,FileAccess.Read,FileShare.None)).ToArray();
-            try{SceneUiPublicationProducts(repo.FullName,runtime,folder,Pass,recoveryJoint?"graphics-recovery-joint":"scene-ui-joint");}finally{foreach(var pin in pins)pin.Dispose();}
+            try{SceneUiPublicationProducts(repo.FullName,runtime,folder,Pass,recoveryJoint?"graphics-recovery-joint":"scene-ui-joint",partition,label);}finally{foreach(var pin in pins)pin.Dispose();}
         }
-        File.WriteAllText(Path.Combine(output,"joint-results.json"),JsonSerializer.Serialize(new{checks,configuration,highShadow,recoveryJoint,recoveryQuality=recoveryJoint?recoveryQuality.ToString():null,fullShadingOracle=false,manualAccepted=false,wholeD3Accepted=false,wholeM76Accepted=false}));Console.WriteLine($"PASS full FBX IBL shadow Bloom HUD products: {checks}; HighFixture={highShadow}; Recovery={recoveryJoint}; Quality={recoveryQuality}; {output}");return 0;
+        File.WriteAllText(Path.Combine(output,"joint-results.json"),JsonSerializer.Serialize(new{checks,configuration,apphostDeferred=partition is not null,highShadow,recoveryJoint,recoveryQuality=recoveryJoint?recoveryQuality.ToString():null,fullShadingOracle=false,manualAccepted=false,wholeD3Accepted=false,wholeM76Accepted=false}));Console.WriteLine($"PASS full FBX IBL shadow Bloom HUD products: {checks}; HighFixture={highShadow}; Recovery={recoveryJoint}; Quality={recoveryQuality}; {output}");return 0;
     }
 }

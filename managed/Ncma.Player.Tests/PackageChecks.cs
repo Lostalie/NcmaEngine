@@ -26,14 +26,14 @@ internal static class PackageChecks
         if (!process.WaitForExit(25000)) { process.Kill(true); throw new Exception("Package watchdog"); }
         string diagnostics = stdout.Result + stderr.Result; Console.WriteLine(diagnostics.Trim()); return process.ExitCode;
     }
-    public static string[] Run(string root, string configuration, string output, string plugins, string verificationWorkspace)
+    public static string[] Run(string root, string configuration, string output, string plugins, string verificationWorkspace, PlayerApphostPartition? partition = null)
     {
 
         using var playerRunOwner0 = new Ncma.Player.App.PlayerRunner();
         using var playerRunOwner1 = new Ncma.Player.App.PlayerRunner();
         string indexPath = Path.Combine(verificationWorkspace, "out/verification/m2-7", configuration, "packages.json");
         using var index = JsonDocument.Parse(File.ReadAllText(indexPath));
-        PhysicsPackageChecks.Run(index.RootElement,output);
+        PhysicsPackageChecks.Run(index.RootElement,output,partition);
         string sourceNull = index.RootElement.GetProperty("playerNull").GetString()!;
         string sourceDx11 = index.RootElement.GetProperty("playerDx11").GetString()!;
         string editor = index.RootElement.GetProperty("editor").GetString()!;
@@ -49,9 +49,11 @@ internal static class PackageChecks
         byte[] original = File.ReadAllBytes(scene); File.SetAttributes(scene, FileAttributes.ReadOnly);
         try
         {
+            PlayerApphostPartition.Actual(partition, PlayerApphostCheck.PackageNull, () => {
             Check(Run(Path.Combine(movedNull, "NcmaPlayer.exe"), output, "--project", project, "--headless", "--ticks", "120", "--report", Path.Combine(output, "package-null.json")) == 0,
                 "Moved Null apphost failed");
             Check(original.SequenceEqual(File.ReadAllBytes(scene)), "Player modified scene asset");
+            });
         }
         finally { File.SetAttributes(scene, FileAttributes.Normal); }
         string movedDx11 = Path.Combine(output, "搬迁 包 DX11"); CopyPackage(sourceDx11, movedDx11); DeploymentManifest.Validate(movedDx11);
@@ -60,7 +62,8 @@ internal static class PackageChecks
         var rendered = playerRunOwner0.Run(options, pluginRoot: Path.Combine(movedDx11, "plugins"), visible: false);
         Check(rendered.ExitCode == 0 && rendered.Tick >= 2 && rendered.RenderedFrames > 0 && rendered.ValidationErrors == 0 && rendered.ValidationWarnings == 0,
             "Real DX11 Player did not render/validate/release: " + rendered.Reason + " / " + string.Join(',', rendered.ShutdownErrors));
-        Check(Run(Path.Combine(editor, "NcmaEngine.exe"), output, "--smoke-test") == 0, "Packaged Editor apphost failed");
+        PlayerApphostPartition.Actual(partition, PlayerApphostCheck.PackageEditor, () =>
+            Check(Run(Path.Combine(editor, "NcmaEngine.exe"), output, "--smoke-test") == 0, "Packaged Editor apphost failed"));
         string movedEditor = Path.Combine(output, "搬迁 FBX Editor"); CopyPackage(editor, movedEditor); DeploymentManifest.Validate(movedEditor);
         using (var character = new Ncma.ImportedCharacterResource(Path.Combine(movedEditor, "plugins/NcmaNative.dll"),
             Path.Combine(root, "tests/assets/fbx/blender_279_sausage_7400_binary.fbx"))) {
@@ -72,8 +75,9 @@ internal static class PackageChecks
         string sourcePlugin = Path.Combine(movedDx11, "plugins/NcmaRenderer.dll");
         byte[] plugin = File.ReadAllBytes(sourcePlugin); plugin[0] ^= 0x1; File.WriteAllBytes(sourcePlugin, plugin);
         Reject(() => DeploymentManifest.Validate(movedDx11));
-        Check(Run(Path.Combine(movedDx11, "NcmaPlayer.exe"), output, "--project", options.Project!, "--headless", "--ticks", "1", "--report", Path.Combine(output, "tampered.json")) == 3,
-            "Tampered deployment did not fail closed");
+        PlayerApphostPartition.Actual(partition, PlayerApphostCheck.PackageTamper, () =>
+            Check(Run(Path.Combine(movedDx11, "NcmaPlayer.exe"), output, "--project", options.Project!, "--headless", "--ticks", "1", "--report", Path.Combine(output, "tampered.json")) == 3,
+                "Tampered deployment did not fail closed"));
         using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(movedNull, DeploymentManifest.FileName)));
         var rewritten = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(manifest.RootElement.GetRawText())!;
         rewritten["files"] = JsonSerializer.SerializeToElement(new[] { new { path = "../escape.dll", size = 0, sha256 = new string('0', 64) } });
@@ -84,6 +88,9 @@ internal static class PackageChecks
         File.WriteAllText(project, JsonSerializer.Serialize(configurationValue with { PhysicsEnabled = true }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         var physics = playerRunOwner1.Run(physicsOptions, pluginRoot: plugins);
         Check(physics.ExitCode == 0 && physics.Modules.Length == 1 && physics.Modules[0].Id == "ncma.physics", "Optional physics pulled graphics or failed cleanup");
+        if (partition is not null) return ["Checked Null/DX11/Editor package closures; actual EXE probes deferred",
+            "Real in-process DX11 Player without ImGui and validation 0/0", "Moved FBX ABI sampling",
+            "Manifest hashes/tamper/path traversal fail closed", "Headless explicit Physics loads only independent solver"];
         return ["Independent Null package/moved cwd/Chinese path/read-only scene/apphost", "Real DX11 Player without ImGui and validation 0/0",
             "Packaged C# Editor WinExe/apphost hidden smoke", "Manifest hashes/tamper/path traversal fail closed", "Headless explicit Physics loads only independent solver"];
     }

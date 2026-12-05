@@ -48,7 +48,7 @@ internal static unsafe partial class Program
         index.CopyTo(result,16);int at=16+index.Length;foreach(byte[] block in blocks){block.CopyTo(result,at);at+=block.Length;}return result;
     }
     private static void TestM6FinalAcceptance(RendererSession renderer,ref ulong frame,string native,string output,
-        SkinFixture fixture,AnimationGraphDefinition original,Func<int,bool,SceneDocument> create,PoseKernel kernel)
+        SkinFixture fixture,AnimationGraphDefinition original,Func<int,bool,SceneDocument> create,PoseKernel kernel,RenderingApphostPartition? partition=null)
     {
         string evidence=Path.Combine(output,"m6-10",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(evidence);
         string plugins=Path.Combine(native,"m2/plugins");using var physics=new PhysicsService(plugins,characterSupport:true);
@@ -248,6 +248,7 @@ internal static unsafe partial class Program
         File.WriteAllBytes(Path.Combine(moved,Ncma.Application.DeploymentManifest.FileName),JsonSerializer.SerializeToUtf8Bytes(new{schemaVersion=1,configuration=build,rid="win-x64",tfm="net8.0",publishMode="framework-dependent",production=false,manualAcceptance=false,selfContainedVerified=false,files}));
         Ncma.Application.DeploymentManifest.Validate(moved);var apphosts=new List<object>();
         foreach(bool headless in new[]{true,false}){
+            RenderingApphostPartition.Actual(partition,headless?"montage.player.headless":"montage.player.dx11",()=>{
             string reportPath=Path.Combine(evidence,headless?"apphost-headless.json":"apphost-dx11.json");
             var start=new ProcessStartInfo(Path.Combine(moved,"NcmaPlayer.exe")){WorkingDirectory=evidence,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
             foreach(string arg in new[]{"--project",project,"--ticks","8","--max-runtime-seconds","20","--report",reportPath})start.ArgumentList.Add(arg);if(headless)start.ArgumentList.Add("--headless");
@@ -259,6 +260,7 @@ internal static unsafe partial class Program
             Check(result.ExitCode==0&&result.Tick>=8&&result.ValidationErrors==0&&result.ValidationWarnings==0&&result.ShutdownErrors.Length==0,"M6 actual apphost completes and drains");
             Check(headless?result.Tick==8&&result.RenderedFrames==0&&result.Modules.All(m=>m.Id is not ("ncma.renderer" or "ncma.platform")):result.RenderedFrames>0,"M6 actual apphost exact Headless or real DX11");
             apphosts.Add(new{headless,result.Tick,result.RenderedFrames,result.Modules,result.ValidationErrors,result.ValidationWarnings});
+            });
             Ncma.Application.DeploymentManifest.Validate(moved);using var unlocked=new FileStream(packPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
         }
         Check(renderer.Stats.ValidationErrors==0&&renderer.Stats.ValidationWarnings==0,"M6 final API0/0");
@@ -266,7 +268,7 @@ internal static unsafe partial class Program
         JsonSerializer.Serialize(report,new{schema=1,configuration=native.Contains("windows-ninja-release",StringComparison.OrdinalIgnoreCase)?"Release":"Debug",graphVersion=graph.Version,
             authorGraphHash=Convert.ToHexString(SHA256.HashData(AnimationGraphCodec.Encode(graph))),runtimeGraphHash=Convert.ToHexString(SHA256.HashData(AnimationGraphCodec.Encode(semantic))),layoutIndependent=true,packageHash=Convert.ToHexString(SHA256.HashData(package)),runtime=System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
             os=Environment.OSVersion.ToString(),width=256,height=256,fixedSeconds=1d/60,cycles=128,reloads=32,postSolverFailures=32,draws=costs.Count,
-            negativePackages=negatives.Select(n=>n.Name),schedules,workloads,costs,apphosts,plugins=Directory.GetFiles(plugins,"*.dll").Order().Select(p=>new{name=Path.GetFileName(p),sha256=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(p)))}),
+            negativePackages=negatives.Select(n=>n.Name),schedules,workloads,costs,apphosts,apphostStatus=partition is null?"executed":"deferred(user)",plugins=Directory.GetFiles(plugins,"*.dll").Order().Select(p=>new{name=Path.GetFileName(p),sha256=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(p)))}),
             gpuSemantics="Asynchronous last-valid timestamp, no sample-frame ID; observations may repeat. Diagnostic drain is separate and test-only, NOT production tick/throughput acceptance.",
             synthetic=true,manualAccepted=false,userMaterialAccepted=false,targetAccepted=false,budgetAccepted=false,longRunAccepted=false},new JsonSerializerOptions{WriteIndented=true});
         Console.WriteLine("PASS M6.10 layout-independent combined NCP1/12 negative packages/24 fail-closed Players/1024 zero-allocation program cache/30-60-144-fixed parity/128 shared-service cycles/32 Reload/32 post-solver fail-stop/API0/0: "+evidence);

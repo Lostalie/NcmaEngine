@@ -124,6 +124,18 @@ uint32_t NCMA_CALL SubmitResources(uint64_t context,uint64_t handle,const NcmaRe
         renderer->stats.submit_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();Validation(*renderer);execution.success=true;return NCMA_OK;
     });
 }
+uint32_t NCMA_CALL RetainTargetFrame(uint64_t context,uint64_t handle,NcmaGpuResourceV3 ref,uint64_t source,uint64_t destination,NcmaErrorV1* error) noexcept {
+    return NcmaPlugin::Guard(error,[&]() -> uint32_t {
+        auto valid=Instance(context,handle,error);if(valid)return valid;
+        if(ref.generation!=handle||!renderer->targets.contains(ref.value))return NcmaPlugin::Error(error,NCMA_INVALID_HANDLE);
+        if(renderer->failed)return NcmaPlugin::Error(error,renderer->faultResult);
+        if(!source||destination<=source)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
+        auto& target=*renderer->targets.at(ref.value);
+        if(!renderer->active||renderer->lastFrame!=destination||target.lastFrame!=source)
+            return NcmaPlugin::Error(error,NCMA_BUSY,"Target retention requires exact source and active destination frames.");
+        target.retainedFrame=destination;return NCMA_OK;
+    });
+}
 uint32_t NCMA_CALL ResourceStats(uint64_t context,uint64_t handle,NcmaResourceStatsV3* output,NcmaErrorV1* error) noexcept {
     return NcmaPlugin::Guard(error,[&]() -> uint32_t {auto valid=Instance(context,handle,error);if(valid)return valid;if(!output)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
         renderer->resourceStats.generation=handle;renderer->resourceStats.textures=renderer->textures.size();renderer->resourceStats.materials=renderer->materials.size();renderer->resourceStats.targets=renderer->targets.size();*output=renderer->resourceStats;return NCMA_OK;});

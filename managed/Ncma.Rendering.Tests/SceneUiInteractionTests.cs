@@ -19,7 +19,7 @@ using Ncma.Ui.Rendering;
 
 internal static unsafe partial class Program
 {
-    private static int SceneUiInteractionTests(string plugins,string output,bool relocatedOnly=false)
+    private static int SceneUiInteractionTests(string plugins,string output,bool relocatedOnly=false,RenderingApphostPartition? partition=null)
     {
         output=Path.Combine(Path.GetFullPath(output),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(output);
         var repo=new DirectoryInfo(Path.GetFullPath(plugins));while(!File.Exists(Path.Combine(repo.FullName,"Build.bat")))repo=repo.Parent!;
@@ -58,7 +58,7 @@ internal static unsafe partial class Program
 
             using var playerRunOwner2 = new Ncma.Player.App.PlayerRunner();
             if(relocatedOnly) {
-                SceneUiRelocatedInteraction(repo.FullName,configuration,runtime,projectPath,output,Pass);
+                SceneUiRelocatedInteraction(repo.FullName,configuration,runtime,projectPath,output,Pass,partition);
                 return 0;
             }
             var context=ProjectContext.Load(projectPath);

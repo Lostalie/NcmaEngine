@@ -5,7 +5,7 @@ using Ncma.Application;
 
 internal static unsafe partial class Program
 {
-    private static void SceneUiRelocatedInteraction(string repo,string configuration,string runtime,string project,string output,Action<bool,string> pass)
+    private static void SceneUiRelocatedInteraction(string repo,string configuration,string runtime,string project,string output,Action<bool,string> pass,RenderingApphostPartition? partition=null)
     {
         var json=new JsonSerializerOptions{WriteIndented=true};int checks=0;var productsEvidence=new List<object>();
         using var products=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(repo,"out/verification/m2-7",configuration,"packages.json")));
@@ -40,6 +40,7 @@ internal static unsafe partial class Program
                 string log=stdout.GetAwaiter().GetResult()+stderr.GetAwaiter().GetResult();File.WriteAllText(Path.Combine(evidence,"child.log"),log);pass(child.ExitCode==0,"checked interactive "+kind+" "+log);checks++;
                 // The shipped CLI deliberately has no arbitrary route-registration flag. Prove
                 // its default refusal separately from trusted API success, using the real apphost.
+                RenderingApphostPartition.Actual(partition,"interaction."+kind,()=>{
                 var cli=new ProcessStartInfo(Path.Combine(dest,kind=="editor"?"NcmaEngine.exe":"NcmaPlayer.exe")){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
                 foreach(string arg in new[]{"--project",Path.Combine(relocatedProject,Path.GetFileName(project))})cli.ArgumentList.Add(arg);
                 string report=Path.Combine(evidence,"apphost-denied.json");
@@ -53,6 +54,7 @@ internal static unsafe partial class Program
                     using var denied=JsonDocument.Parse(File.ReadAllBytes(report));var d=denied.RootElement;
                     pass(d.GetProperty("tick").GetUInt64()==0&&d.GetProperty("sessionId").GetGuid()==Guid.Empty&&d.GetProperty("modules").GetArrayLength()==0&&d.GetProperty("reason").GetString()=="feature_unimplemented","actual Player refuses before gameplay/native startup");checks++;
                 }
+                });
             }finally{foreach(var pin in pins)pin.Dispose();}
             using var result=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(evidence,"probe.json")));checks+=result.RootElement.GetProperty("checks").GetInt32();
             using var loaded=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(evidence,"loaded-product-assemblies.json")));
@@ -60,7 +62,7 @@ internal static unsafe partial class Program
             if(kind!="editor"){pass(!names.Any(n=>n.StartsWith("Ncma.Editor",StringComparison.Ordinal)||n.Contains("Mcp",StringComparison.Ordinal)||n=="Ncma.Gui"),"Player never resolves Editor MCP GUI");checks++;}
             productsEvidence.Add(new{kind,root=dest,files,assemblies=names});
         }
-        File.WriteAllText(Path.Combine(output,"relocated-interaction-results.json"),JsonSerializer.Serialize(new{checks,products=productsEvidence,relocatedInteraction=true,syntheticPlatformEvents=true,customApphost=false,authorPublicationAccepted=false,fullFbxJointAccepted=false,wholeD3Accepted=false},json));
+        File.WriteAllText(Path.Combine(output,"relocated-interaction-results.json"),JsonSerializer.Serialize(new{checks,products=productsEvidence,relocatedInteraction=true,apphostStatus=partition is null?"executed":"deferred(user)",syntheticPlatformEvents=true,customApphost=false,authorPublicationAccepted=false,fullFbxJointAccepted=false,wholeD3Accepted=false},json));
         Console.WriteLine($"PASS D3-C relocated interactive HUD: {checks} checks; {output}");
     }
 }
