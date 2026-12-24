@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -11,6 +12,14 @@ internal static class WorkflowCaptureBridgeTests
     // Retain failed owners so a failed assertion never silently releases locks.
     private static readonly List<WorkflowCaptureBridge> retained = [];
     private static void Check(bool value) { if (!value) throw new Exception("M8.6-C2b1 bridge assertion"); }
+    private static void RejectPin(Action action, string code)
+    {
+        try { action(); } catch (IOException e) when (e.Message == code) { return; }
+        throw new Exception("Expected pin rejection: " + code);
+    }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateHardLinkW(string name, string existing, nint security);
     private static void Reject(Action action) { try { action(); } catch (Exception e) when (e is IOException or InvalidOperationException or ArgumentException) { return; } throw new Exception("Expected rejection"); }
     private static WorkflowVerificationTask TaskFor(WorkflowVerificationBinding? binding = null) => new(binding ?? new(1, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), H,
         new(Guid.NewGuid(), 1, 1), Guid.NewGuid(), H, H, H, null, "editor-services-build-v1", "Debug", "default", "unverified-fixture-tool", H), [new("tool.exe", 1, H)], []);
@@ -59,6 +68,32 @@ internal static class WorkflowCaptureBridgeTests
             using(var pins=new WorkflowPhysicalPins()){Reject(()=>pins.File(file,new string('B',64)));using var writable=new FileStream(file,FileMode.Open,FileAccess.Write,FileShare.None);}
             Check(Hash(file)==hash);
         });
+        yield return ("M8.6-C2b1 workspace runner lookalike and Git hardlink never get the system exemption", () => {
+            string root = Path.Combine(output, "shell-alias-" + Guid.NewGuid().ToString("N"));
+            string folder = Path.Combine(root, "System32", "WindowsPowerShell", "v1.0");
+            Directory.CreateDirectory(folder);
+            string file = Path.Combine(folder, "powershell.exe"), git = Path.Combine(root, "git.exe");
+            File.WriteAllText(file, "local fixture, never executed");
+            Check(CreateHardLinkW(git, file, 0)); // only links between the two private synthetic leaves
+            string hash = Hash(file);
+            using var pins = new WorkflowPhysicalPins();
+            RejectPin(() => pins.PinRunner(file, hash), "workflow_file_identity");
+            RejectPin(() => pins.File(file, hash), "workflow_file_identity");
+            RejectPin(() => pins.Observe(git, 65536), "workflow_file_identity");
+            using var handle = File.OpenHandle(file);
+            RejectPin(() => WorkflowPhysicalPins.ValidateHandle(handle), "workflow_file_identity");
+        });
+        yield return ("M8.6-C2b1 component store rejects another root, wrong component, publisher or leaf", () => {
+            string store = Path.Combine(Path.GetDirectoryName(Environment.SystemDirectory)!, "WinSxS");
+            string arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "amd64";
+            string component = arch + "_microsoft-windows-powershell-exe_31bf3856ad364e35_10.0.19041.3996_none_dd93276fb79a0397";
+            string peer = Path.Combine(store, component, "powershell.exe");
+            Check(WorkflowPhysicalPins.IsShellComponent(peer));
+            foreach (string wrong in new[] { Path.Combine(output, "WinSxS", component, "powershell.exe"),
+                peer.Replace("powershell-exe", "powershell-other"), peer.Replace("31bf3856", "00000000"),
+                peer.Replace("10.0.19041.3996", "fake"), peer.Replace("powershell.exe", "pwsh.exe"), peer + ".bak" })
+                Check(!WorkflowPhysicalPins.IsShellComponent(wrong));
+        });
     }
     internal static IEnumerable<(string,Action)> HostCases(string root, Guid captureId)
     {
@@ -78,6 +113,19 @@ internal static class WorkflowCaptureBridgeTests
         {
             var time=Stopwatch.StartNew();while(!complete()){if(time.Elapsed>TimeSpan.FromSeconds(30))throw new TimeoutException("workflow_fixture_deadline_owner_retained");Thread.Sleep(10);}
         }
+        yield return ("M8.6-C2b1 actual native system PowerShell is hash-bound and cannot substitute changed bytes", () => {
+            string path = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+            string expected = Hash(path);
+            var spelling = new WorkflowBuildEnvironment(root, @"C:\fixture\dotnet.exe", path.ToUpperInvariant(), expected,
+                [new("scripts/WorkflowCaptureWorker.ps1", 1, H)], TimeSpan.FromSeconds(90));
+            Check(spelling.RunnerPath == path);
+            using var pins = new WorkflowPhysicalPins(maximumFiles: 2);
+            var shell = pins.PinSystemPowerShell();
+            Check(shell.Path == path && shell.Sha256 == expected);
+            RejectPin(() => pins.PinRunner(path, expected == H ? new string('B', 64) : H), "workflow_tool_bytes_changed");
+            pins.PinRunner(spelling.RunnerPath, spelling.RunnerSha256);
+            RejectPin(() => pins.PinSystemPowerShell(), "workflow_tool_file_budget");
+        });
         yield return ("M8.6-C2b1 actual preparer authenticated lease survives worker normal exit",()=>{
             var (task,env,manifest)=Inputs(false);var bridge=new WorkflowCaptureBridge(task,env);retained.Add(bridge);bridge.BeginPreparation();
             Wait(()=>bridge.Snapshot().Ready||bridge.Snapshot().FailureType.Length>0);Check(bridge.Snapshot().Ready);

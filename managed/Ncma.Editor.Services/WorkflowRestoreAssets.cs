@@ -62,10 +62,11 @@ internal sealed class WorkflowRestoreAssets
         string relative = Path.GetRelativePath(source, full).Replace(Path.DirectorySeparatorChar, '/');
         _ = ProjectName(relative); return full;
     }
-    private static string Relative(string value)
+    private static string Relative(string value, bool packagePayload = false)
     {
-        if (value.Length is < 1 or > 240 || value.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not '/' and not '.' and not '-' and not '_')) throw Reject("workflow_restore_relative_path");
+        if (value.Length is < 1 or > 240) throw Reject("workflow_restore_relative_path");
         foreach (string part in value.Split('/')) {
+            if (!WorkflowEvidenceRules.ValidSegment(part, packagePayload)) throw Reject("workflow_restore_relative_path");
             string stem = part.Split('.')[0].ToUpperInvariant();
             if (part.Length == 0 || part is "." or ".." || part.EndsWith('.') || stem is "CON" or "PRN" or "AUX" or "NUL" ||
                 (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal)) && stem[3] is >= '0' and <= '9'))
@@ -86,7 +87,10 @@ internal sealed class WorkflowRestoreAssets
         var project = Property(root, "project"); var restore = Property(project, "restore");
         foreach (string key in new[] { "projectPath", "projectUniqueName" })
             if (!Same(ProjectUnder(source, Text(Property(restore, key))), expectedProject)) throw Reject("workflow_restore_project_binding");
-        if (Text(Property(restore, "projectName")) != name || Text(Property(restore, "projectStyle")) != "PackageReference" ||
+        // NuGet uses the editor's AssemblyName, not its project file stem.
+        // Both canonical csproj paths and the output directory remain mandatory.
+        string restoreName = name == "Ncma.Editor.App" ? "NcmaEngine" : name;
+        if (Text(Property(restore, "projectName")) != restoreName || Text(Property(restore, "projectStyle")) != "PackageReference" ||
             !Same(DiskPath(Text(Property(restore, "outputPath"))), output)) throw Reject("workflow_restore_output_binding");
         var refs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int frameworks = 0;
@@ -118,7 +122,7 @@ internal sealed class WorkflowRestoreAssets
                 if (!Convert.TryFromBase64String(sha512, packageHash, out int written) || written != 64) throw Reject("workflow_restore_package_hash");
                 var listed = Property(library.Value, "files"); if (listed.ValueKind != JsonValueKind.Array) throw Reject("workflow_restore_file_array");
                 foreach (var file in listed.EnumerateArray()) {
-                    if (++fileCount > MaximumFiles || !files.Add(Relative(Text(file, 240)))) throw Reject("workflow_restore_file_budget_or_alias");
+                    if (++fileCount > MaximumFiles || !files.Add(Relative(Text(file, 240), packagePayload: true))) throw Reject("workflow_restore_file_budget_or_alias");
                 }
                 if (files.Count == 0) throw Reject("workflow_restore_package_files_missing");
                 // Case-insensitive duplicate rejection also prevents Windows aliases.
@@ -145,7 +149,7 @@ internal sealed class WorkflowRestoreAssets
                 foreach (string section in new[] { "compile", "runtime", "native", "build", "buildMultiTargeting", "buildTransitive", "contentFiles", "resource", "runtimeTargets" }) {
                     if (!item.Value.TryGetProperty(section, out var assets)) continue;
                     foreach (var asset in Object(assets).EnumerateObject()) {
-                        string path = Relative(asset.Name);
+                        string path = Relative(asset.Name, packagePayload: true);
                         if (!library.Files.Contains(path)) throw Reject("workflow_restore_target_file_unlisted");
                     }
                 }

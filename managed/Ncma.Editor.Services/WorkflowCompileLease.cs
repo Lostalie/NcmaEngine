@@ -42,7 +42,7 @@ internal sealed class WorkflowCompileLease : IWorkflowBuildLease
     {
         Owner(); if (begun || closed) throw new IOException("workflow_compile_single_use"); begun = true;
         tools = new(Environment.ToolPath, Task.Binding.ToolSha256, Task.Binding.ToolVersion);
-        graph.Prepare(); packages.Prepare(); VerifyGeneratedImports();
+        graph.PrepareEditorBuild(); packages.PrepareFromRestore(restore); VerifyGeneratedImports();
         prepared = true; capture.BeginPreparation();
     }
     private void VerifyGeneratedImports()

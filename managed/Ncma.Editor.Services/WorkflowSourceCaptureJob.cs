@@ -46,11 +46,10 @@ internal sealed class WorkflowSourceCaptureJob
             if (!string.Equals(Path.GetExtension(bundle), ".nccapture", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(git) != "git.exe")
                 throw new IOException("workflow_source_input_kind");
             _ = pins.Observe(git, 64 * 1024 * 1024);
-            string runner = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-            _ = pins.Observe(runner, 64 * 1024 * 1024);
+            var runner = pins.PinSystemPowerShell();
             string scratch = pins.CreateScratch(root, Id), name = "ncma-workflow-source-" + Id.ToString("N");
             pipe = new(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, 4096, 4096);
-            worker.Start(runner, Path.Combine(root, "scripts", "WorkflowSourceCaptureWorker.ps1"), name, scratch);
+            worker.Start(runner.Path, Path.Combine(root, "scripts", "WorkflowSourceCaptureWorker.ps1"), name, scratch, capture: true);
             // New bounded full-copy operation, not an increase to any old entry.
             // Expiry disconnects IPC, never kills a still-copying process.
             timeout.CancelAfter(TimeSpan.FromMinutes(2));

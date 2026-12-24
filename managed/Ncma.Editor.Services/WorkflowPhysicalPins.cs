@@ -42,6 +42,74 @@ internal sealed class WorkflowPhysicalPins : IDisposable
     }
     internal void File(string path, string expectedHash, long? expectedSize = null)
         => _ = PinFile(path, expectedHash, expectedSize);
+
+    // Use the OS system directory, never PATH, SystemRoot, a workspace or a caller's suffix.
+    // Only a runner pin may use the Windows component-store exception. Ordinary inputs,
+    // Git, dotnet, non-system shells and handles transferred by workers stay single-link.
+    private static string SystemShell => Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+    // SpecialFolder.Windows + "System32" and GetSystemDirectory can differ by case.
+    // Pin, fingerprint AND launch the OS spelling, never validate one path and execute another.
+    internal static string CanonicalRunner(string path) =>
+        OperatingSystem.IsWindows() && string.Equals(path, SystemShell, StringComparison.OrdinalIgnoreCase) ? SystemShell : path;
+    internal void PinRunner(string path, string expectedHash)
+    {
+        WorkflowEvidenceRules.Hash(expectedHash);
+        if (path == SystemShell) PinSystemPowerShell(expectedHash);
+        else File(path, expectedHash);
+    }
+    internal (string Path, string Sha256) PinSystemPowerShell(string? expectedHash = null)
+    {
+        ObjectDisposedException.ThrowIf(closed, this);
+        if (!OperatingSystem.IsWindows() || !Environment.Is64BitProcess) throw new PlatformNotSupportedException("workflow_windows64_required");
+        string path = Absolute(SystemShell);
+        if (files.Count >= maximumFiles) throw new IOException("workflow_tool_file_budget");
+        Directory(Path.GetDirectoryName(path)!);
+        var handle = OpenPhysical(path, false, out var info);
+        try {
+            if (info.Links == 2) RequireServicedShell(path, info);
+            else if (info.Links != 1) throw new IOException("workflow_file_identity");
+            long length = RandomAccess.GetLength(handle);
+            if (length is < 1 or > 64 * 1024 * 1024) throw new IOException("workflow_tool_size");
+            string hash = Hash(handle, length);
+            if (expectedHash is not null && hash != expectedHash) throw new IOException("workflow_tool_bytes_changed");
+            files.Add(handle); // keep the same read-only, deny-write/delete handle until the worker drains
+            return (path, hash);
+        } catch { handle.Dispose(); throw; }
+    }
+    private void RequireServicedShell(string path, Info shell)
+    {
+        // FindFirst/NextFileNameW return volume-relative names, in no guaranteed order.
+        var name = new StringBuilder(1024); uint count = (uint)name.Capacity;
+        nint search = FindFirstFileNameW(path, 0, ref count, name);
+        if (search == -1) throw new IOException("workflow_file_identity");
+        string first, second;
+        try {
+            first = name.ToString(); name.Clear(); count = (uint)name.Capacity;
+            if (!FindNextFileNameW(search, ref count, name)) throw new IOException("workflow_file_identity");
+            second = name.ToString();
+        } finally { FindClose(search); }
+        if (string.Equals(second, path[2..], StringComparison.OrdinalIgnoreCase)) (first, second) = (second, first);
+        if (!string.Equals(first, path[2..], StringComparison.OrdinalIgnoreCase) || !second.StartsWith('\\'))
+            throw new IOException("workflow_file_identity");
+        string peer = Absolute(path[..2] + second);
+        if (!IsShellComponent(peer)) throw new IOException("workflow_file_identity");
+        Directory(Path.GetDirectoryName(peer)!);
+        using var other = OpenPhysical(peer, false, out var component);
+        if (component.Links != 2 || shell.Volume != component.Volume || shell.IndexHigh != component.IndexHigh ||
+            shell.IndexLow != component.IndexLow || (shell.IndexHigh | shell.IndexLow) == 0)
+            throw new IOException("workflow_file_identity");
+    }
+    internal static bool IsShellComponent(string path)
+    {
+        string store = Path.Combine(Path.GetDirectoryName(Environment.SystemDirectory)!, "WinSxS");
+        string? folder = Path.GetDirectoryName(path);
+        if (folder is null || !string.Equals(Path.GetDirectoryName(folder), store, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(Path.GetFileName(path), "powershell.exe", StringComparison.OrdinalIgnoreCase)) return false;
+        string arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "amd64";
+        return Path.GetFileName(folder).Split('_') is [var machine, "microsoft-windows-powershell-exe", "31bf3856ad364e35", var version, "none", var id]
+            && machine == arch && Version.TryParse(version, out var parsed) && parsed.Revision >= 0
+            && id.Length == 16 && id.All(char.IsAsciiHexDigit);
+    }
     internal byte[] ReadFile(string path, string expectedHash, long expectedSize, int maximumBytes)
     {
         if (maximumBytes is < 1 or > 4194304 || expectedSize < 0 || expectedSize > maximumBytes) throw new IOException("workflow_input_read_budget");
@@ -187,10 +255,16 @@ internal sealed class WorkflowPhysicalPins : IDisposable
     }
     private static SafeFileHandle Open(string path, bool directory)
     {
+        var handle = OpenPhysical(path, directory, out var info);
+        if (directory || info.Links == 1) return handle;
+        handle.Dispose(); throw new IOException("workflow_file_identity");
+    }
+    private static SafeFileHandle OpenPhysical(string path, bool directory, out Info info)
+    {
         var handle = CreateFileW(@"\\?\" + path, directory ? 0u : 0x80000000u, directory ? 3u : 1u, 0, 3,
             0x00200000u | (directory ? 0x02000000u : 0), 0);
         try {
-            ValidateHandle(handle, directory); var final = new StringBuilder(2048);
+            info = InspectHandle(handle, directory); var final = new StringBuilder(2048);
             uint count = GetFinalPathNameByHandleW(handle, final, (uint)final.Capacity, 0);
             if (count == 0 || count >= final.Capacity || !string.Equals(final.ToString(), @"\\?\" + path, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("workflow_path_identity");
@@ -199,9 +273,15 @@ internal sealed class WorkflowPhysicalPins : IDisposable
     }
     internal static void ValidateHandle(SafeFileHandle handle, bool? directory = null)
     {
+        var info = InspectHandle(handle, directory);
+        if ((info.Attributes & 0x10) == 0 && info.Links != 1) throw new IOException("workflow_file_identity");
+    }
+    private static Info InspectHandle(SafeFileHandle handle, bool? directory)
+    {
         if (handle.IsInvalid || handle.IsClosed || GetFileType(handle) != 1 || !GetFileInformationByHandle(handle, out var info) ||
-            (info.Attributes & 0x400) != 0 || (directory is { } expected && ((info.Attributes & 0x10) != 0) != expected) ||
-            ((info.Attributes & 0x10) == 0 && info.Links != 1)) throw new IOException("workflow_file_identity");
+            (info.Attributes & 0x400) != 0 || (directory is { } expected && ((info.Attributes & 0x10) != 0) != expected))
+            throw new IOException("workflow_file_identity");
+        return info;
     }
     public void Dispose()
     {
@@ -214,6 +294,9 @@ internal sealed class WorkflowPhysicalPins : IDisposable
     [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetFileInformationByHandle(SafeFileHandle file, out Info info);
     [DllImport("kernel32.dll")] private static extern uint GetFileType(SafeFileHandle file);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern uint GetFinalPathNameByHandleW(SafeFileHandle file, StringBuilder path, uint length, uint flags);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern nint FindFirstFileNameW(string path, uint flags, ref uint length, StringBuilder name);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool FindNextFileNameW(nint search, ref uint length, StringBuilder name);
+    [DllImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool FindClose(nint search);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern uint GetDriveTypeW(string root);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool CreateDirectoryW(string path, nint security);
 }

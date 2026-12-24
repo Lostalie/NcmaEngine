@@ -33,6 +33,34 @@ internal static class WorkflowRestoreTests
     private static WorkflowRestoreAssets Parse(JsonObject sample) => WorkflowRestoreAssets.Parse(Bytes(sample), Source, Project, Output);
     internal static IEnumerable<(string, Action)> Cases(string output)
     {
+        yield return ("M8.6 NuGet payload names survive disk, assets and compile evidence without relaxing identity", () => {
+            const string doc = "documentation/Analyzer Configuration.md";
+            const string dll = "lib/portable-net45+win8+wp8+wpa81/Sample.dll";
+            string root = Path.Combine(output, Guid.NewGuid().ToString("N"));
+            var sample = Sample(Source, Output);
+            sample["libraries"]!["sample/1.0.0"]!["files"] = new JsonArray(doc, dll);
+            sample["targets"]!["net8.0"]!["sample/1.0.0"]!["compile"] = new JsonObject { [dll] = new JsonObject() };
+            foreach (var path in Parse(sample).CopyPackages().Single().Files) {
+                string file = Path.Combine(root, "sample", "1.0.0", path);
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllBytes(file, [1]);
+            }
+            using var tree = new WorkflowPinnedTree(root, packageTree: true); tree.Prepare();
+            var rows = tree.CopyFiles();
+            Check(rows.Length == 2 && WorkflowEvidenceRules.Files(rows.Select(r => r with { Path = "packages/0/" + r.Path })).Length == 2);
+            foreach (var bad in new[] { "a/b ", "a/ b", "a/CON .txt", "a/%20", "a/.. /x", "a/../x", "a/a+b:stream", "a/+x" }) {
+                sample["libraries"]!["sample/1.0.0"]!["files"] = new JsonArray(dll, bad);
+                Reject(() => Parse(sample));
+            }
+        });
+        yield return ("M8.6 editor NuGet identity requires the exact product name on the original project", () => {
+            const string path = "managed/Ncma.Editor.App/Ncma.Editor.App.csproj";
+            var editor = Sample(Source, Output, "Ncma.Editor.App");
+            Reject(() => WorkflowRestoreAssets.Parse(Bytes(editor), Source, path, Output));
+            editor["project"]!["restore"]!["projectName"] = "NcmaEngine";
+            Check(WorkflowRestoreAssets.Parse(Bytes(editor), Source, path, Output).ProjectPath == Path.Combine(Source, path.Replace('/', '\\')));
+            var other = Sample(Source, Output); other["project"]!["restore"]!["projectName"] = "NcmaEngine";
+            Reject(() => Parse(other));
+        });
         yield return ("M8.6 package closure pins declared payload and archive bytes without execution authority", () => {
             var f = PackageFixture(output); using var graph = new WorkflowRestoreGraph(f.Task, f.Environment, f.Id); graph.Prepare();
             using var closure = new WorkflowPackageClosure(f.Task, graph, [f.Root]); closure.Prepare();
@@ -54,6 +82,32 @@ internal static class WorkflowRestoreTests
             using (var wrong = new WorkflowPackageClosure(f.Task, goodGraph, [f.Root + "-foreign"])) Reject(wrong.Prepare);
             File.AppendAllText(f.Files[0], "changed");
             using var changed = new WorkflowPackageClosure(f.Task, goodGraph, [f.Root]); Reject(changed.Prepare); Check(changed.Fingerprint is null);
+        });
+        yield return ("M8.6 signed package content and archive hashes are distinct and require the approved bytes", () => {
+            string disk = Path.Combine(output, Guid.NewGuid().ToString("N")); byte[] bytes = [1, 2, 3];
+            File.WriteAllBytes(disk, bytes);
+            const string path = "sample/1.0.0/sample.1.0.0.nupkg";
+            var archive = new WorkflowPackageFile("packages/0/" + path, disk, bytes.Length, Convert.ToHexString(SHA256.HashData(bytes)));
+            string key = "offline-feed/" + path, meta = "packages/0/sample/1.0.0/.nupkg.metadata";
+            string raw = Convert.ToBase64String(SHA512.HashData(bytes)), content = Convert.ToBase64String(new byte[64]);
+            var originals = new Dictionary<string, WorkflowEvidenceFile> { [key] = new(key, archive.Bytes, archive.Sha256) };
+            var sidecars = new Dictionary<string, byte[]> {
+                [meta] = JsonSerializer.SerializeToUtf8Bytes(new { version = 2, contentHash = content }),
+                [archive.Path + ".sha512"] = Encoding.ASCII.GetBytes(raw) };
+            void Verify(string expected) {
+                using var pins = new WorkflowPhysicalPins();
+                pins.FileWithSha512(disk, archive.Sha256, archive.Bytes,
+                    WorkflowPackageClosure.ArchiveHash(archive, expected, originals, sidecars));
+            }
+            Verify(content); Reject(() => Verify(raw));
+            sidecars[archive.Path + ".sha512"] = Encoding.ASCII.GetBytes(content); Reject(() => Verify(content));
+            sidecars[archive.Path + ".sha512"] = Encoding.ASCII.GetBytes(raw);
+            originals[key] = originals[key] with { Bytes = 1 }; Reject(() => Verify(content));
+            originals[key] = originals[key] with { Bytes = archive.Bytes, Sha256 = H }; Reject(() => Verify(content));
+            originals[key] = originals[key] with { Sha256 = archive.Sha256 }; Verify(content);
+            sidecars.Remove(meta); Reject(() => Verify(content));
+            sidecars[meta] = Encoding.ASCII.GetBytes($"{{\"version\":2,\"version\":2,\"contentHash\":\"{content}\"}}");
+            Reject(() => Verify(content));
         });
         yield return ("M8.6 package archive SHA512 mismatch fails and retains earlier acquired files", () => {
             var f = PackageFixture(output, badArchiveHash: true);
@@ -84,6 +138,41 @@ internal static class WorkflowRestoreTests
             System.Threading.Tasks.Task.Run(() => Reject(() => graph.CopyMappingProps())).GetAwaiter().GetResult();
             Reject(graph.Prepare); graph.Dispose(); Reject(() => graph.CopyMappings());
             foreach (string file in fixture.Files) { using var released = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.None); }
+        });
+        yield return ("M8.6 editor compile requires exactly its build-only dependencies and rejects back-edges", () => {
+            const string root = "Ncma.Editor.Services.Tests";
+            string[] required = ["Ncma.CodeGen", "Ncma.Editor.Mcp", "Ncma.Gameplay.Sample"];
+            foreach (string mode in new[] { "complete", "foreign", "cycle" }.Concat(required)) {
+                var f = PrepareFiles(output, root);
+                var projectRoot = Path.GetDirectoryName(Path.GetDirectoryName(f.Files[0]))!;
+                string source = Path.Combine(new WorkflowBuildCommand(f.Task, f.Environment).CaptureRoot, "source");
+                var inputs = f.Task.CopyInputs().ToList();
+                foreach (string name in required.Append("Foreign")) {
+                    if (name == mode || (name == "Foreign" && mode != "foreign")) continue;
+                    string dir = Path.Combine(projectRoot, name); Directory.CreateDirectory(dir);
+                    var assets = Sample(source, dir, name);
+                    if (mode == "cycle" && name == "Ncma.Editor.Mcp") {
+                        string other = "../" + root + "/" + root + ".csproj";
+                        assets["libraries"]![root + "/1.0.0"] = new JsonObject { ["type"]="project", ["path"]=other, ["msbuildProject"]=other };
+                    }
+                    foreach (string leaf in new[] { "project.assets.json", name + ".csproj.nuget.g.props", name + ".csproj.nuget.g.targets" }) {
+                        byte[] data = leaf == "project.assets.json" ? Bytes(assets) : "<Project />"u8.ToArray();
+                        File.WriteAllBytes(Path.Combine(dir, leaf), data);
+                        inputs.Add(new($"restore/{f.Id:N}/obj/{name}/{leaf}", data.Length, Convert.ToHexString(SHA256.HashData(data))));
+                    }
+                }
+                var task = new WorkflowVerificationTask(f.Task.Binding, inputs, []);
+                using var graph = new WorkflowRestoreGraph(task, f.Environment, f.Id);
+                if (mode == "complete") {
+                    graph.PrepareEditorBuild(); Check(graph.CopyMappings().Length == 4);
+                } else {
+                    string expected = mode switch { "foreign" => "workflow_restore_unreachable_project",
+                        "cycle" => "workflow_restore_project_cycle", _ => "workflow_restore_referenced_project_missing" };
+                    try { graph.PrepareEditorBuild(); throw new Exception("bad build dependency accepted"); }
+                    catch (IOException error) when (error.Message == expected) { }
+                    Reject(() => graph.CopyMappings());
+                }
+            }
         });
         yield return ("M8.6 restore graph rejects missing root and incomplete declared input set", () => {
             var foreign = PrepareFiles(output); Reject(() => new WorkflowRestoreGraph(foreign.Task, foreign.Environment, foreign.Id));

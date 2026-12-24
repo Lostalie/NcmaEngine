@@ -48,7 +48,7 @@ internal sealed class WorkflowCaptureBridge
         try {
             string root = WorkflowPhysicalPins.Absolute(environment.WorkspaceRoot);
             foreach (var helper in environment.CopyHelpers()) codePins.File(Path.Combine(root, helper.Path.Replace('/', '\\')), helper.Sha256, helper.Bytes);
-            codePins.File(environment.RunnerPath, environment.RunnerSha256);
+            codePins.PinRunner(environment.RunnerPath, environment.RunnerSha256);
             codePins.File(environment.ToolPath, task.Binding.ToolSha256);
             if (Path.GetFileName(environment.RunnerPath) is not ("powershell.exe" or "pwsh.exe") || Path.GetFileName(environment.ToolPath) != "dotnet.exe")
                 throw new IOException("workflow_fixed_tool_names");
@@ -56,7 +56,7 @@ internal sealed class WorkflowCaptureBridge
             string name = "ncma-workflow-capture-" + nonce.ToString("N");
             pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
                 PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, 4096, 4096);
-            worker.Start(environment.RunnerPath, Path.Combine(root, "scripts", "WorkflowCaptureWorker.ps1"), name, scratch);
+            worker.Start(environment.RunnerPath, Path.Combine(root, "scripts", "WorkflowCaptureWorker.ps1"), name, scratch, capture: true);
             preparationTimeout.CancelAfter(TimeSpan.FromSeconds(30));
             var channel = pipe;
             exchange = Task.Run(() => ExchangeAsync(channel, preparationTimeout.Token));

@@ -40,7 +40,9 @@ internal sealed class WorkflowBuildCommand
             "-p:ArtifactsPath=" + ArtifactsRoot,
             "-p:NcmaEnableAI=" + (ai ? "true" : "false"),
             "-p:NcmaEnableExtensions=" + (extensions ? "true" : "false"),
-            "-p:CustomAfterDirectoryBuildProps=" + RestoreMappingPath];
+            // The SDK appends its own UseArtifactsOutputPath.props to the After
+            // hook. A global override there prevents early ArtifactsPath setup.
+            "-p:CustomBeforeDirectoryBuildProps=" + RestoreMappingPath];
         if (IsOfflineRestore) arguments = ["restore", arguments[1], "--nologo", "--verbosity", "normal", "--disable-build-servers", "--disable-parallel", "--no-http-cache",
             "--configfile", NugetConfig, "--source", FeedRoot, "--packages", PackagesRoot,
             "-noAutoResponse", "-m:1", "-nodeReuse:false", "-p:UseSharedCompilation=false", "-warnaserror",

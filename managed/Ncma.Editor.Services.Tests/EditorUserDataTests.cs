@@ -85,6 +85,15 @@ internal static class EditorUserDataTests
             string relocated = Path.Combine(output, "other-package");
             Check(Resolve(Path.Combine(relocated, "sample"), relocated) != first);
             Check(!Directory.Exists(app) && !Directory.Exists(profile) && !Directory.Exists(temp));
+            // A new profile need not have a LocalAppData directory yet. Only the
+            // validated external log path may be materialized on first launch.
+            string fresh = Path.Combine(output, "new-profile", "AppData", "Local");
+            string state = EditorUserDataPaths.Resolve(app, project, fresh, temp, false, Guid.NewGuid());
+            Check(!Directory.Exists(fresh) && state == Path.Combine(fresh, "NcmaEngine", "Projects", key, "Editor"));
+            using (var log = EditorUserDataStartupException.OpenLog(state))
+                log.Write("info", "profile.first_start", "First start", Guid.NewGuid());
+            Check(new FileInfo(Path.Combine(state, "logs", "editor-candidate.jsonl")).Length > 0);
+            Check(!Directory.Exists(app) && !Directory.Exists(temp));
         });
         yield return ("Editor storage overlap handles ancestor paths without treating sibling prefixes as packages", () => {
             string app = Path.Combine(output, "immutable-package"), profile = Path.Combine(output, "profile"), temp = Path.Combine(output, "temp");

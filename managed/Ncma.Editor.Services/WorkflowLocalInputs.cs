@@ -24,8 +24,8 @@ internal static class WorkflowLocalInputs
             created.SourceSha256 != manifest.GetProperty("sourceInputsSha256").GetString() || created.RecipeSha256 != manifest.GetProperty("recipeSha256").GetString() ||
             created.Files != manifest.GetProperty("files").GetArrayLength())) throw new IOException("workflow_created_capture_changed");
         string tool = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles), "dotnet", "dotnet.exe");
-        string runner = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.Windows), "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-        var toolHash = pins.Observe(tool, 64 * 1024 * 1024); var runnerHash = pins.Observe(runner, 64 * 1024 * 1024);
+        var toolHash = pins.Observe(tool, 64 * 1024 * 1024);
+        var runner = pins.PinSystemPowerShell();
         var helpers = new List<WorkflowEvidenceFile>();
         foreach (string relative in WorkflowCaptureBridge.RequiredHelpers()) {
             var observed = pins.Observe(Path.Combine(workspace, relative.Replace('/', Path.DirectorySeparatorChar)), 64 * 1024 * 1024);
@@ -50,7 +50,7 @@ internal static class WorkflowLocalInputs
             manifest.GetProperty("sourceInputsSha256").GetString()!, manifestHash.Sha256, manifest.GetProperty("recipeSha256").GetString()!,
             manifest.GetProperty("reviewBundleSha256").GetString(), "editor-services-restore-offline-v1", configuration, variant,
             WorkflowToolchain.InspectInstalledVersion(tool), toolHash.Sha256) { Assets = assets };
-        return (new(binding, files, []), new(workspace, tool, runner, runnerHash.Sha256, helpers, TimeSpan.FromMinutes(10)));
+        return (new(binding, files, []), new(workspace, tool, runner.Path, runner.Sha256, helpers, TimeSpan.FromMinutes(10)));
     }
     internal static void RequireReviewedCapture(JsonElement manifest, string? expectedReviewedBundle)
     {

@@ -82,7 +82,8 @@ internal static class WorkflowBuildOutputTests
             foreach (string configuration in new[] { "Debug", "Release" }) foreach (string variant in new[] { "default", "ai", "extensions", "ai-extensions" }) {
                 var lease = new Lease(@"F:\NcmaEngineRelease\source", configuration, variant); var command = lease.Output.Command;
                 string[] args = command.CopyArguments(); Check(args.Length == 18 && args[0] == "build");
-                Check(args.Contains("-p:CustomAfterDirectoryBuildProps=" + command.RestoreMappingPath));
+                Check(args.Contains("-p:CustomBeforeDirectoryBuildProps=" + command.RestoreMappingPath));
+                Check(!args.Any(a => a.StartsWith("-p:CustomAfterDirectoryBuildProps=", StringComparison.OrdinalIgnoreCase)));
                 Check(args[1] == Path.Combine(command.CaptureRoot, "source", "managed", "Ncma.Editor.Services.Tests", "Ncma.Editor.Services.Tests.csproj"));
                 Check(args[2] == "--no-restore" && args.Contains("-noAutoResponse") && args.Contains("--disable-build-servers") && args.Contains("-warnaserror"));
                 Check(args[11] == configuration && args.Contains("-p:ArtifactsPath=" + command.ArtifactsRoot));
@@ -110,6 +111,13 @@ internal static class WorkflowBuildOutputTests
             var lease = New(output); var jobs = Queue(lease); string root = lease.Output.Command.OutputRoot;
             Check(!Directory.Exists(root) && !lease.Output.Reserved); Check(jobs.StartNext()); Check(lease.Output.Reserved);
             byte[] text = Encoding.UTF8.GetBytes("build diagnostic\n"); lease.Output.Append(false, text); lease.Output.Append(true, text);
+            lease.Output.FlushLogBuffers();
+            foreach (string log in new[] { "stdout.log", "stderr.log" }) {
+                using var reader = new FileStream(Path.Combine(root, "logs", log), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                var actual = new byte[text.Length]; reader.ReadExactly(actual);
+                Check(actual.SequenceEqual(text) && reader.ReadByte() == -1);
+            }
+            Reject(() => lease.Output.SealLogs());
             Reject(lease.Output.Close); Check(!lease.Output.Closed);
             Reject(() => { using var denied = new FileStream(Path.Combine(root, "logs", "stdout.log"), FileMode.Open, FileAccess.Write, FileShare.ReadWrite); });
             End(jobs, lease); Check(lease.Output.Closed && Directory.Exists(root));

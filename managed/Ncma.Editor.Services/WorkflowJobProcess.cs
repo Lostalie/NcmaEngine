@@ -8,6 +8,16 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Ncma.Editor.Services;
 
+// Exit/ACK and log completion prove only that the native worker finished.
+// They cannot replace Job accounting (or authorize sealing/closing a lease).
+internal readonly record struct WorkflowNativeExit(bool RootExited, int? WorkerExit, bool ChildStarted, int? ChildExit,
+    TaskStatus Exchange, TaskStatus Controls, TaskStatus Logs, bool Flushed, bool Stopped, bool TimedOut, bool Failed)
+{
+    internal bool Verified => RootExited && WorkerExit == 0 && ChildStarted && ChildExit == 0 &&
+        Exchange == TaskStatus.RanToCompletion && Controls == TaskStatus.RanToCompletion &&
+        Logs == TaskStatus.RanToCompletion && Flushed && !Stopped && !TimedOut && !Failed;
+}
+
 // Execution owner exists before Begin. A lost IPC channel never authorizes input
 // release; the native Job/root AND both transport tasks must finish first.
 internal sealed class WorkflowJobProcess
@@ -28,7 +38,7 @@ internal sealed class WorkflowJobProcess
     private WorkflowBuildOutput? output;
     private int stopRequested, timedOut, sdkStarted, sdkExitSeen, sdkExitCode;
     private string failure = "";
-    private bool attempted, closed;
+    private bool attempted, closed, flushAttempted, logsFlushed;
     private long startedAt;
     internal bool TimedOut => Volatile.Read(ref timedOut) != 0;
     internal bool SdkStarted => Volatile.Read(ref sdkStarted) != 0;
@@ -67,6 +77,7 @@ internal sealed class WorkflowJobProcess
                 throw new IOException("workflow_process_peer");
             if (Volatile.Read(ref stopRequested) != 0) throw new OperationCanceledException("workflow_process_cancelled_before_request");
             byte[] request = JsonSerializer.SerializeToUtf8Bytes(new { kind = "run", nonce = nonce.ToString("N"), tool = command.Executable,
+                sdk = task.Recipe.Kind is WorkflowVerificationKind.Compile or WorkflowVerificationKind.OfflineRestore,
                 arguments = string.Join(' ', command.CopyArguments().Select(WorkflowWindowsProcess.Quote)), working = command.OutputRoot, cli = command.CliHome, temp = command.TemporaryRoot });
             if (request.Length > 32768) throw new IOException("workflow_process_request_budget");
             byte[] header = new byte[4]; BinaryPrimitives.WriteInt32LittleEndian(header, request.Length);
@@ -90,8 +101,13 @@ internal sealed class WorkflowJobProcess
                 } else if (kind == "started") {
                     WorkflowCaptureBridge.Shape(frame, "kind"); if (Interlocked.Exchange(ref sdkStarted, 1) != 0) throw new IOException("workflow_process_started_twice");
                 } else if (kind == "exit") {
-                    WorkflowCaptureBridge.Shape(frame, "kind", "exitCode"); if (!SdkStarted || Interlocked.Exchange(ref sdkExitSeen, 1) != 0) throw new IOException("workflow_process_exit_order");
-                    Volatile.Write(ref sdkExitCode, frame.GetProperty("exitCode").GetInt32()); await SendControl(channel, 2).ConfigureAwait(false); break;
+                    WorkflowCaptureBridge.Shape(frame, "kind", "exitCode");
+                    if (!SdkStarted || Volatile.Read(ref sdkExitSeen) != 0) throw new IOException("workflow_process_exit_order");
+                    // Single writer: publish the code before the seen flag, never
+                    // an intermediate zero while parsing a nonzero/malformed exit.
+                    Volatile.Write(ref sdkExitCode, frame.GetProperty("exitCode").GetInt32());
+                    Volatile.Write(ref sdkExitSeen, 1);
+                    await SendControl(channel, 2).ConfigureAwait(false); break;
                 } else if (kind is "log-overflow" or "transport-failed" or "stop-unsupported") {
                     WorkflowCaptureBridge.Shape(frame, "kind"); Fail("workflow_process_" + kind);
                 } else throw new IOException("workflow_process_event");
@@ -128,6 +144,13 @@ internal sealed class WorkflowJobProcess
         catch (Exception error) when (error is not OutOfMemoryException) { Fail(error.GetType().Name); }
     }
     internal void RequestStop() { Owner(); Interlocked.Exchange(ref stopRequested, 1); }
+    internal string DrainDiagnostic()
+    {
+        Owner();
+        var state = process.Observe();
+        return $"rootExited={state.RootExited} active={state.ActiveProcesses} exchange={exchange.Status} controls={controls.Status} " +
+            $"logs={messages.Reader.Completion.Status} flushed={logsFlushed} workerExit={state.ExitCode} members={process.DescribeJobMembers()}";
+    }
     internal WorkflowBuildObservation Observe()
     {
         Owner();
@@ -137,14 +160,26 @@ internal sealed class WorkflowJobProcess
         for (int i = 0; i < 32 && messages.Reader.TryRead(out var message); i++) {
             try { output!.Append(message.Error, message.Bytes); } catch (Exception error) when (error is not OutOfMemoryException) { Fail(error.GetType().Name); }
         }
-        var state = process.Observe(); bool drained = state.RootExited && state.ActiveProcesses == 0 && exchange.IsCompleted && controls.IsCompleted && messages.Reader.Completion.IsCompleted;
+        var state = process.Observe();
+        bool logsDelivered = exchange.IsCompleted && messages.Reader.Completion.IsCompleted;
+        bool drained = state.RootExited && state.ActiveProcesses == 0 && logsDelivered && controls.IsCompleted;
+        // The last log frame can precede descendant exit. Expose the buffered
+        // tail for diagnostics only; sealing and disposal still require drain.
+        if (logsDelivered && process.Started && !flushAttempted) {
+            flushAttempted = true;
+            try { output!.FlushLogBuffers(); logsFlushed = true; }
+            catch (Exception error) when (error is not OutOfMemoryException) { Fail(error.GetType().Name); }
+        }
         if (drained && process.Started && (Volatile.Read(ref sdkExitSeen) == 0 || !SdkStarted)) Fail("workflow_process_missing_sdk_exit");
         if (drained && process.Started && Volatile.Read(ref sdkExitSeen) != 0 && state.ExitCode != Volatile.Read(ref sdkExitCode)) Fail("workflow_process_worker_exit_mismatch");
         // Worker exit is not the actual SDK/test exit. OS Job drain can still
         // allow explicit release when transport lost the child result; the
         // failure code prevents success and the nullable result stays unknown.
         int? code = Volatile.Read(ref sdkExitSeen) != 0 ? Volatile.Read(ref sdkExitCode) : null;
-        return new(process.Started, drained, code, Failure, TimedOut);
+        bool verified = task.Recipe.Kind == WorkflowVerificationKind.NativePrepare && process.Started &&
+            new WorkflowNativeExit(state.RootExited, state.ExitCode, SdkStarted, code, exchange.Status, controls.Status,
+                messages.Reader.Completion.Status, logsFlushed, Volatile.Read(ref stopRequested) != 0, TimedOut, Failure.Length != 0).Verified;
+        return new(process.Started, drained, code, Failure, TimedOut, verified);
     }
     internal void CloseDrained()
     {

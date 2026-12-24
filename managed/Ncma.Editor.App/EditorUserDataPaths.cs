@@ -9,7 +9,11 @@ internal static class EditorUserDataPaths
 {
     internal static string ForHost(string? projectRoot, bool transient, Guid run) => Resolve(
         AppContext.BaseDirectory, projectRoot,
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        // On a fresh profile the shell's default existence check returns "" before
+        // AppData\Local is created. Resolve the same known folder without creating
+        // it; Resolve validates the path before the log performs the first write.
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolderOption.DoNotVerify),
         Path.GetTempPath(), transient, run);
 
     internal static string Resolve(string applicationRoot, string? projectRoot,

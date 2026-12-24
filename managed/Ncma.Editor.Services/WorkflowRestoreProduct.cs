@@ -27,7 +27,7 @@ internal sealed class WorkflowRestoreProduct : IDisposable
     {
         this.producer = producer;
         artifacts = new(producer.Output.Command.ArtifactsRoot);
-        packages = new(producer.Output.Command.PackagesRoot);
+        packages = new(producer.Output.Command.PackagesRoot, packageTree: true);
     }
     internal WorkflowVerificationReceipt Prepare(WorkflowBuildStatus status)
     {

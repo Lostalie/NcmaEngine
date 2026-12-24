@@ -22,13 +22,13 @@ internal static class WorkflowBuildJobTests
         internal bool Invalid, StartFails, StopFails, CloseFails, ObserveFails;
         internal Action? OnValidate, OnStart, OnClose;
         internal WorkflowBuildObservation Observation = new(false, true, null);
-        internal Lease(Guid? jobId = null, string recipe = "editor-services-build-v1")
+        internal Lease(Guid? jobId = null, string recipe = "editor-services-build-v1", int timeoutSeconds = 90)
         {
             var binding = new WorkflowVerificationBinding(1, jobId ?? Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Hash(),
                 new(Guid.NewGuid(), 1, 2), Guid.NewGuid(), Hash('B'), Hash('C'), Hash('D'), null, recipe, "Debug", "default", "synthetic-tool", Hash('E'));
             Task = new(binding, [new("tool.dll", 1, Hash())], recipe == "editor-services-build-v1" ? [] : ["case-a"]);
             Environment = new(@"F:\NcmaEngineRelease\source", @"C:\fixture\dotnet.exe", @"C:\fixture\powershell.exe", Hash('F'),
-                [new("scripts/WorkflowBuildInputs.ps1", 1, Hash())], TimeSpan.FromSeconds(90));
+                [new("scripts/WorkflowBuildInputs.ps1", 1, Hash())], TimeSpan.FromSeconds(timeoutSeconds));
         }
         public void RequireCurrent() { Validates++; OnValidate?.Invoke(); if (Invalid) throw new IOException("SECRET must never be copied"); }
         public void Start(WorkflowBuildStartPermit permit)
@@ -53,8 +53,75 @@ internal static class WorkflowBuildJobTests
         var review = jobs.Review(lease); jobs.Approve(review, review.Fingerprint, true); return review;
     }
     private static WorkflowBuildStatus View(WorkflowBuildJobs jobs, Lease lease) => jobs.Snapshot().Single(s => s.JobId == lease.Task.Binding.JobId);
+    private static (WorkflowBuildJobs Jobs, Lease Lease, Clock Clock, Guid Id) Native()
+    {
+        var lease = new Lease(timeoutSeconds: 600) { Task = WorkflowNativePreparationTests.Request().Task };
+        var execution = new Clock();
+        var jobs = new WorkflowBuildJobs(_ => true, new Clock(), execution);
+        var review = Queue(jobs, lease);
+        Check(review.NativeTiming is { CompileSeconds: 600, PostExitDrainSeconds: 960 } && jobs.StartNext());
+        return (jobs, lease, execution, lease.Task.Binding.JobId);
+    }
     internal static IEnumerable<(string, Action)> Cases()
     {
+        yield return ("M8.6 native verified post-exit owns lease and queue until final child", () => {
+            var (jobs, lease, clock, id) = Native(); var next = new Lease(); Queue(jobs, next);
+            clock.Advance(599); lease.Observation = new(true, false, 0, NativeExitVerified: true);
+            var tail = jobs.Poll(id);
+            Check(tail.Phase == WorkflowBuildPhase.DrainingNativeChildren && !tail.ExecutionDrained && tail.LeaseRetained);
+            Reject(() => jobs.Close(id), "workflow_job_not_drained");
+            Reject(() => jobs.Abandon(id), "workflow_job_abandon_not_pending");
+            clock.Advance(959);
+            Check(jobs.Poll(id).Outcome == WorkflowBuildOutcome.None && !jobs.StartNext() && lease.Stops == 0);
+            lease.Observation = lease.Observation with { ExecutionDrained = true };
+            Check(jobs.Poll(id).Outcome == WorkflowBuildOutcome.ProcessExited && jobs.Close(id) && jobs.StartNext());
+            Check(lease.Closes == 1 && lease.Stops == 0);
+        });
+        yield return ("M8.6 native late compile or final child cannot reset either budget", () => {
+            foreach (bool tail in new[] { false, true })
+            foreach (bool final in new[] { false, true }) {
+                var (jobs, lease, clock, id) = Native();
+                lease.Observation = new(true, false, 0, NativeExitVerified: true);
+                if (tail) {
+                    clock.Advance(3); Check(jobs.Poll(id).Phase == WorkflowBuildPhase.DrainingNativeChildren);
+                    clock.Advance(959); Check(jobs.Poll(id).Outcome == WorkflowBuildOutcome.None);
+                    clock.Advance(1);
+                } else clock.Advance(600);
+                lease.Observation = lease.Observation with { ExecutionDrained = final };
+                var stopped = jobs.Poll(id);
+                Check(stopped.Outcome == WorkflowBuildOutcome.TimedOut && stopped.ExecutionDrained == final && lease.Stops == 1);
+                if (!final) Reject(() => jobs.Close(id), "workflow_job_not_drained");
+                lease.Observation = lease.Observation with { ExecutionDrained = true };
+                Check(jobs.Poll(id).Outcome == WorkflowBuildOutcome.TimedOut && jobs.Close(id));
+            }
+        });
+        yield return ("M8.6 native missing exit proof, lost proof and cancellation never grant success", () => {
+            foreach (int? exit in new int?[] { null, 0, 1 }) {
+                var (jobs, lease, clock, id) = Native();
+                lease.Observation = new(true, false, exit);
+                clock.Advance(599); Check(jobs.Poll(id).Phase == WorkflowBuildPhase.Running);
+                clock.Advance(1); Check(jobs.Poll(id).Outcome == WorkflowBuildOutcome.TimedOut);
+            }
+            foreach (bool cancel in new[] { false, true }) {
+                var (jobs, lease, _, id) = Native();
+                lease.Observation = new(true, false, 0, NativeExitVerified: true);
+                Check(jobs.Poll(id).Phase == WorkflowBuildPhase.DrainingNativeChildren);
+                if (cancel) jobs.Cancel(id);
+                lease.Observation = new(true, false, 0);
+                var expected = cancel ? WorkflowBuildOutcome.Cancelled : WorkflowBuildOutcome.ObservationFailed;
+                Check(jobs.Poll(id).Outcome == expected && lease.Stops == 1 && !View(jobs, lease).ExecutionDrained);
+                lease.End(); Check(jobs.Poll(id).Outcome == expected && jobs.Close(id));
+            }
+        });
+        yield return ("M8.6 no larger native compile budget or post-exit time for managed builds", () => {
+            var clock = new Clock(); var jobs = new WorkflowBuildJobs(_ => true, clock);
+            var oversized = new Lease(timeoutSeconds: 601) { Task = WorkflowNativePreparationTests.Request().Task };
+            Reject(() => jobs.Review(oversized), "workflow_native_compile_budget");
+            var lease = new Lease(); Check(Queue(jobs, lease).NativeTiming is null && jobs.StartNext());
+            lease.Observation = new(true, false, 0, NativeExitVerified: true);
+            clock.Advance(90);
+            Check(jobs.Poll(lease.Task.Binding.JobId).Outcome == WorkflowBuildOutcome.TimedOut && lease.Stops == 1);
+        });
         yield return ("M8.6-C2a synthetic lease explicit approval FIFO and no implicit launch", () => {
             var jobs = new WorkflowBuildJobs(_ => true); var first = new Lease(); var second = new Lease();
             var a = jobs.Review(first); var b = jobs.Review(second);

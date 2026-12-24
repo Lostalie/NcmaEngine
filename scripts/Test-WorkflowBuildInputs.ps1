@@ -7,7 +7,9 @@ $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'PythonWorkerInputs.ps1')
 . (Join-Path $PSScriptRoot 'PythonWorkerEnvironment.ps1')
 $workspace=[IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
-$evidence=Assert-DeploymentPath $workspace (Join-Path $workspace ('out/verification/m8-6/capture-tests/'+[Guid]::NewGuid().ToString('N')))
+# Nested offline assets must fit PS5's path budget. Shorten only the test
+# directories; production capture and dependency roots keep their full IDs.
+$evidence=Assert-DeploymentPath $workspace (Join-Path $workspace ('out/verification/m8-6/wf-'+[Guid]::NewGuid().ToString('N').Substring(0,16)))
 New-Item -ItemType Directory -Path $evidence|Out-Null
 $utf8=[Text.UTF8Encoding]::new($false)
 function Fixture([switch]$MissingProject) {
@@ -16,7 +18,7 @@ function Fixture([switch]$MissingProject) {
  $dir=Join-Path $root 'source/managed/Ncma.Editor.Services.Tests';New-Item -ItemType Directory -Path $dir|Out-Null
  $files=@('managed/Directory.Build.targets','managed/Ncma.Editor.Services.Tests/Probe.cs')
  if(-not $MissingProject){$files+= 'managed/Ncma.Editor.Services.Tests/Ncma.Editor.Services.Tests.csproj'}
- $rows=@(foreach($file in $files){$text=if($file.EndsWith('.cs')){'public class Probe {}'}else{'<Project />'};$bytes=$utf8.GetBytes($text);[IO.File]::WriteAllBytes((Join-Path "$root/source" $file),$bytes);[pscustomobject]@{path=$file;size=$bytes.Length;sha256=(Get-CaptureBytesHash $bytes)}})
+ $rows=@(foreach($file in (Get-AiCandidateOrderedPaths $files)){$text=if($file.EndsWith('.cs')){'public class Probe {}'}else{'<Project />'};$bytes=$utf8.GetBytes($text);[IO.File]::WriteAllBytes((Join-Path "$root/source" $file),$bytes);[pscustomobject]@{path=$file;size=$bytes.Length;sha256=(Get-CaptureBytesHash $bytes)}})
  $props=$utf8.GetBytes('<Project />');[IO.File]::WriteAllBytes("$root/capture.props",$props)
  $manifest=@{kind='ncma.captured-build.v1';schemaVersion=1;files=$rows;sourceInputsSha256=(Get-AiCandidateInputHash $rows);recipeSha256=(Get-CaptureBytesHash $props);reviewBundleSha256=$null}
  [IO.File]::WriteAllText("$root/capture.json",($manifest|ConvertTo-Json -Depth 6),$utf8)
@@ -38,13 +40,15 @@ function PackageFixture {
  return @{origin=$origin;root=$root;scriptRoot="$root/source/scripts";hash=(Get-DeploymentHash "$root/capture.json")}
 }
 function RejectPackage([scriptblock]$action,[string]$code){
- $context=$null;$rejected=$false
- try{$context=& $action}catch{if($_.Exception.Message -cne $code){throw};$rejected=$true}
- finally{if($null -ne $context -and $null -ne $context.Capture){$context.Capture.Pins.Dispose()}}
+ # The action resolves its caller's $context dynamically; do not shadow it.
+ $unexpectedContext=$null;$rejected=$false
+ try{$unexpectedContext=& $action}catch{if($_.Exception.Message -cne $code){throw};$rejected=$true}
+ finally{if($null -ne $unexpectedContext -and $null -ne $unexpectedContext.Capture){$unexpectedContext.Capture.Pins.Dispose()}}
  Check $rejected "Expected package rejection: $code"
 }
 function OfflineFixture([ValidateSet('package','modules')][string]$Scope='package') {
- $origin=Join-Path $evidence ('offline-origin-'+[Guid]::NewGuid().ToString('N'))
+ $origin=Assert-DeploymentPath $workspace (Join-Path $evidence $caseNumber)
+ $null=New-Item -ItemType Directory -Path $origin
  $null=New-Item -ItemType Directory -Path "$origin/scripts"
  & git init --quiet $origin;if($LASTEXITCODE -ne 0){throw 'Fixture Git prerequisite missing'}
  $scripts=@('OfflinePackageDependencies.ps1','Prepare-PackageDependencies.ps1','Package-M2_7.ps1');if($Scope -ceq 'modules'){$scripts+='Package-ModuleClient.ps1'}
@@ -72,9 +76,10 @@ function OfflineFixture([ValidateSet('package','modules')][string]$Scope='packag
  }catch{$capture.Pins.Dispose();throw}
 }
 function RejectOffline([scriptblock]$action,[string]$code){
- $lease=$null;$rejected=$false
- try{$lease=&$action}catch{if($_.Exception.Message -cne $code){throw};$rejected=$true}
- finally{if($null -ne $lease){$lease.Pins.Dispose()}}
+ # The staging checks pass an existing $lease from the test case.
+ $unexpectedLease=$null;$rejected=$false
+ try{$unexpectedLease=&$action}catch{if($_.Exception.Message -cne $code){throw};$rejected=$true}
+ finally{if($null -ne $unexpectedLease){$unexpectedLease.Pins.Dispose()}}
  Check $rejected "Expected offline preparation rejection: $code"
 }
 $cases=[ordered]@{
@@ -401,8 +406,9 @@ $cases=[ordered]@{
   $p.CaptureId=$aliasId;Reject {Open-WorkflowBuildInputs @p} 'Reparse deployment item.'
  }
 }
-$failed=0
+$failed=0;$caseNumber=0
 foreach($case in $cases.GetEnumerator()){
+ $caseNumber++
  Write-Output "BEGIN workflow capture / $($case.Key)"
  try{&$case.Value;Write-Output "PASS workflow capture / $($case.Key)"}catch{$failed++;Write-Output "FAIL workflow capture / $($case.Key): $($_.Exception)"}
 }

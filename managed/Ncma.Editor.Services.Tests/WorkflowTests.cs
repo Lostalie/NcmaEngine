@@ -56,7 +56,12 @@ internal static partial class WorkflowTests
         foreach (var item in AuditCases(output, repository)) yield return item;
         yield return (WorkflowTestInventory.Name("workflow-host-v1", 4), () => {
             var document = new Ncma.Scene.SceneDocument("Monitor fault"); var edit = new EditSession(document);
-            using var endpoint = new EditorEndpoint(edit, repository); var observer = new FaultObserver(edit); endpoint.AttachRequestMonitor(observer);
+            // The fixed host recipe pins the entire repository argument as inputs.
+            // Endpoint discovery and its retained audit belong to the case output.
+            string project = Directory.CreateDirectory(Path.Combine(output, "monitor-fault")).FullName;
+            using var endpoint = new EditorEndpoint(edit, project); var observer = new FaultObserver(edit); endpoint.AttachRequestMonitor(observer);
+            Check(Path.GetDirectoryName(endpoint.DescriptorPath) == Path.Combine(project, "out", "sessions"),
+                "monitor endpoint must use the case output, not the staged inputs");
             var descriptor = Wire.Decode<EndpointDescriptor>(File.ReadAllBytes(endpoint.DescriptorPath));
             using var pipe = new NamedPipeClientStream(".", descriptor.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly); pipe.Connect(3000);
             Wire.WriteAsync(pipe, Wire.Encode(new Hello(1, descriptor.InstanceId, descriptor.ProjectRoot, "M6.9 monitor fault")), CancellationToken.None).GetAwaiter().GetResult();

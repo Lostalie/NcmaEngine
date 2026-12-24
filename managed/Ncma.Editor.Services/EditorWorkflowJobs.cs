@@ -6,7 +6,10 @@ namespace Ncma.Editor.Services;
 public sealed record WorkflowLocalJobView(Guid JobId, Guid WorkflowId, string Recipe, string Phase,
     string Outcome, bool Prepared, bool Started, bool Drained, bool Retained, string Diagnostic, string ProductFingerprint,
     string EvidenceConclusion, string EvidenceFingerprint, bool SourceCurrent, string PlanHash,
-    string StopDiagnostic, string CloseDiagnostic, bool Abandoned = false);
+    string StopDiagnostic, string CloseDiagnostic, bool Abandoned = false)
+{
+    public int? ExitCode { get; init; }
+}
 
 // Opaque local UI review. Serialized display text or a matching hash cannot
 // recreate this token; the original queue still consumes its own exact ticket.
@@ -23,6 +26,7 @@ public sealed class WorkflowLocalJobReview
             binding = original.Task.Binding, inputs = original.Task.CopyInputs(), testInventory = original.Task.CopyTestInventory(), original.Task.InventorySha256,
             workspace = original.Environment.WorkspaceRoot, cacheRoot, tool = original.Environment.ToolPath,
             command = new WorkflowBuildCommand(original.Task, original.Environment).CopyArguments(),
+            buildOnlyProjects = original.Task.Recipe.BuildOnlyProjects,
             nugetConfig = original.RestoreAuthorized ? WorkflowBuildCommand.OfflineNugetConfig : null,
             runner = original.Environment.RunnerPath, runnerSha256 = original.Environment.RunnerSha256,
             helpers = original.Environment.CopyHelpers(), original.PreparationFingerprint,
@@ -30,7 +34,7 @@ public sealed class WorkflowLocalJobReview
             approvalSeconds = original.ValidFor.TotalSeconds, original.RestoreAuthorized,
             networkAuthorized = false, buildAuthorized = original.Task.Recipe.Kind == WorkflowVerificationKind.Compile,
             nativeBuildAuthorized = original.Task.Recipe.Kind == WorkflowVerificationKind.NativePrepare,
-            nativePreparation = native is null ? null : new { native.SourceRoot, native.NativeRoot, native.PluginRoot,
+            nativePreparation = native is null ? null : new { timing = original.NativeTiming, native.SourceRoot, native.NativeRoot, native.PluginRoot,
                 native.CMake, native.Selection.VisualStudioRoot, native.Selection.ToolsetVersion, native.Selection.WindowsSdkRoot, native.Selection.WindowsSdkVersion,
                 tools = native.Selection.CopyFiles(), includes = native.Selection.IncludeDirectories(), libraries = native.Selection.LibraryDirectories(),
                 configure = native.ConfigureArguments(), build = native.BuildArguments(), environment = native.EnvironmentOverrides(),
@@ -346,6 +350,11 @@ public sealed class EditorWorkflowJobs
             if (entry.PreparationCloseDiagnostic.Length == 0) entry.PreparationCloseDiagnostic = WorkflowObservedEvidence.Code(error); return false;
         }
     }
+    internal string NativeDrainDiagnostic(Guid id)
+    {
+        Owner();
+        return Find(id).Lease is WorkflowNativeLease native ? native.DrainDiagnostic() : "not_native";
+    }
     public WorkflowLocalJobView[] Capture()
     {
         Owner();
@@ -356,7 +365,8 @@ public sealed class EditorWorkflowJobs
             e.Diagnostic.Length != 0 ? e.Diagnostic : e.Status?.FailureType ?? "",
             e.ProductFingerprint, e.Receipt?.Conclusion.ToString() ?? "", e.Receipt?.Fingerprint ?? "",
             !e.Closed && IsSourceCurrent(e.Lease.Task.Binding), e.Lease.Task.Binding.PlanHash,
-            e.Status?.StopFailureType ?? e.PreparationStopDiagnostic, e.PreparationCloseDiagnostic.Length != 0 ? e.PreparationCloseDiagnostic : e.Status?.CloseFailureType ?? "", e.Status?.Abandoned ?? false)).ToArray();
+            e.Status?.StopFailureType ?? e.PreparationStopDiagnostic, e.PreparationCloseDiagnostic.Length != 0 ? e.PreparationCloseDiagnostic : e.Status?.CloseFailureType ?? "", e.Status?.Abandoned ?? false)
+            { ExitCode = e.Status?.ExitCode }).ToArray();
     }
     internal bool TryCloseAll()
     {

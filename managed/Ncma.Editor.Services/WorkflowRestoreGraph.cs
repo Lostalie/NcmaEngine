@@ -46,7 +46,10 @@ internal sealed class WorkflowRestoreGraph : IDisposable
         if (System.Environment.CurrentManagedThreadId != thread) throw new InvalidOperationException("workflow_restore_graph_thread");
         ObjectDisposedException.ThrowIf(closed, this);
     }
-    internal void Prepare()
+    // Standalone assets inspection has no authority to start a compile.
+    internal void Prepare() => PrepareCore([]);
+    internal void PrepareEditorBuild() => PrepareCore(task.Recipe.BuildOnlyProjects);
+    private void PrepareCore(string[] buildOnly)
     {
         Owner(); if (attempted) throw new InvalidOperationException("workflow_restore_graph_single_use"); attempted = true;
         // Ownership already published. On ANY failure all acquired pins remain
@@ -54,6 +57,8 @@ internal sealed class WorkflowRestoreGraph : IDisposable
         foreach (var inspection in inspections) inspection.Prepare();
         var byPath = inspections.ToDictionary(i => i.Read().ProjectPath, StringComparer.OrdinalIgnoreCase);
         var states = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        string Captured(string relative) => Path.Combine(command.CaptureRoot, "source", relative.Replace('/', Path.DirectorySeparatorChar));
+        string root = Captured(task.Recipe.Project);
         void Visit(string path) {
             if (!byPath.TryGetValue(path, out var inspection)) throw new IOException("workflow_restore_referenced_project_missing");
             if (states.TryGetValue(path, out int state)) {
@@ -62,14 +67,18 @@ internal sealed class WorkflowRestoreGraph : IDisposable
             }
             states[path] = 1;
             foreach (string child in inspection.Read().CopyProjects()) Visit(child);
+            // Traverse the exact recipe dependencies while the root is active:
+            // a back-edge to the editor must still fail the cycle check.
+            if (string.Equals(path, root, StringComparison.OrdinalIgnoreCase))
+                foreach (string project in buildOnly) Visit(Captured(project));
             states[path] = 2;
         }
-        Visit(Path.Combine(command.CaptureRoot, "source", task.Recipe.Project.Replace('/', Path.DirectorySeparatorChar)));
+        Visit(root);
         if (states.Count != inspections.Length) throw new IOException("workflow_restore_unreachable_project");
         mappings = inspections.Select(i => new WorkflowRestoreMapping(i.Read().ProjectPath, i.RestoreOutput,
             Path.Combine(command.ArtifactsRoot, "obj", WorkflowRestoreAssets.ProjectName(i.RelativeProject)))).ToArray();
         props = Render();
-        Fingerprint = WorkflowEvidenceRules.Digest(new { version = 1, task = task.Fingerprint, command = command.Fingerprint,
+        Fingerprint = WorkflowEvidenceRules.Digest(new { version = 2, task = task.Fingerprint, command = command.Fingerprint, buildOnly,
             mappings, propsSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(props)), compilationAuthorized = false });
         ready = true;
     }
@@ -88,9 +97,8 @@ internal sealed class WorkflowRestoreGraph : IDisposable
                 new XElement("MSBuildProjectExtensionsPath", mapping.RestoreDirectory + "\\"),
                 new XElement("ProjectAssetsFile", Path.Combine(mapping.RestoreDirectory, "project.assets.json"))));
         }
-        // The future adapter must pass this as CustomAfterDirectoryBuildProps,
-        // bind its bytes into human review, and inspect actual evaluated values.
-        // This target supplements, but cannot replace, those pre-launch checks.
+        // CustomBeforeDirectoryBuildProps supplies the per-project mapping;
+        // the SDK still owns its After hook. Verify the final evaluated paths.
         project.Add(new XElement("Target", new XAttribute("Name", "NcmaWorkflowRequireRestoreMapping"), new XAttribute("BeforeTargets", "PrepareForBuild"),
             new XElement("Error", new XAttribute("Condition", "'$(_NcmaWorkflowRestoreMapped)' != 'true' Or '$(MSBuildProjectExtensionsPath)' != '$(_NcmaWorkflowRestoreExpected)' Or '$(BaseIntermediateOutputPath)' != '$(_NcmaWorkflowIntermediateExpected)'"),
                 new XAttribute("Code", "NCMAWORKFLOW001"), new XAttribute("Text", "workflow_restore_output_mapping_required"))));

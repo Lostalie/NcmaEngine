@@ -35,6 +35,16 @@ internal static class WorkflowSourceCaptureTests
         ["sourceFileCount"] = 2, ["buildAuthorized"] = false, ["installationAuthorized"] = false };
     internal static IEnumerable<(string, Action)> Cases(string output)
     {
+        yield return ("M8.6-D Windows worker uses a fixed .EXE extension without ambient command handlers", () => {
+            if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("workflow_windows_required");
+            string runner = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+            string block = WorkflowWindowsProcess.WorkerEnvironment(runner, output);
+            Check(block.EndsWith("\0\0", StringComparison.Ordinal));
+            var env = block.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => s.Split('=', 2)).ToDictionary(p => p[0], p => p[1], StringComparer.OrdinalIgnoreCase);
+            Check(env["PATHEXT"] == ".EXE" && env["TEMP"] == output && env["TMP"] == output);
+            Check(env["PATH"] == Path.GetDirectoryName(runner) + ";" + Path.Combine(env["SystemRoot"], "System32"));
+        });
         yield return ("M8.6-D source creation facts bind exact reviewed copy and no execution authority", () => {
             var review = Review(Fixture(output), Bundle([1], "managed/A/A.cs")); var facts = Facts(review);
             var result = WorkflowSourceCaptureJob.ValidateFacts(JsonSerializer.Serialize(facts), review);
@@ -118,7 +128,11 @@ internal static class WorkflowSourceCaptureTests
             string path = Path.Combine(root, "review.nccapture"); File.WriteAllBytes(path, bundle);
             var capture = new WorkflowSourceCaptureJob(review, path, git); retained.Add(capture); capture.Begin();
             static void Wait(Func<bool> predicate, int seconds) { var clock = Stopwatch.StartNew(); while (!predicate()) { if (clock.Elapsed.TotalSeconds > seconds) throw new TimeoutException("source_capture_owner_retained"); Thread.Sleep(10); } }
-            Wait(() => capture.Snapshot().Ready || capture.Snapshot().Failure.Length != 0, 125);
+            Wait(() => {
+                var state = capture.Snapshot();
+                if (state.Failure.Length != 0) throw new IOException("workflow_source_capture_failed:" + state.Failure);
+                return state.Ready;
+            }, 125);
             var created = capture.RequireReady(); var status = capture.Snapshot(); Check(status.Ready && status.ActiveProcesses == 1 && status.RetainedHandles >= created.Files + 3);
             string capturedRoot = Path.Combine(workspace, "out", "captured-build", created.CaptureId.ToString("N"));
             string manifest = Path.Combine(capturedRoot, "capture.json"); Check(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(manifest))) == created.ManifestSha256);

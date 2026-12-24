@@ -93,9 +93,37 @@ internal static partial class WorkflowTests
             Check(!jobs.StartApproved() && !View(id).Started && !Directory.Exists(path));
             jobs.Approve(review,review.Fingerprint,true); Check(!View(id).Started && !Directory.Exists(path),"approval is not start");
             Check(jobs.StartApproved());
-            Wait(()=> { jobs.Pump(); return View(id).Drained; },615);
+            try {
+                bool draining=false;
+                Wait(()=> {
+                    jobs.Pump(); var current=View(id);
+                    draining=id==native && current.Phase==nameof(WorkflowBuildPhase.DrainingNativeChildren);
+                    return current.Drained || draining;
+                },615);
+                if(draining) {
+                    var timing=review.Original.NativeTiming!;
+                    Check(timing.Version==2 && timing.CompileSeconds==600 && timing.PostExitDrainSeconds==960);
+                    Console.WriteLine("SDK native drain begin: "+jobs.NativeDrainDiagnostic(id));
+                    Wait(()=> {
+                        jobs.Pump(); var current=View(id);
+                        if(current.Drained) return true;
+                        if(current.Outcome==nameof(WorkflowBuildOutcome.TimedOut)) throw new TimeoutException("sdk_chain_owner_retained");
+                        if(current.Phase!=nameof(WorkflowBuildPhase.DrainingNativeChildren)) throw new IOException("sdk_chain_native_drain_lost");
+                        return false;
+                    },timing.PostExitDrainSeconds);
+                    Console.WriteLine("SDK native drain end: "+jobs.NativeDrainDiagnostic(id));
+                }
+            }
+            catch (TimeoutException) when (id == native) {
+                try { Console.WriteLine("SDK native drain: " + jobs.NativeDrainDiagnostic(id)); }
+                catch (Exception error) when (error is not OutOfMemoryException) {
+                    Console.WriteLine("SDK native drain unavailable: " + error.GetType().Name);
+                }
+                throw;
+            }
             var done=View(id); state.Save("job-"+id.ToString("N")+".json",done);
-            Check(done.Started && done.Outcome=="ProcessExited" && done.Diagnostic.Length==0, "actual SDK job failed: "+done.Outcome);
+            Check(done.Started && done.Outcome=="ProcessExited" && done.Diagnostic.Length==0,
+                $"actual SDK job failed: {done.Outcome} exit={done.ExitCode?.ToString() ?? "unknown"} diagnostic={done.Diagnostic}");
         }
         WorkflowVerificationReceipt Receipt(Guid id,WorkflowVerificationConclusion conclusion) {
             var receipt=jobs.CaptureEvidence(id); state.Save("receipt-"+id.ToString("N")+".json",new { receipt,

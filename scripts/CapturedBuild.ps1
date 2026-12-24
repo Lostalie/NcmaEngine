@@ -103,9 +103,15 @@ function New-CapturedBuild([string]$Workspace,[string]$ReviewBundle,[string]$Exp
     try{$xml=[Xml.XmlDocument]::new();$xml.XmlResolver=$null;$xml.Load($reader)}finally{$reader.Dispose();$input.Dispose()}
     $directory=Split-Path (Join-Path $Workspace $definition)
     foreach($item in @($xml.SelectNodes('//Compile[@Include]'))){
-     $include=$item.GetAttribute('Include').Replace('$(MSBuildThisFileDirectory)',$directory+'/')
+     $rawInclude=$item.GetAttribute('Include')
+     # A literal rooted Include would still reference the live file after copying.
+     # Only expand the project-relative macro after checking the original value.
+     if([IO.Path]::IsPathRooted($rawInclude)){throw 'capture_rooted_compile_include'}
+     $include=$rawInclude.Replace('$(MSBuildThisFileDirectory)',$directory+'/')
      if($include.Contains('$') -or $include.Contains('*') -or $include.Contains(';')){continue}
-     $full=[IO.Path]::GetFullPath((Join-Path $directory $include))
+     # MSBuildThisFileDirectory expands to an absolute path. Windows PowerShell
+     # 5.1 Join-Path prefixes the drive a second time; Combine preserves it.
+     $full=[IO.Path]::GetFullPath([IO.Path]::Combine($directory,$include))
      if($full.StartsWith($Workspace+'\',[StringComparison]::OrdinalIgnoreCase)){$linked[$full.Substring($Workspace.Length+1).Replace('\','/')]=$true}
     }
    }

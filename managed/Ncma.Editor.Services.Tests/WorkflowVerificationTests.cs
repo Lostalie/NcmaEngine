@@ -111,6 +111,9 @@ internal static class WorkflowVerificationTests
                 Reject(() => Task(inputs: [File(path)]), "workflow_evidence_path");
             Reject(() => Task(inputs: [File("a.dll"), File("A.dll")]), "workflow_evidence_file");
             Reject(() => Task(inputs: [File("dir/child"), File("dir")]), "workflow_evidence_path_collision");
+            foreach (string path in new[] { "src/name here", "src/u+v", "packages/0/name here/1/doc", "packages/0/x/1+1/doc",
+                "packages/0/x/1/a ", "packages/0/x/1/CON .txt", "packages/0/x/1/a+b:stream", "packages/0/x/1/../a b" })
+                Reject(() => Task(inputs: [File(path)]), "workflow_evidence_path");
             Reject(() => Task(inputs: [File(bytes: -1)]), "workflow_evidence_file");
             Reject(() => Task(inputs: [File() with { Sha256 = "invalid" }]), "workflow_evidence_hash");
             Reject(() => Task(inventory: ["same", "SAME"]), "workflow_evidence_case_duplicate");

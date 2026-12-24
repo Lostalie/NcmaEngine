@@ -24,13 +24,17 @@ internal sealed class WorkflowNativePlan
     internal string[] ConfigureArguments()
     {
         var tools = Selection.ToolPaths();
+        // CMake embeds some untyped -D paths verbatim in generated .cmake
+        // strings (notably CMakeRCCompiler.cmake). Never emit escape sequences.
+        string Tool(string name) => tools["native-tools/" + name + ".exe"].Replace('\\', '/');
         return ["-S", SourceRoot, "-B", NativeRoot, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=" + Configuration,
             "-DNCMA_BUILD_MANAGED=OFF", "-DNCMA_BUILD_TESTS=OFF", "-DNCMA_VERIFY_MODULE_WORKER=OFF",
-            "-DCMAKE_MAKE_PROGRAM=" + tools["native-tools/ninja.exe"], "-DCMAKE_C_COMPILER=" + tools["native-tools/cl.exe"],
-            "-DCMAKE_CXX_COMPILER=" + tools["native-tools/cl.exe"], "-DCMAKE_LINKER=" + tools["native-tools/link.exe"],
-            "-DCMAKE_AR=" + tools["native-tools/lib.exe"], "-DCMAKE_RC_COMPILER=" + tools["native-tools/rc.exe"],
-            "-DCMAKE_MT=" + tools["native-tools/mt.exe"], "-DCMAKE_C_COMPILER_LAUNCHER=", "-DCMAKE_CXX_COMPILER_LAUNCHER=",
-            "-DCMAKE_C_FLAGS=/WX", "-DCMAKE_CXX_FLAGS=/WX"];
+            "-DCMAKE_MAKE_PROGRAM=" + Tool("ninja"), "-DCMAKE_C_COMPILER=" + Tool("cl"),
+            "-DCMAKE_CXX_COMPILER=" + Tool("cl"), "-DCMAKE_LINKER=" + Tool("link"),
+            "-DCMAKE_AR=" + Tool("lib"), "-DCMAKE_RC_COMPILER=" + Tool("rc"),
+            "-DCMAKE_MT=" + Tool("mt"), "-DCMAKE_C_COMPILER_LAUNCHER=", "-DCMAKE_CXX_COMPILER_LAUNCHER=",
+            // Setting CMAKE_CXX_FLAGS replaces CMake's MSVC default /EHsc.
+            "-DCMAKE_C_FLAGS=/WX", "-DCMAKE_CXX_FLAGS=/WX /EHsc"];
     }
     internal string[] BuildArguments() => ["--build", NativeRoot, "--config", Configuration, "--target", "NcmaPlatform", "NcmaRenderer", "NcmaGui", "--parallel", "2"];
     internal Dictionary<string, string> EnvironmentOverrides()
@@ -61,7 +65,7 @@ internal sealed class WorkflowNativePlan
         }
         Exact("CMAKE_GENERATOR", "Ninja"); Exact("CMAKE_BUILD_TYPE", Configuration);
         Exact("NCMA_BUILD_MANAGED", "OFF"); Exact("NCMA_BUILD_TESTS", "OFF"); Exact("NCMA_VERIFY_MODULE_WORKER", "OFF");
-        Exact("CMAKE_C_FLAGS", "/WX"); Exact("CMAKE_CXX_FLAGS", "/WX");
+        Exact("CMAKE_C_FLAGS", "/WX"); Exact("CMAKE_CXX_FLAGS", "/WX /EHsc");
         Exact("CMAKE_C_COMPILER_LAUNCHER", ""); Exact("CMAKE_CXX_COMPILER_LAUNCHER", "");
         PathValue("CMAKE_HOME_DIRECTORY", SourceRoot);
         var tools = Selection.ToolPaths();

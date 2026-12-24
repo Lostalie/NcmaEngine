@@ -51,7 +51,10 @@ if(args.Length==3&&args[2]=="--workflow-source-capture-contract-tests")
     return CaseHarness.Run("M8.6-D source creation contracts (no worker execution)",WorkflowSourceCaptureTests.Cases(output));
 if(args.Length>=3&&args[2]=="--workflow-source-capture-host-tests") {
     if(args.Length!=4||string.IsNullOrWhiteSpace(args[3]))throw new ArgumentException("Explicit installed Git executable is required; no skip fallback.");
-    return CaseHarness.Run("M8.6-D real original source capture creation",WorkflowSourceCaptureTests.HostCases(root,output,args[3]));
+    // CMake FILEPATH emits forward slashes even on Windows. Translate only
+    // the separator at the CLI boundary; do not resolve aliases or relative paths.
+    string installedGit=args[3].Replace('/',Path.DirectorySeparatorChar);
+    return CaseHarness.Run("M8.6-D real original source capture creation",WorkflowSourceCaptureTests.HostCases(root,output,installedGit));
 }
 if(args.Length==3&&args[2]=="--workflow-job-lifecycle-tests")
     return CaseHarness.Run("M8.6-C2a synthetic lease lifecycle contracts",WorkflowBuildJobTests.Cases());

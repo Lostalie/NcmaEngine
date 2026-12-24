@@ -61,6 +61,7 @@ internal sealed class WorkflowNativeLease : IWorkflowBuildLease
         process.Begin(output, tools!, capture);
     }
     public void RequestStop() { Owner(); process.RequestStop(); }
+    internal string DrainDiagnostic() => process.DrainDiagnostic();
     public WorkflowBuildObservation Observe()
     {
         Owner(); var state = process.Observe();

@@ -26,7 +26,14 @@ public sealed class WorkflowVerificationRecipe
     public WorkflowVerificationKind Kind { get; }
     public string Project => "managed/Ncma.Editor.Services.Tests/Ncma.Editor.Services.Tests.csproj";
     public string? TestSwitch { get; }
-    public string Fingerprint => WorkflowEvidenceRules.Digest(new { version = 2, Id, Kind, Project, TestSwitch, RequiredOutputs });
+    // ReferenceOutputAssembly=false references are absent from NuGet's runtime
+    // graph. The fixed editor recipe also builds the analyzer and both hosts.
+    internal string[] BuildOnlyProjects => Kind is WorkflowVerificationKind.Compile or WorkflowVerificationKind.OfflineRestore
+        ? ["managed/Ncma.CodeGen/Ncma.CodeGen.csproj", "managed/Ncma.Editor.Mcp/Ncma.Editor.Mcp.csproj",
+           "managed/Ncma.Gameplay.Sample/Ncma.Gameplay.Sample.csproj"] : [];
+    public string Fingerprint => BuildOnlyProjects.Length == 0
+        ? WorkflowEvidenceRules.Digest(new { version = 2, Id, Kind, Project, TestSwitch, RequiredOutputs })
+        : WorkflowEvidenceRules.Digest(new { version = 3, Id, Kind, Project, BuildOnlyProjects, TestSwitch, RequiredOutputs });
     private WorkflowVerificationRecipe(string id, WorkflowVerificationKind kind, string? testSwitch)
         => (Id, Kind, TestSwitch) = (id, kind, testSwitch);
     public static WorkflowVerificationRecipe Resolve(string id) => id switch {
@@ -175,25 +182,42 @@ internal static class WorkflowEvidenceRules
         if (bytes.Length > 4 * 1024 * 1024) throw new EditRejectedException("workflow_evidence_byte_budget");
         return Convert.ToHexString(SHA256.HashData(bytes));
     }
-    private static void Path(string path)
+    // NuGet ships e.g. "Analyzer Configuration.md" and portable-net45+win8.
+    // These are literal file names, never shell/MSBuild expressions. Keep
+    // package identity, version and all non-package paths on the strict grammar.
+    internal static bool ValidSegment(string part, bool packagePayload)
+    {
+        for (int i = 0; i < part.Length; ++i) {
+            char c = part[i];
+            if (char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.') continue;
+            if (packagePayload && c is (' ' or '+') && i > 0 && i + 1 < part.Length &&
+                char.IsAsciiLetterOrDigit(part[i - 1]) && char.IsAsciiLetterOrDigit(part[i + 1])) continue;
+            return false;
+        }
+        return true;
+    }
+    private static void Path(string path, bool packageTree)
     {
         Text(path, 240);
-        if (path.Any(c => c is not (>= 'a' and <= 'z') and not (>= 'A' and <= 'Z') and not (>= '0' and <= '9') and not '_' and not '-' and not '.' and not '/'))
-            throw new EditRejectedException("workflow_evidence_path");
-        foreach (string part in path.Split('/')) {
+        string[] parts = path.Split('/');
+        int payloadStart = packageTree ? 2 :
+            parts.Length >= 5 && parts[0] == "packages" && parts[1] is [>= '0' and <= '7'] ? 4 : int.MaxValue;
+        for (int i = 0; i < parts.Length; ++i) {
+            string part = parts[i];
+            if (!ValidSegment(part, i >= payloadStart)) throw new EditRejectedException("workflow_evidence_path");
             string stem = part.Split('.')[0].ToUpperInvariant();
             if (part.Length == 0 || part is "." or ".." || part.EndsWith('.') || stem is "CON" or "PRN" or "AUX" or "NUL" ||
                 (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal)) && stem[3] is >= '1' and <= '9'))
                 throw new EditRejectedException("workflow_evidence_path");
         }
     }
-    internal static WorkflowEvidenceFile[] Files(IEnumerable<WorkflowEvidenceFile> source)
+    internal static WorkflowEvidenceFile[] Files(IEnumerable<WorkflowEvidenceFile> source, bool packageTree = false)
     {
         ArgumentNullException.ThrowIfNull(source);
         var rows = new List<WorkflowEvidenceFile>(); var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in source) {
             if (row is null || rows.Count == MaxFiles) throw new EditRejectedException("workflow_evidence_file_budget");
-            Path(row.Path); Hash(row.Sha256);
+            Path(row.Path, packageTree); Hash(row.Sha256);
             if (row.Bytes is < 0 or > 4294967296 || !names.Add(row.Path)) throw new EditRejectedException("workflow_evidence_file");
             rows.Add(row);
         }

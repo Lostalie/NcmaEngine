@@ -4,7 +4,9 @@
 param([Parameter(Mandatory=$true)][string]$PipeName)
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 if($PipeName -cnotmatch '^ncma-workflow-job-[a-f0-9]{32}$'){throw 'workflow_job_pipe_name'}
-$pipe=[IO.Pipes.NamedPipeClientStream]::new('.', $PipeName, [IO.Pipes.PipeDirection]::InOut, [IO.Pipes.PipeOptions]::None)
+# The control reader waits for an ACK while separate threads send logs and exit.
+# A synchronous Windows pipe handle serializes those writes behind ReadByte.
+$pipe=[IO.Pipes.NamedPipeClientStream]::new('.', $PipeName, [IO.Pipes.PipeDirection]::InOut, [IO.Pipes.PipeOptions]::Asynchronous)
 $source=@'
 using System;
 using System.IO;
@@ -13,7 +15,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 public static class NcmaWorkflowJobTransport {
- public static int Run(Stream pipe, string tool, string arguments, string working, string cli, string temp) {
+ public static int Run(Stream pipe, string tool, string arguments, string working, string cli, string temp, bool sdk) {
   object gate=new object(); bool broken=false; int overflow=0; long output=0,error=0;
   Action<string> send=delegate(string text) {
    lock(gate) { if(broken)return; try {
@@ -31,6 +33,12 @@ public static class NcmaWorkflowJobTransport {
   start.EnvironmentVariables["PATH"]=Path.GetDirectoryName(tool)+";"+Path.Combine(windows,"System32");
   start.EnvironmentVariables["TEMP"]=temp;start.EnvironmentVariables["TMP"]=temp;
   start.EnvironmentVariables["DOTNET_CLI_HOME"]=cli;start.EnvironmentVariables["DOTNET_CLI_TELEMETRY_OPTOUT"]="1";
+  // NuGet resolves both roots even with an explicit offline --configfile.
+  // Use the fresh, pinned job directory, never the user's or machine's config.
+  if(sdk) {
+   start.EnvironmentVariables["APPDATA"]=cli;
+   start.EnvironmentVariables["ProgramFiles"]=cli;
+  }
   start.EnvironmentVariables["DOTNET_NOLOGO"]="1";start.EnvironmentVariables["DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE"]="true";
   start.EnvironmentVariables["MSBUILDDISABLENODEREUSE"]="1";
   start.EnvironmentVariables["DOTNET_CLI_UI_LANGUAGE"]="en-US";
@@ -80,6 +88,6 @@ try {
  $bytes=$reader.ReadBytes($length);if($bytes.Length -ne $length){throw 'workflow_job_request_eof'}
  $r=[Text.UTF8Encoding]::new($false,$true).GetString($bytes)|ConvertFrom-Json
  if($r.kind -cne 'run' -or $r.nonce -cne $PipeName.Substring(18) -or [IO.Path]::GetFileName($r.tool) -cne 'dotnet.exe') {throw 'workflow_job_request_identity'}
- if($r.arguments.Length -gt 30000 -or -not [IO.Path]::IsPathRooted($r.working)){throw 'workflow_job_request_shape'}
- exit [NcmaWorkflowJobTransport]::Run($pipe,$r.tool,$r.arguments,$r.working,$r.cli,$r.temp)
+ if($r.sdk -isnot [bool] -or $r.arguments.Length -gt 30000 -or -not [IO.Path]::IsPathRooted($r.working)){throw 'workflow_job_request_shape'}
+ exit [NcmaWorkflowJobTransport]::Run($pipe,$r.tool,$r.arguments,$r.working,$r.cli,$r.temp,$r.sdk)
 }finally{$pipe.Dispose()}

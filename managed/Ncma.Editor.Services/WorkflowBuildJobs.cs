@@ -5,9 +5,10 @@ namespace Ncma.Editor.Services;
 // C2a is a trusted-local lifecycle foundation. There is deliberately no public
 // constructor, MCP registration, process factory or JSON-to-approval conversion.
 // C2b must provide the physical C1 lease/worker adapter before production use.
-internal enum WorkflowBuildPhase { Review, Queued, Running, Stopping, AwaitingClose, Retained, Closed, Abandoned }
+internal enum WorkflowBuildPhase { Review, Queued, Running, Stopping, AwaitingClose, Retained, Closed, Abandoned, DrainingNativeChildren }
 internal enum WorkflowBuildOutcome { None, ProcessExited, ProcessFailed, Rejected, Expired, Stale, LaunchFailed, ObservationFailed, Cancelled, TimedOut }
-internal sealed record WorkflowBuildObservation(bool BuildStarted, bool ExecutionDrained, int? ExitCode, string FailureCode = "", bool TimedOut = false);
+internal sealed record WorkflowBuildObservation(bool BuildStarted, bool ExecutionDrained, int? ExitCode, string FailureCode = "",
+    bool TimedOut = false, bool NativeExitVerified = false);
 internal sealed record WorkflowBuildStatus(Guid JobId, WorkflowBuildPhase Phase, WorkflowBuildOutcome Outcome,
     bool BuildStarted, bool ExecutionDrained, int? ExitCode, bool LeaseRetained, bool CloseRetryRequired,
     string FailureType, string StopFailureType, string CloseFailureType, bool Abandoned = false);
@@ -36,13 +37,28 @@ internal sealed class WorkflowBuildEnvironment
                     throw new IOException("workflow_path_alias");
             return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         }
-        WorkspaceRoot = Absolute(workspaceRoot); ToolPath = Absolute(toolPath); RunnerPath = Absolute(runnerPath);
+        WorkspaceRoot = Absolute(workspaceRoot); ToolPath = Absolute(toolPath);
+        RunnerPath = WorkflowPhysicalPins.CanonicalRunner(Absolute(runnerPath));
         WorkflowEvidenceRules.Hash(runnerSha256); RunnerSha256 = runnerSha256;
         helpers = WorkflowEvidenceRules.Files(helperFiles);
         if (helpers.Length is < 1 or > 16 || timeout <= TimeSpan.Zero || timeout > TimeSpan.FromMinutes(15))
             throw new EditRejectedException("workflow_job_environment_budget");
         Timeout = timeout;
         Fingerprint = WorkflowEvidenceRules.Digest(new { WorkspaceRoot, ToolPath, RunnerPath, RunnerSha256, helpers, timeout });
+    }
+}
+
+// Only a successfully completed native worker may leave its execution budget.
+// The fixed second budget never releases the Job, lease, or queue slot.
+internal sealed record WorkflowNativeTiming
+{
+    public int Version => 2;
+    public double CompileSeconds { get; }
+    public int PostExitDrainSeconds => 960;
+    internal WorkflowNativeTiming(TimeSpan timeout)
+    {
+        if (timeout > TimeSpan.FromSeconds(600)) throw new EditRejectedException("workflow_native_compile_budget");
+        CompileSeconds = timeout.TotalSeconds;
     }
 }
 
@@ -58,6 +74,7 @@ internal sealed class WorkflowBuildReview
     internal string Fingerprint { get; }
     internal string CommandFingerprint { get; }
     internal string PreparationFingerprint { get; }
+    internal WorkflowNativeTiming? NativeTiming { get; }
     internal TimeSpan ValidFor => WorkflowBuildJobs.ApprovalLifetime;
     internal bool InstallationAuthorized => false;
     internal bool RestoreAuthorized => Task.Recipe.Kind == WorkflowVerificationKind.OfflineRestore;
@@ -71,6 +88,10 @@ internal sealed class WorkflowBuildReview
         Fingerprint = WorkflowEvidenceRules.Digest(new { version = 1, ReviewId, LeaseId, task = task.Fingerprint,
             environment = environment.Fingerprint, CommandFingerprint, PreparationFingerprint, OutputRoot, lifetimeTicks = ValidFor.Ticks,
             InstallationAuthorized, RestoreAuthorized, IsSandbox });
+        if (task.Recipe.Kind == WorkflowVerificationKind.NativePrepare) {
+            NativeTiming = new(environment.Timeout);
+            Fingerprint = WorkflowEvidenceRules.Digest(new { review = Fingerprint, NativeTiming });
+        }
     }
 }
 
@@ -108,7 +129,7 @@ internal sealed class WorkflowBuildJobs
     internal static readonly TimeSpan ApprovalLifetime = TimeSpan.FromSeconds(60);
     private readonly int ownerThread = System.Environment.CurrentManagedThreadId;
     private readonly Func<WorkflowVerificationBinding, bool> isCurrent;
-    private readonly TimeProvider clock;
+    private readonly TimeProvider clock, nativeClock;
     private readonly List<Entry> entries = [];
     private Entry? active;
     private bool entered, closing;
@@ -122,7 +143,7 @@ internal sealed class WorkflowBuildJobs
         internal WorkflowBuildReview? Ticket = review;
         internal WorkflowBuildPhase Phase = WorkflowBuildPhase.Review;
         internal WorkflowBuildOutcome Outcome;
-        internal long StartedAt;
+        internal long StartedAt, DrainStartedAt;
         internal int QueueOrder;
         internal bool BuildStarted, Drained, StopRequested, ExecutionMayBeActive, Abandoned;
         internal int? ExitCode;
@@ -144,8 +165,13 @@ internal sealed class WorkflowBuildJobs
             if (owner.Expired(entry)) throw Reject("workflow_job_review_expired");
         }
     }
-    internal WorkflowBuildJobs(Func<WorkflowVerificationBinding, bool> isCurrent, TimeProvider? clock = null)
-        => (this.isCurrent, this.clock) = (isCurrent ?? throw new ArgumentNullException(nameof(isCurrent)), clock ?? TimeProvider.System);
+    internal WorkflowBuildJobs(Func<WorkflowVerificationBinding, bool> isCurrent, TimeProvider? clock = null, TimeProvider? nativeClock = null)
+    {
+        this.isCurrent = isCurrent ?? throw new ArgumentNullException(nameof(isCurrent));
+        this.clock = clock ?? TimeProvider.System;
+        // A fixture may freeze the approval clock. Real native work still ages.
+        this.nativeClock = nativeClock ?? TimeProvider.System;
+    }
     private readonly struct Guard(WorkflowBuildJobs owner) : IDisposable { public void Dispose() => owner.entered = false; }
     private Guard Enter()
     {
@@ -223,7 +249,8 @@ internal sealed class WorkflowBuildJobs
         }
         if (Expired(e)) { Stop(e, WorkflowBuildOutcome.Expired); return false; }
         // Publish ownership BEFORE calling anything that can create a child.
-        active = e; e.ExecutionMayBeActive = true; e.Phase = WorkflowBuildPhase.Running; e.StartedAt = clock.GetTimestamp();
+        active = e; e.ExecutionMayBeActive = true; e.Phase = WorkflowBuildPhase.Running;
+        e.StartedAt = (e.OriginalReview.NativeTiming is null ? clock : nativeClock).GetTimestamp();
         var permit = new StartPermit(this, e);
         try { e.Lease.Start(permit); }
         catch (Exception error) when (error is not OutOfMemoryException) {
@@ -265,6 +292,28 @@ internal sealed class WorkflowBuildJobs
         e.Abandoned = true; e.Ticket = null; e.Phase = WorkflowBuildPhase.Abandoned;
         if (ReferenceEquals(active, e)) active = null;
     }
+    private void CheckNativeTiming(Entry e, WorkflowBuildObservation observation)
+    {
+        if (e.OriginalReview.NativeTiming is not { } timing ||
+            e.Phase is not (WorkflowBuildPhase.Running or WorkflowBuildPhase.DrainingNativeChildren)) return;
+        long now = nativeClock.GetTimestamp();
+        bool waiting = e.Phase == WorkflowBuildPhase.DrainingNativeChildren;
+        // Check even on the first poll reporting zero active processes. A late
+        // final observation must never turn an expired budget into success.
+        if (waiting ? nativeClock.GetElapsedTime(e.DrainStartedAt, now) >= TimeSpan.FromSeconds(timing.PostExitDrainSeconds)
+                    : nativeClock.GetElapsedTime(e.StartedAt, now) >= e.OriginalReview.Environment.Timeout) {
+            Stop(e, WorkflowBuildOutcome.TimedOut); return;
+        }
+        if (observation.NativeExitVerified && observation.BuildStarted && observation.ExitCode == 0) {
+            if (!waiting && !observation.ExecutionDrained) {
+                e.DrainStartedAt = now;
+                e.Phase = WorkflowBuildPhase.DrainingNativeChildren;
+            }
+        } else if (waiting || observation.NativeExitVerified || (observation.ExecutionDrained && observation.ExitCode == 0)) {
+            e.FailureType = "workflow_native_exit_unverified";
+            Stop(e, WorkflowBuildOutcome.ObservationFailed);
+        }
+    }
     internal WorkflowBuildStatus Poll(Guid id)
     {
         using var guard = Enter(); var e = Find(id);
@@ -295,12 +344,14 @@ internal sealed class WorkflowBuildJobs
             if (e.FailureType.Length == 0) e.FailureType = observation.FailureCode.Length <= 128 ? observation.FailureCode : "workflow_job_diagnostic_budget";
             Stop(e, WorkflowBuildOutcome.ObservationFailed);
         }
+        CheckNativeTiming(e, observation);
         if (observation.ExecutionDrained && (e.Outcome != WorkflowBuildOutcome.None || observation.BuildStarted)) {
             e.Drained = true; e.ExecutionMayBeActive = false;
             if (e.Outcome == WorkflowBuildOutcome.None) e.Outcome = observation.ExitCode == 0 ? WorkflowBuildOutcome.ProcessExited : WorkflowBuildOutcome.ProcessFailed;
             e.Phase = WorkflowBuildPhase.AwaitingClose;
             if (ReferenceEquals(active, e)) active = null;
-        } else if (e.Phase == WorkflowBuildPhase.Running && clock.GetElapsedTime(e.StartedAt) >= e.OriginalReview.Environment.Timeout) {
+        } else if (e.Phase == WorkflowBuildPhase.Running && e.OriginalReview.NativeTiming is null &&
+            clock.GetElapsedTime(e.StartedAt) >= e.OriginalReview.Environment.Timeout) {
             Stop(e, WorkflowBuildOutcome.TimedOut);
         }
         return Status(e);

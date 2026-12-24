@@ -12,9 +12,9 @@ internal static class WorkflowNativePreparationTests
         try { action(); } catch (Exception error) when (error is IOException or InvalidOperationException or ArgumentException or JsonException) { return; }
         throw new Exception("Expected native preparation rejection");
     }
-    private static WorkflowNativeSelection Selection() => new(@"C:\fixture\VS", "14.44.35207", @"C:\fixture\Kits", "10.0.26100.0",
+    private static WorkflowNativeSelection Selection() => new(@"C:\fixture\VS", "14.44.35207", @"C:\Program Files (x86)\Windows Kits\10", "10.0.26100.0",
         new[] { "cmake", "ninja", "cl", "link", "lib", "rc", "mt" }.Select(n => new WorkflowEvidenceFile("native-tools/" + n + ".exe", 1, H)));
-    private static WorkflowNativeRequest Request()
+    internal static WorkflowNativeRequest Request()
     {
         var selection = Selection(); string prefix = "compiled/" + Guid.NewGuid().ToString("N") + "/runtime/";
         var runtime = new[] { "Ncma.Editor.Services.Tests.dll", "Ncma.Editor.Services.Tests.deps.json", "Ncma.Editor.Services.Tests.runtimeconfig.json" }
@@ -34,6 +34,18 @@ internal static class WorkflowNativePreparationTests
     }
     internal static IEnumerable<(string, Action)> Cases()
     {
+        yield return ("M8.6 native child drain requires clean root, ACK, logs and matching success", () => {
+            const TaskStatus done = TaskStatus.RanToCompletion;
+            var proof = new WorkflowNativeExit(true, 0, true, 0, done, done, done, true, false, false, false);
+            Check(proof.Verified);
+            foreach (var broken in new[] {
+                proof with { RootExited = false }, proof with { WorkerExit = null }, proof with { WorkerExit = 1 },
+                proof with { ChildStarted = false }, proof with { ChildExit = null }, proof with { ChildExit = 1 },
+                proof with { Exchange = TaskStatus.Faulted }, proof with { Controls = TaskStatus.Canceled },
+                proof with { Logs = TaskStatus.WaitingForActivation }, proof with { Flushed = false },
+                proof with { Stopped = true }, proof with { TimedOut = true }, proof with { Failed = true }
+            }) Check(!broken.Verified);
+        });
         yield return ("M8.6 native tool selection exact inventory detached copies and version grammar", () => {
             var selection = Selection(); byte[] bytes = selection.Encode(); using var json = JsonDocument.Parse(bytes);
             Check(WorkflowNativeSelection.Read(json.RootElement).Encode().SequenceEqual(bytes));
@@ -47,6 +59,9 @@ internal static class WorkflowNativePreparationTests
             var request = Request(); request.Validate(); var plan = request.Plan; var args = plan.ConfigureArguments();
             Check(plan.SourceRoot.EndsWith(request.Task.Binding.CaptureId.ToString("N") + "\\source", StringComparison.Ordinal));
             Check(args.Contains("-DNCMA_BUILD_MANAGED=OFF") && args.Contains("-DNCMA_BUILD_TESTS=OFF") && args.Contains("-DCMAKE_C_FLAGS=/WX"));
+            Check(args.Contains("-DCMAKE_RC_COMPILER=C:/Program Files (x86)/Windows Kits/10/bin/10.0.26100.0/x64/rc.exe"));
+            Check(args.Contains("-DCMAKE_CXX_FLAGS=/WX /EHsc"));
+            Check(args.Where(a => a.StartsWith("-D", StringComparison.Ordinal)).All(a => !a.Contains('\\')));
             Check(plan.BuildArguments().SequenceEqual(new[] { "--build", plan.NativeRoot, "--config", "Debug", "--target", "NcmaPlatform", "NcmaRenderer", "NcmaGui", "--parallel", "2" }));
             args[0] = "--install"; Check(plan.ConfigureArguments()[0] == "-S");
             Reject(() => new WorkflowNativePlan(request.Workspace, Guid.Empty, Guid.NewGuid(), "Debug", request.Selection));
@@ -62,7 +77,9 @@ internal static class WorkflowNativePreparationTests
             var plan = Request().Plan; byte[] bytes = Cache(plan); plan.VerifyCache(bytes);
             string text = Encoding.UTF8.GetString(bytes);
             foreach (string changed in new[] { text.Replace("Ninja", "Other"), text.Replace("CMAKE_BUILD_TYPE:STRING=Debug", "CMAKE_BUILD_TYPE:STRING=Release"),
-                text.Replace(plan.SourceRoot, @"F:\NcmaEngine\source"), text.Replace("cl.exe", "other.exe"), text + "CMAKE_GENERATOR:STRING=Ninja\n",
+                text.Replace(plan.SourceRoot, @"F:\NcmaEngine\source"), text.Replace("cl.exe", "other.exe"), text.Replace("rc.exe", "other.exe"),
+                text.Replace("/WX /EHsc", "/WX"), text.Replace("/WX /EHsc", "/EHsc"),
+                text + "CMAKE_GENERATOR:STRING=Ninja\n",
                 text.Replace("CMAKE_CXX_COMPILER_LAUNCHER:STRING=", "CMAKE_CXX_COMPILER_LAUNCHER:STRING=foreign") })
                 Reject(() => plan.VerifyCache(Encoding.UTF8.GetBytes(changed)));
         });
@@ -102,6 +119,9 @@ internal static class WorkflowNativePreparationTests
             Check(value.GetProperty("nativeBuildAuthorized").GetBoolean() && !value.GetProperty("buildAuthorized").GetBoolean() && !value.GetProperty("testAuthorized").GetBoolean());
             Check(!value.GetProperty("networkAuthorized").GetBoolean() && !value.GetProperty("installationAuthorized").GetBoolean());
             Check(value.GetProperty("nativePreparation").GetProperty("build").EnumerateArray().Select(v => v.GetString()).SequenceEqual(request.Plan.BuildArguments()));
+            var timing = value.GetProperty("nativePreparation").GetProperty("timing");
+            Check(timing.GetProperty("Version").GetInt32() == 2 && timing.GetProperty("CompileSeconds").GetDouble() == 600 &&
+                timing.GetProperty("PostExitDrainSeconds").GetInt32() == 960);
         });
     }
 }

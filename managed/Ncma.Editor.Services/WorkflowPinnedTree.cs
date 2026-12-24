@@ -9,12 +9,14 @@ internal sealed class WorkflowPinnedTree : IDisposable
     private readonly int thread = System.Environment.CurrentManagedThreadId;
     private readonly WorkflowPhysicalPins pins = new(MaximumFiles, 4096);
     private readonly string root;
+    private readonly bool packageTree;
     private WorkflowEvidenceFile[] files = [];
     private Dictionary<string, WorkflowEvidenceFile> byPath = new(StringComparer.Ordinal);
     private HashSet<string> entries = new(StringComparer.OrdinalIgnoreCase);
     private bool attempted, ready, closed;
     internal string Fingerprint { get; private set; } = "";
-    internal WorkflowPinnedTree(string root) => this.root = WorkflowBuildCommand.CommandPath(root);
+    internal WorkflowPinnedTree(string root, bool packageTree = false)
+        => (this.root, this.packageTree) = (WorkflowBuildCommand.CommandPath(root), packageTree);
     private void Owner()
     {
         if (System.Environment.CurrentManagedThreadId != thread) throw new IOException("workflow_tree_thread");
@@ -55,7 +57,7 @@ internal sealed class WorkflowPinnedTree : IDisposable
             total += value.Bytes; measured.Add(new(relative, value.Bytes, value.Sha256));
         });
         if (!entries.SetEquals(Walk(null))) throw new IOException("workflow_tree_changed_during_capture");
-        files = WorkflowEvidenceRules.Files(measured);
+        files = WorkflowEvidenceRules.Files(measured, packageTree);
         byPath = files.ToDictionary(f => f.Path, StringComparer.Ordinal);
         Fingerprint = WorkflowEvidenceRules.Digest(new { version = 1, root, files, entries = entries.Order(StringComparer.Ordinal).ToArray() });
         ready = true;

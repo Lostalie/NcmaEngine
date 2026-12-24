@@ -80,6 +80,15 @@ internal sealed class WorkflowBuildOutput
             if (error) stderrBytes += bytes.Length; else stdoutBytes += bytes.Length;
         } catch { logFailed = true; throw; }
     }
+    // A failed job can remain open for inspection without ever sealing a receipt.
+    // WriteThrough does not flush FileStream's managed tail.
+    internal void FlushLogBuffers()
+    {
+        using var guard = Enter();
+        if (!Reserved || logFailed || sealingAttempted) throw new IOException("workflow_output_not_writable");
+        try { standardOutput!.Flush(); standardError!.Flush(); }
+        catch { logFailed = true; throw; }
+    }
     internal WorkflowEvidenceFile[] SealLogs()
     {
         using var guard = Enter();
