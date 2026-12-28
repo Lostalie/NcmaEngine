@@ -20,8 +20,42 @@ public sealed class InputState
     internal static InputState Empty => new(new ulong[WordCount], new ulong[WordCount], new ulong[WordCount], 0, 0, 0, false);
 }
 
+public enum CuePriority { Ambient, Action, Critical }
+
+/// <summary>Stable game-defined IDs, not native body handles. One namespace per running game.</summary>
+public readonly record struct GameBox2D(ulong Id, System.Numerics.Vector2 Center, System.Numerics.Vector2 HalfSize,
+    bool Dynamic, float Density = 1);
+public readonly record struct GameVelocity2D(ulong Id, System.Numerics.Vector2 Value);
+public readonly record struct GameBody2D(ulong Id, System.Numerics.Vector2 Center, System.Numerics.Vector2 Velocity,
+    float Angle, ulong Tick);
+
+/// <summary>Owner-thread, fixed-step plane. 4096 live bodies; velocities apply on the next committed step.
+/// Create and remove are immediate. A failed session stops; there is no rollback of external simulation.</summary>
+public interface IGamePhysics2D
+{
+    void Create(ReadOnlySpan<GameBox2D> boxes);
+    void SetVelocities(ReadOnlySpan<GameVelocity2D> velocities);
+    void Remove(ReadOnlySpan<ulong> ids);
+    int Read(Span<GameBody2D> bodies, int offset = 0);
+}
+
+/// <summary>Owner-thread services for linked games. No file paths, device handles or plugin lookup.</summary>
+public interface IGameServices
+{
+    IGamePhysics2D? Physics2D { get; }
+    bool Muted { get; set; }
+    /// <summary>Session total of committed, unblocked hits that dealt damage, across all actors.</summary>
+    ulong LandedHits { get; }
+    bool PlayCue(string key, CuePriority priority = CuePriority.Action);
+    ReadOnlyMemory<byte> TextAsset(string key);
+    byte[]? Load(int slot);
+    void Save(int slot, ReadOnlySpan<byte> payload);
+    void RequestPause();
+}
+
 public interface IGameplayContext
 {
+    IGameServices? Services => null;
     Guid SessionId { get; }
     ulong Tick { get; }
     InputState Input { get; }

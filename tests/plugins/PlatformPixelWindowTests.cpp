@@ -27,10 +27,15 @@ int main()
         Check(api.base.base.module.minor==2&&api.base.base.module.struct_size==152);
         Check(ncma_plugin_get_api(1,2,&api,144,&error)==NCMA_BUFFER_TOO_SMALL&&error.required_bytes==152);
         Check(ncma_plugin_get_api(1,3,&api,sizeof(api),&error)==NCMA_BUFFER_TOO_SMALL&&error.required_bytes==160);
-        Check(ncma_plugin_get_api(1,4,&api,sizeof(api),&error)==NCMA_ABI_MISMATCH);
+        Check(ncma_plugin_get_api(1,4,&api,sizeof(api),&error)==NCMA_BUFFER_TOO_SMALL&&error.required_bytes==168);
+        Check(ncma_plugin_get_api(1,5,&api,sizeof(api),&error)==NCMA_ABI_MISMATCH);
         NcmaPlatformApiV1_3 closing{};
         Check(ncma_plugin_get_api(1,3,&closing,sizeof(closing),&error)==NCMA_OK&&
             closing.base.base.base.module.minor==3&&closing.base.base.base.module.struct_size==160&&closing.cancel_close);
+        NcmaPlatformApiV1_4 startup{};
+        Check(ncma_plugin_get_api(1,4,&startup,sizeof(startup),&error)==NCMA_OK&&
+            startup.base.base.base.base.module.minor==4&&startup.base.base.base.base.module.struct_size==168&&
+            startup.base.cancel_close&&startup.create_maximized_window);
         Check(ncma_plugin_get_api(2,2,&api,sizeof(api),&error)==NCMA_ABI_MISMATCH);
         uint64_t context=0,identity=123;
         Check(api.base.base.module.initialize(nullptr,0,&context,&error)==NCMA_OK);
@@ -89,6 +94,18 @@ int main()
         }
         Check(api.base.destroy_precision_wait(context,timer,&error)==NCMA_OK);status(0);
         auto ordinary=description.window;ordinary.struct_size=sizeof(ordinary);
+        // Query the real Win32 zoom state without activating a window on the desktop.
+        ordinary.width=640;ordinary.height=360;
+        Check(startup.create_maximized_window(context,nullptr,&identity,&error)==NCMA_INVALID_ARGUMENT);
+        Check(startup.create_maximized_window(context,&ordinary,&identity,&error)==NCMA_OK);status(1);
+        GLFWwindow* maximized=nullptr;
+        Check(ncma_platform_borrow_window_v1(context,identity,&maximized,&error)==NCMA_OK);
+        Check(glfwGetWindowAttrib(maximized,GLFW_MAXIMIZED)==GLFW_TRUE);
+        Check(glfwGetWindowAttrib(maximized,GLFW_VISIBLE)==GLFW_FALSE);
+        Check(glfwGetWindowAttrib(maximized,GLFW_DECORATED)==GLFW_TRUE&&glfwGetWindowAttrib(maximized,GLFW_RESIZABLE)==GLFW_TRUE);
+        Check(glfwGetWindowMonitor(maximized)==nullptr);
+        Check(ncma_platform_release_window_v1(context,identity,&error)==NCMA_OK);
+        Check(api.base.base.destroy_window(context,identity,&error)==NCMA_OK);status(0);
         Check(api.base.base.create_window(context,&ordinary,&identity,&error)==NCMA_OK);
         NcmaWindowStateV1 closeState{};
         auto requireClose=[&](uint32_t expected) {
@@ -106,12 +123,14 @@ int main()
         Check(closing.cancel_close(context,identity,&error)==NCMA_OK);requireClose(0);status(1);
         GLFWwindow* pointer=nullptr;
         Check(ncma_platform_borrow_window_v1(context,identity,&pointer,&error)==NCMA_OK);
+        Check(glfwGetWindowAttrib(pointer,GLFW_MAXIMIZED)==GLFW_FALSE&&glfwGetWindowAttrib(pointer,GLFW_VISIBLE)==GLFW_FALSE);
         Check(glfwGetWindowAttrib(pointer,GLFW_DECORATED)==GLFW_TRUE&&glfwGetWindowAttrib(pointer,GLFW_RESIZABLE)==GLFW_TRUE);
         Check(ncma_platform_release_window_v1(context,identity,&error)==NCMA_OK);
         Check(api.base.base.destroy_window(context,identity,&error)==NCMA_OK);status(0);
         Check(closing.cancel_close(context,identity,&error)==NCMA_INVALID_HANDLE);
         Check(api.base.base.module.shutdown(context,&error)==NCMA_OK);
         Check(closing.cancel_close(context,identity,&error)==NCMA_INVALID_HANDLE);
+        std::cout<<"PASS Platform1.4 maximized window: native zoom, visibility, decorations, resize and hint isolation\n";
         std::cout<<"PASS Platform1.3 close acknowledgement: request/cancel/repeat/thread/invalid/stale; no human acceptance\n";
         std::cout<<"PASS Platform1.2 pixel windows "<<checks<<" checks; injected mismatch cleaned; no performance acceptance\n";
         return 0;

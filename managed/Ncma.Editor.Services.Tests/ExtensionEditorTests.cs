@@ -11,7 +11,7 @@ internal static class ExtensionEditorTests
 {
     private static void Check(bool value) { if(!value)throw new Exception("Extension editor assertion"); }
     private static string Labels(EditorPresenter view) => Encoding.UTF8.GetString(view.Text);
-    private static GuiEvent Click(EditorPresenter view,ulong high,ulong low)
+    internal static GuiEvent Click(EditorPresenter view,ulong high,ulong low)
     {
         var item=view.Items.ToArray().Single(i=>i.WidgetHigh==high&&i.WidgetLow==low);
         return new(){Kind=item.Kind,WidgetHigh=high,WidgetLow=low,Phase=3,Frame=view.Frame.Frame,
@@ -23,6 +23,40 @@ internal static class ExtensionEditorTests
         view.Build(2,1280,720);view.Apply([Click(view,24,76)],[]);
         view.Build(3,1280,720);
     }
+    internal static void PluginManager(string root)
+    {
+        using var owner = new EditorSessionOwner("Plugin manager");
+        var workspace = new EditorWorkspace(owner);
+        string sample = Path.Combine(root, "engine/assets/examples/export/Solvers");
+        string settings = Path.Combine(sample, "Settings/Plugins.json");
+        var saved = File.ReadAllBytes(settings);
+        var before = owner.Document.CaptureBytes();
+        var history = owner.Edit!.State.UndoCount;
+        var view = new EditorPresenter(workspace, null, workspaceStyle: true, filePicker: kind =>
+            kind == Ncma.Platform.LocalFileKind.OpenAuthoringProject ? Path.Combine(sample, "Solvers.ncmaproject") : null);
+        view.Build(1, 1280, 720);
+        view.Apply([Click(view, 24, 11)], []);
+        view.Build(2, 1280, 720);
+        view.Apply([Click(view, 87, 1)], []);
+        view.Build(3, 1280, 720);
+        Check(!view.SceneHudInputAllowed && !view.Shortcut(78, true, false, false, true));
+        view.Apply([Click(view, 87, 2)], []);
+        view.Build(4, 1280, 720);
+        Check(Labels(view).Contains("ncma.physics.box2d") && Labels(view).Contains("未核实"));
+        var change = Click(view, 87, 100);
+        change.Value = 0;
+        view.Apply([change, Click(view, 87, 4)], []);
+        view.Build(5, 1280, 720);
+        Check(Labels(view).Contains("已修改") && Labels(view).Contains("plugin_enable_required"));
+        view.Apply([Click(view, 87, 3)], []);
+        view.Build(6, 1280, 720);
+        Check(!Labels(view).Contains("已修改") && Labels(view).Contains("草稿变更 0 项"));
+        view.Apply([Click(view, 87, 4)], []);
+        view.Build(7, 1280, 720);
+        Check(view.SceneHudInputAllowed && history == owner.Edit.State.UndoCount &&
+            before.AsSpan().SequenceEqual(owner.Document.CaptureBytes()) && saved.AsSpan().SequenceEqual(File.ReadAllBytes(settings)));
+    }
+
     internal static IEnumerable<(string,Action)> Cases()
     {
         yield return ("M8.5-C actual presenter default/optional explicit product entry and modal no mutation",()=>{

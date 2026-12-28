@@ -16,7 +16,7 @@ using Ncma.Scene.Rendering;
 
 internal static unsafe partial class Program
 {
-    private static void TestBlendSpaceScenes(RendererSession renderer,ref ulong frame,string native,string output)
+    private static void TestBlendSpaceScenes(RendererSession renderer,ref ulong frame,string repository,string native,string output)
     {
 
         using var playerRunOwner0 = new Ncma.Player.App.PlayerRunner();
@@ -51,14 +51,14 @@ internal static unsafe partial class Program
         var packedDocument=Document(1,false);byte[] package=SceneAssetPreparation.CreateRuntimePackage(f.Root,f.Project,packedDocument.CaptureSnapshot(),[]);
         string moved=Path.Combine(output,"blendspace-moved",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(Path.Combine(moved,"assets"));File.WriteAllBytes(Path.Combine(moved,"assets/game.ncpak"),package);
         using(var packed=SceneAssetPreparation.Prepare(moved,f.Project,packedDocument.CaptureSnapshot(),true,"assets/game.ncpak"))Check(((RuntimeAnimationGraphAsset)packed.Assets.Require(graph.AssetId,AssetKind.AnimationGraph)).CopyData().SequenceEqual(AnimationGraphCodec.Encode(graph)),"NCP1 explicit route retains exact strict v3 space and sample UUIDs");
-        SceneDocumentFiles.Save(packedDocument,Path.Combine(moved,"start.ncmascene"));string repository=Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(native)))!;File.Copy(Path.Combine(repository,"out/managed/Ncma.Gameplay.Sample.dll"),Path.Combine(moved,"gameplay.dll"));
+        SceneDocumentFiles.Save(packedDocument,Path.Combine(moved,"start.ncmascene"));File.Copy(Path.Combine(repository,"out/managed/Ncma.Gameplay.Sample.dll"),Path.Combine(moved,"gameplay.dll"));
         var config=new Ncma.Application.ProjectConfiguration(1,f.Project,"Packed BlendSpace","start.ncmascene","gameplay.dll","Direct3D11",[],AssetPackage:"assets/game.ncpak");string project=Path.Combine(moved,"game.ncmaproject");File.WriteAllBytes(project,JsonSerializer.SerializeToUtf8Bytes(config,new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.CamelCase}));
         var report=playerRunOwner0.Run(Ncma.Player.App.PlayerOptions.Parse(["--project",project,"--headless","--ticks","8","--report",Path.Combine(moved,"result.json")]),pluginRoot:Path.Combine(moved,"no-native-plugins"),visible:false);
         Check(report.ExitCode==0&&report.Tick==8&&report.Modules.Length==0&&report.ShutdownErrors.Length==0,"Formal source-free strict v3 BlendSpace Headless Player: "+report.Reason);
         TestBlendSpaceSchedulesAndFaults(f,graph,Document,physics,kernel,output);
         var interrupted=TestBlendSpaceInterruptionSource(f,graph,node,end);
         var joint=interrupted with{Events=interrupted.Events.GroupBy(e=>e.ClipId).Select(g=>g.First()).ToArray()};
-        TestAnimatorJointAcceptance(renderer,ref frame,native,output,f,joint,Document,physics,kernel,"m6-6-d","M6.6-D");
+        TestAnimatorJointAcceptance(renderer,ref frame,repository,native,output,f,joint,Document,physics,kernel,"m6-6-d","M6.6-D");
         Check(renderer.Stats.ValidationErrors==0&&renderer.Stats.ValidationWarnings==0,"Space API validation");File.WriteAllText(Path.Combine(output,"blendspace-scene-results.json"),JsonSerializer.Serialize(new{schema=2,realNca=true,unequalDurations=true,phaseCycles=16,primaryEvents=true,rootPrimary=true,mixedPoseRootStrip=true,uniqueJolt=true,gpuMaxError=maxError,headlessActors=new[]{0,1,8,32},reload=true,jointPassed=true,actualCacheWarmIterations=1024,actualCacheAllocation=0,manualAccepted=false}));
         Console.WriteLine("PASS M6.6-B actual NCA unequal-duration space/primary events/root/unique Jolt/shared skin-shadow/TRS GPU oracle/128 quanta/Headless32/reload");
     }

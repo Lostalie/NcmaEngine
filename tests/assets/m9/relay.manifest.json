@@ -1,0 +1,249 @@
+{
+  "schemaVersion": 1,
+  "id": "ncma-relay",
+  "kind": "character",
+  "status": "review-only",
+  "provenance": {
+    "pipeline": "Ncma authored segmented robot · ASCII FBX 7400 · CC0-1.0",
+    "source": "tests/assets/m9/relay.fbx"
+  },
+  "files": {
+    "sourceModel": "tests/assets/m9/relay.fbx",
+    "mainModel": "tests/assets/m9/relay.fbx",
+    "catalogPng": "not-shipped/catalog/relay.png"
+  },
+  "budget": {
+    "runtimeTriangles": 480,
+    "runtimeBytes": 3000000,
+    "materials": 1,
+    "textures": 0,
+    "skinnedMeshes": 1,
+    "bones": 24
+  },
+  "rig": {
+    "skeletonId": "ncma-relay-v1",
+    "rootBone": "Root",
+    "actorHeightMeters": 1.8,
+    "upAxis": "Y",
+    "forwardAxis": "-Z",
+    "maxSkinInfluences": 4,
+    "sockets": [
+      {
+        "role": "root",
+        "name": "Root"
+      },
+      {
+        "role": "hips",
+        "name": "Hips"
+      },
+      {
+        "role": "head",
+        "name": "Head"
+      },
+      {
+        "role": "left-hand",
+        "name": "LeftHand"
+      },
+      {
+        "role": "right-hand",
+        "name": "RightHand"
+      },
+      {
+        "role": "back",
+        "name": "Back"
+      },
+      {
+        "role": "left-foot",
+        "name": "LeftFoot"
+      },
+      {
+        "role": "right-foot",
+        "name": "RightFoot"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "idle",
+      "role": "idle",
+      "file": "tests/assets/m9/relay.fbx",
+      "loop": true,
+      "rootMotion": "in-place",
+      "durationSeconds": 2,
+      "contactEvents": [],
+      "take": "Idle"
+    },
+    {
+      "id": "walk",
+      "role": "walk",
+      "file": "tests/assets/m9/relay.fbx",
+      "loop": true,
+      "rootMotion": "in-place",
+      "durationSeconds": 1,
+      "contactEvents": [
+        "left-foot",
+        "right-foot"
+      ],
+      "take": "Walk"
+    },
+    {
+      "id": "run",
+      "role": "run",
+      "file": "tests/assets/m9/relay.fbx",
+      "loop": true,
+      "rootMotion": "in-place",
+      "durationSeconds": 0.8,
+      "contactEvents": [
+        "left-foot",
+        "right-foot"
+      ],
+      "take": "Run"
+    },
+    {
+      "id": "attack",
+      "role": "primary-attack",
+      "file": "tests/assets/m9/relay.fbx",
+      "loop": false,
+      "rootMotion": "authored",
+      "durationSeconds": 0.8,
+      "contactEvents": [
+        "hit-open@0.32s",
+        "hit-close@0.44s"
+      ],
+      "take": "Attack"
+    },
+    {
+      "id": "hit",
+      "role": "hit",
+      "file": "tests/assets/m9/relay.fbx",
+      "loop": false,
+      "rootMotion": "in-place",
+      "durationSeconds": 0.5,
+      "contactEvents": [
+        "impact"
+      ],
+      "take": "Hit"
+    },
+    {
+      "id": "dodge",
+      "role": "dodge",
+      "file": "tests/assets/m9/relay.fbx",
+      "loop": false,
+      "rootMotion": "authored",
+      "durationSeconds": 0.6,
+      "contactEvents": [
+        "invulnerable-open@0.06s",
+        "invulnerable-close@0.48s"
+      ],
+      "take": "Dodge"
+    },
+    {
+      "id": "death",
+      "role": "death",
+      "file": "tests/assets/m9/relay.fbx",
+      "loop": false,
+      "rootMotion": "in-place",
+      "durationSeconds": 1,
+      "contactEvents": [
+        "corpse-settle"
+      ],
+      "take": "Death"
+    }
+  ],
+  "equipment": {
+    "separateFromMainModel": true,
+    "slots": [
+      {
+        "id": "headgear",
+        "supported": false,
+        "asset": null,
+        "socket": null
+      },
+      {
+        "id": "vestment",
+        "supported": false,
+        "asset": null,
+        "socket": null
+      },
+      {
+        "id": "gloves",
+        "supported": false,
+        "asset": null,
+        "socket": null
+      },
+      {
+        "id": "leggings",
+        "supported": false,
+        "asset": null,
+        "socket": null
+      },
+      {
+        "id": "boots",
+        "supported": false,
+        "asset": null,
+        "socket": null
+      },
+      {
+        "id": "main-hand",
+        "supported": false,
+        "asset": null,
+        "socket": null
+      },
+      {
+        "id": "offhand",
+        "supported": false,
+        "asset": null,
+        "socket": null
+      },
+      {
+        "id": "back-ranged",
+        "supported": false,
+        "asset": null,
+        "socket": null
+      }
+    ]
+  },
+  "collision": {
+    "navigation": {
+      "shape": "capsule",
+      "radius": 0.3,
+      "halfHeight": 0.6
+    },
+    "hurtboxes": [
+      {
+        "id": "body",
+        "shape": "capsule",
+        "socket": "hips"
+      }
+    ]
+  },
+  "catalog": {
+    "cardImage": "not-shipped/catalog/relay.png",
+    "inspectorRoute": "not-shipped/inspector/relay",
+    "cardCanvasCount": 0,
+    "inspectorCanvasCount": 1,
+    "controls": [
+      "action-select",
+      "restart",
+      "play-pause",
+      "drag-rotate",
+      "equipment-toggle"
+    ],
+    "implemented": false,
+    "scope": "Template-only requirements, no browser assets are shipped in this engine test."
+  },
+  "verification": {
+    "focusedTests": false,
+    "build": false,
+    "lint": false,
+    "fullTestsRun": false,
+    "fullTestsPassedOrBaselineDocumented": false,
+    "browserDesktop": false,
+    "browserNarrow": false,
+    "consoleClean": false,
+    "scroll": false,
+    "dragRotation": false,
+    "allActions": false,
+    "equipmentOffArtifactFree": false
+  }
+}

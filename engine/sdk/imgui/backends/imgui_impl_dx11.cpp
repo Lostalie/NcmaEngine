@@ -285,6 +285,7 @@ void ImGui_ImplDX11_RenderDrawData(ImDrawData* draw_data)
                 // (ImDrawCallback_ResetRenderState is a special callback value used by the user to request the renderer to reset render state.)
                 if (pcmd->UserCallback == ImDrawCallback_ResetRenderState)
                 {
+                    render_state.NextImageShader = nullptr;
                     ImGui_ImplDX11_SetupRenderState(draw_data, device);
                     active_pixel_shader = bd->pPixelShader;
                 }
@@ -308,7 +309,8 @@ void ImGui_ImplDX11_RenderDrawData(ImDrawData* draw_data)
 
                 // Bind texture, Draw
                 ID3D11ShaderResourceView* texture_srv = (ID3D11ShaderResourceView*)pcmd->GetTexID();
-                ID3D11PixelShader* shader = bd->pPixelShader;
+                ID3D11PixelShader* shader = render_state.NextImageShader ? render_state.NextImageShader : bd->pPixelShader;
+                render_state.NextImageShader = nullptr;
                 if (shader != active_pixel_shader)
                 {
                     device->PSSetShader(shader, nullptr, 0);

@@ -12,6 +12,58 @@ public sealed class RuntimeSceneImage
     private readonly byte[] _bytes;
     private readonly RuntimeSceneSnapshot _data;
 
+    private RuntimeSceneImage(RuntimeSceneSnapshot data, byte[] bytes, string hash)
+    {
+        _data = data;
+        _bytes = bytes;
+        ContentHash = hash;
+    }
+
+    // The file contract is stricter than checkpoints. Do not silently normalize a
+    // changed registry, reorder bindings, migrate author data or run startup code here.
+    public static RuntimeSceneImage Read(ReadOnlySpan<byte> bytes, string expectedHash, ComponentRegistry components)
+    {
+        ArgumentNullException.ThrowIfNull(components);
+        if (bytes.Length is <= 0 or > World.MaxSnapshotBytes || expectedHash is not { Length: 64 })
+            throw new ArgumentException("Invalid runtime scene length or hash.");
+        byte[] owned = bytes.ToArray();
+        if (Convert.ToHexString(SHA256.HashData(owned)) != expectedHash)
+            throw new ArgumentException("Runtime scene digest mismatch.");
+        RuntimeSceneSnapshot snapshot;
+        try { snapshot = RuntimeSceneCodec.Decode(owned); }
+        catch (System.Text.Json.JsonException e) { throw new ArgumentException("Invalid runtime scene format.", e); }
+        foreach (var obj in snapshot.Objects)
+        {
+            string? prior = null;
+            foreach (var component in obj.Components)
+            {
+                if (StringComparer.Ordinal.Compare(prior, component.TypeId) >= 0)
+                    throw new ArgumentException("Noncanonical runtime component order.");
+                prior = component.TypeId;
+                components.ValidateEncoding(component);
+                var value = components.Decode(component);
+                if (components.EncodeObject(value).GetRawText() != component.Data.GetRawText())
+                    throw new ArgumentException("Runtime component contract changed.");
+            }
+            Guid previous = Guid.Empty;
+            foreach (var script in obj.Behaviours)
+            {
+                if (script.Id.CompareTo(previous) <= 0) throw new ArgumentException("Noncanonical script order.");
+                previous = script.Id;
+                string? name = null;
+                foreach (var export in script.Exports)
+                {
+                    if (StringComparer.Ordinal.Compare(name, export.Name) >= 0)
+                        throw new ArgumentException("Noncanonical export order.");
+                    name = export.Name;
+                }
+            }
+        }
+        if (!owned.AsSpan().SequenceEqual(RuntimeSceneCodec.Encode(snapshot)))
+            throw new ArgumentException("Noncanonical runtime scene encoding.");
+        return new(snapshot, owned, expectedHash);
+    }
+
     internal RuntimeSceneImage(SceneDocumentSnapshot normalized)
     {
         // The caller has already validated/normalized components and composition. This copy

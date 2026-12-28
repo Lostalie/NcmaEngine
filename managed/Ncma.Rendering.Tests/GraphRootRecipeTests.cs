@@ -6,9 +6,37 @@ using System.Text.Json;
 
 internal static unsafe partial class Program
 {
+    private static void TestFbxMotionRoot()
+    {
+        var rest = new ImportTransform(Vector3.Zero, Quaternion.Identity, Vector3.One);
+        var motion = rest with { Position = Vector3.UnitZ };
+        var wrapper = new ImportBone("FBXRoot", -1, rest);
+        var root = new ImportBone("Root", 0, rest);
+        RootMotionTrack Read(ImportBone top, ImportTransform end, bool branch = false)
+        {
+            var rig = new SkeletonPayload(branch ? [top, root, new("Other", 0, rest)] : [top, root]);
+            return new(rig, new(rig.Bones.Length, new("walk", 1,
+                [new(0, [new(0, rest), new(1, end)]), new(1, [new(0, rest), new(1, motion)])])), 1);
+        }
+        var track = Read(wrapper, rest);
+        Check(track.RootIndex == 1 && track.Extract(new(.25, .75), false).Translation == Vector3.UnitZ * .5f,
+            "One stationary import wrapper preserves the actual armature motion");
+        static void Invalid(Func<RootMotionTrack> read)
+        {
+            try { _ = read(); }
+            catch (ArgumentException ex) when (ex.Message.Contains("FBXRoot", StringComparison.Ordinal)) { return; }
+            throw new Exception("An artist parent, animated wrapper or sibling must not permit global extraction");
+        }
+        Invalid(() => Read(wrapper, motion));
+        Invalid(() => Read(wrapper, rest, branch: true));
+        Invalid(() => Read(wrapper with { Name = "ArtistRoot" }, rest));
+        Invalid(() => Read(wrapper with { BindLocal = rest with { Scale = new(2) } }, rest));
+    }
+
     private static void TestGraphRootRecipes(string output)
     {
         TestMontageRootRecipes(output);
+        TestFbxMotionRoot();
         var source = SyntheticModel(); var skeleton = new SkeletonPayload(source.Bones);
         Guid right = Guid.NewGuid(), left = Guid.NewGuid();
         var tracks = new Dictionary<Guid, RootMotionTrack> {

@@ -3,6 +3,13 @@ using System.Text.Json.Serialization;
 using Ncma.Gameplay;
 namespace Ncma.Player.App;
 
+public sealed record GamePauseSummary(ulong Episodes, double TotalMs, double UnfocusedMs, double CannotPresentMs,
+    double KeyMs, double ScriptMs, bool Paused, bool Unfocused, bool CannotPresent, bool Key, bool Script);
+public sealed record GameFrameSummary(ulong Samples, double DurationMs, double P50Ms, double P95Ms,
+    double P99Ms, double PeakMs, ulong Over80Ms, GamePauseSummary Pauses);
+public sealed record GameSessionReport(string PlanHash, long CuesPlayed, long CuesDropped, long SavesCommitted,
+    string[] Managed, string[] Native, string[] Types, uint AllowedSolvers, uint ActiveSolvers,
+    ulong PlaneSteps, int PlaneBodies, ulong LandedHits, GameFrameSummary? Cadence, string? FailureStage, string? FailureSite);
 public sealed record PlayerModule(string Id, uint AbiMajor, uint AbiMinor, ulong Capabilities = 0);
 public sealed record PlayerReport(int SchemaVersion, string Mode, string Renderer, Guid ProjectId, Guid SessionId,
     Guid WorldId, ulong? TargetTicks, ulong Tick, double FixedDeltaSeconds, PlayState State, int ExitCode,
@@ -25,6 +32,8 @@ public sealed record PlayerReport(int SchemaVersion, string Mode, string Rendere
     public Ncma.Application.ProcessMemoryReport? MemoryCheckpoints { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public Ncma.Rendering.RendererMemoryReport? ResourceMemory { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public GameSessionReport? Game { get; init; }
 }
 
 public static class PlayerReports

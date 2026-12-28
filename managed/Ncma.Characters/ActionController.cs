@@ -12,6 +12,12 @@ public enum CombatEventKind { Enter, Exit, HitOpen, HitClose, InvulnerableOpen, 
 public readonly record struct CombatEvent(Guid SessionId,Guid WorldId,ulong Tick,Guid Actor,Guid Target,Guid NotifyId,ulong Instance,CombatEventKind Kind,float Damage);
 public readonly record struct ActionStatus(Guid ObjectId,CharacterAction State,ulong Instance,bool ComboQueued,double Time,ulong Tick);
 // Fixed-step policy only. Candidate private state/events/damage install after successful commit.
+/// <summary>Optional, in-process consumer. The event span is valid only during this commit.</summary>
+public interface ICommittedCombatSink
+{
+    void ObserveCommitted(ReadOnlySpan<CombatEvent> events);
+}
+
 internal sealed class ActionController
 {
     private sealed class State
@@ -147,5 +153,6 @@ internal sealed class ActionController
         _tick=world.Tick;_committedEvents=_events.ToArray();
     }
     internal ActionStatus Inspect(Guid id){var a=_actors[id];return new(id,a.Committed.Action,a.Committed.Instance,a.Committed.Combo,_roots.Time(id),_tick);}
+    internal ReadOnlySpan<CombatEvent> Committed => _committedEvents;
     internal CombatEvent[] Events()=> (CombatEvent[])_committedEvents.Clone();
 }

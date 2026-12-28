@@ -124,6 +124,7 @@ static class Program {
             });
             harness.Case("high-level service", () => PhysicsServiceTests.Run(root,report));
             harness.Case("character numerics", () => CharacterNumericsTests.Run(root));
+            PhysicsCompositionTests.Register(harness, root);
             return harness.Finish();
         }catch(Exception e){Console.Error.WriteLine(e);return 1;}
     }

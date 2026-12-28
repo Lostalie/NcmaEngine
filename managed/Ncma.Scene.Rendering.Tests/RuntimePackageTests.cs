@@ -30,6 +30,35 @@ internal static partial class Program
     private static void RegisterPackageTests(List<(string Name, Action Run)> tests)
     {
         tests.AddRange(new (string, Action)[] {
+            ("M9 independent NCP1 groups share a verified lease, never split a material and its texture", () => {
+                var f = new AssetFixture();
+                Guid a = f.Texture(TextureSemantic.Color), b = f.Texture(TextureSemantic.Normal), m = Guid.NewGuid();
+                File.WriteAllBytes(Path.Combine(f.Root, "assets/Detail.ncmaterial"),
+                    MaterialCodec.Encode(MaterialDefinition.Default(m) with { BaseTexture = a }));
+                var required = new[] { Ref(m, AssetKind.Material), Ref(b, AssetKind.Texture) };
+                PackageFile[] files;
+                using (var prepared = f.Prepare(true, required))
+                using (var source = prepared.AcquireLease()) files = RuntimePackageSet.Encode(source, 1);
+                Check(files.Length == 3);
+                foreach (var file in files) File.WriteAllBytes(Path.Combine(f.Root, file.Name), file.Bytes);
+                string hash = Convert.ToHexString(SHA256.HashData(files[^1].Bytes));
+                using (var cooked = RuntimePackageSet.Prepare(f.Root, f.Project, required, hash))
+                using (var view = cooked.AcquireLease()) {
+                    cooked.Dispose();
+                    Check(view.List().Count == 3);
+                }
+                static void Bad(Action operation)
+                {
+                    try { operation(); }
+                    catch (Exception e) when (e is InvalidDataException or ArgumentException or IOException) { return; }
+                    throw new Exception("Invalid multi-package accepted.");
+                }
+                Bad(() => RuntimePackageSet.Prepare(f.Root, f.Project, [Ref(m, AssetKind.Texture)], hash).Dispose());
+                Bad(() => RuntimePackageSet.Prepare(f.Root, Guid.NewGuid(), required, hash).Dispose());
+                files[0].Bytes[^1] ^= 1;
+                File.WriteAllBytes(Path.Combine(f.Root, files[0].Name), files[0].Bytes);
+                Bad(() => RuntimePackageSet.Prepare(f.Root, f.Project, required, hash).Dispose());
+            }),
             ("M7.2 packed surface closure, source-free roundtrip and rehashed wrong semantics reject", () => {
                 var f=new AssetFixture();Guid color=f.Texture(TextureSemantic.Color),normal=f.Texture(TextureSemantic.Normal),packed=f.Texture(TextureSemantic.Data),id=Guid.NewGuid();
                 var definition=MaterialSurfaceContract.WithPackedSurface(MaterialDefinition.Default(id) with{BaseTexture=color,EmissiveTexture=color,NormalTexture=normal},packed,PackedSurfaceLayout.OcclusionRoughnessMetallic);

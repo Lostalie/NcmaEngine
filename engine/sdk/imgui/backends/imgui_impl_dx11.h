@@ -21,6 +21,7 @@
 struct ID3D11Device;
 struct ID3D11DeviceContext;
 struct ID3D11SamplerState;
+struct ID3D11PixelShader;
 struct ID3D11Buffer;
 
 // Follow "Getting Started" link and check examples/ folder to learn about using backends!
@@ -42,6 +43,8 @@ struct ImGui_ImplDX11_RenderState
     ID3D11DeviceContext*    DeviceContext;
     ID3D11SamplerState*     SamplerDefault;
     ID3D11Buffer*           VertexConstantBuffer;
+    // Ncma: a draw callback can select a shader for the next image only.
+    ID3D11PixelShader*      NextImageShader = nullptr;
 };
 
 #endif // #ifndef IMGUI_DISABLE

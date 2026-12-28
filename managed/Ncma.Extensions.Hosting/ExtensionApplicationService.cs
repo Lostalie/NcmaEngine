@@ -166,6 +166,13 @@ public sealed class ExtensionApplicationService : IApplicationService
         }
         finally { foreach (var entry in entries) entry.DiscardFactory(); busy = false; }
     }
+    // Split revocation from destruction so the owning host can drain scheduled work first.
+    public void RevokeAccess()
+    {
+        Verify();
+        if (state != ExtensionGroupState.Running) throw new InvalidOperationException("extension_not_running");
+        state = ExtensionGroupState.Closing;
+    }
     public void Dispose()
     {
         Verify();

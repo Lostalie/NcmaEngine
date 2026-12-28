@@ -3,7 +3,8 @@ using Ncma.Runtime;
 namespace Ncma.Animation;
 
 // Opt-in XZ/+Y-yaw extraction in canonical model metres. Capsule foot offset remains CharacterData.
-// The index identifies the single top-level rig root, not a GameObject parent or runtime handle.
+// The sole motion root, optionally below the importer's static, identity FBXRoot wrapper.
+// Never a GameObject parent, arbitrary limb, or runtime handle.
 public readonly record struct RootMotionData(int RootBoneIndex) : IComponent
 {
     public const string TypeId = "ncma.animation.root_motion";

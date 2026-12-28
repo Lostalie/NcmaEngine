@@ -1,350 +1,256 @@
 # NcmaEngine 引擎架构
 
-E5-C测量v2已按用户批准落实，独立测试驱动/合同/审核与生产World分离；原始堆估值及有效性分别记录，最近GC不替代驻留。唯一World中的有界身份顺序缓存保持独立副本、成员/Restore失效和权限合同；新970冻结双配置完整回归与18进程配对通过限定CPU目标PERF-01/02、8热点及6暖查询0B。内存验收仍待定，原v1失败不改判，不能据此声称整帧/领域或最终部署完成。见 [v2最终结果](ECS_IMPLEMENTATION_PLAN.md#1123-e5-c-v2-最终限定结果复制读取目标通过内存验收保留)。
+**编辑器修改场景文档，游戏逻辑修改运行实例。** 每次点击 Play 都从文档生成独立的游戏世界。通常停止后，编辑器回到原来的场景。若想保留游戏里的变化，要在停止前选中对象、审阅差异并确认写回。
 
-E5-C补充：原六产品DLL的独立启动探针已复现负GC计数，但具体根因未证明。诊断不修改World设计、正式驱动或指标合同，功能与性能门禁继续分开记录，见 [复现记录](ECS_IMPLEMENTATION_PLAN.md#1120-e5-c-保留启动流程的有界探针复现异常)。
+[从启动看全局](#从启动看全局) · [场景的一生](#场景的一生) · [一次固定步](#一次固定步) · [内容与画面](#内容与画面) · [工具与权限](#工具与权限) · [工程边界](#工程边界) · [插件与发布](#插件与发布) · [改动入口](#改动入口)
 
-E5-C候选仍采用唯一World内有界已提交身份顺序缓存，每次返回独立副本，无组件镜像、新权限、第二历史或ABI变化。同960源码双配置各89/89功能门禁通过；正式主对照因GC内存计数异常被拒绝，性能验收与根因调查未完成，不能据生命周期诊断宣称整帧或堆驻留通过。见 [失败记录](ECS_IMPLEMENTATION_PLAN.md#1119-e5-c-主对照证据拒绝gc内存计数异常)。
+本文按 2026-12-28 工作树说明实际结构。标有 **M9 设计** 的段落描述已确定的目标。阶段进度见[开发路线图](ROADMAP.md)，旧版说明与历次迁移见[架构历史](ARCHITECTURE_HISTORY.md)。
 
-E5-B限定候选已验证：唯一C# World使用延迟快照DTO、有界只读派生数组、内部值类型遍历；查询缓冲按已提交数量分配并有界增长，仍由调用者计划持有，不暴露可写数组。没有第二份组件World、新权限或ABI变化。同957源码双配置各89/89及新候选配对验证通过PERF-01；冷查询1000分配131,480→32,416B，六组暖查询分配0B。复制读取PERF-02与相对E2-B大场景偏慢信号继续由E5-C处理，不宣称所有API或整帧性能通过。正式EXE保持E1-B。见 [E5-B最终结果](ECS_IMPLEMENTATION_PLAN.md#1115-e5-b-second-最终限定结果全写目标通过复制读取债务进入c)。
+## 从启动看全局
 
-E4-E联合自动功能门禁完成：真实Editor/Player/Null和严格搬移产品检查同一World查询、活动EditSession读取、提交只读权威及共享Undo；私有管道和实际MCP stdio保留原配对/批准/撤权路径。同一950源码，Debug/Release各89项及补充/包核验通过，不改生产架构或正式EXE。随后E5-A仅增加测量驱动、合同与证据验证，同一955源码双配置各89/89、Python53/53与18个正式配对进程验证通过；4096全写尾部与小场景5%债务仍开放，运行时未优化、正式EXE不部署。下一片E5-B先诊断再修复，见 [E5-A结果](ECS_IMPLEMENTATION_PLAN.md#1111-e5-a-最终结果功能与基线证据通过性能债务仍开放)。
+NcmaEngine 是面向动作游戏与交互内容制作的 C# 引擎。编辑器可以制作场景、资产、动画图和 UI。开发用 Player 是独立运行项目的程序，图形模式使用 DX11，无窗口模式用于固定步验证。M9 使用同一 PlayerRunner 和窗口循环，通过独立的构建配方生成无参 Windows 成品。
 
-E4-D自动候选验证完成：SceneDocument只缓存成功完整读取的精确身份/修订证明，不缓存第二份组件World；有效时仅复制请求页/对象，未知编码器或修订变化回到原完整codec检查。World对象编码须在已提交只读作用域，既有Editor.Core能力保留授权、唯一Undo、输出预算及错误语义；行ID/绑定用UUID存活查询，离帧导入引用按类型并集和创建顺序读取。同一949文件冻结，标准Debug/Release构建0编译警告，完整CTest各89/89（1122.43/1014.55秒），smoke/Python45/inspect及十包/正式安装/备份核验通过；本片不部署。E4-D已交付，E4-E最终结果见上；E5性能验收未完成。见 [E4-D实施记录](ECS_IMPLEMENTATION_PLAN.md#109-e4-d-场景编辑与既有ai读取自动候选验证完成)。
+| 入口 | 启动时做什么 | 运行时保留什么 |
+| --- | --- | --- |
+| [编辑器](../managed/Ncma.Editor.App/Program.cs) · `NcmaEngine.exe` | 建立应用生命周期、窗口和工作区。有项目时打开启动场景，配置可用的资产和制作服务 | 场景文档、选择、编辑历史和视口。点击 Play 后另有一份运行实例 |
+| [图形 Player](../managed/Ncma.Player.App/PlayerRunner.cs) · `NcmaPlayer.exe` | 读取项目、校验场景与脚本，准备资源、图形和所需物理服务 | 独立游戏会话与呈现资源，不持有编辑工作区和 Undo |
+| [无窗口 Player](../managed/Ncma.Player.App/PlayerOptions.cs) · `--headless` | 同一程序采用 Null 模式，指定步数，仍检查模拟需要的资源 | 按指定次数推进固定步，不绘制、不派发帧级 `OnUpdate` |
 
-已交付E4-B/C继续遵守同一World与原生插件边界：角色/动画启动使用可选类型受检Query；跟随相机及Player通过UUID解析当前Entity。渲染组件读者持有有界计划，几何并集保留创建顺序，原生会话先验证expectedWorld再重建计划；Editor重复设置保留last-valid并告警，Player按原错误停止后续呈现。独立双配置回归及历史失败证据见 [E4实施记录](ECS_IMPLEMENTATION_PLAN.md#10-e4-子系统迁移实施拆分与-e4-a-消费者审计)。E4-E联合自动功能门禁已通过，不关闭E3-D性能债务或更新正式EXE。
+**当前 Player 用于开发验证。** 启动需要 `--project`，未指定 `--report` 时自动生成报告路径。运行时间预算默认 120 秒，最多 3,600 秒。玩家双击 EXE 后持续游玩的入口属于 M9。
 
-2026-10-19 ECS 增量：E1-A 的唯一 World 已用强类型 Sparse Set 替换逐对象组件值字典。E1-B 身份与单一门面迁移已完成：WorldIdentity/Index/Generation 的预约不随候选回滚，两种 ObjectReference 与 Runtime.GameObject 已删除；低层 World.CreateEntity/FindEntity/GetEntities 返回值身份，组件访问显式携带 Entity，用户 Ncma.GameObject 直接持有 Entity/服务并共享组件存储，信号/批次使用完整身份。旧低层签名没有兼容转发，直接引用它们的扩展须迁移重编译。E2-A 已实现调用者持有的 All/None 查询计划、1/2/3 类型组合、最小池交集、创建序号排序、已提交成员缓存及受检 ref-struct 迭代器；MembershipVersion 与 Identity/Revision 分开。E2-B 已实现共享 1024 条/1 MiB 预算的声明式结构批次、受检创建依赖、PendingEntity 和提交后回执；删除旧 PendingObject，不保留兼容壳。同一 World 的 step 候选分支通过完整预算/schema/绑定/权限预检后才接入原有最终提交，批次失败无前缀且毒化整步，回执/句柄检查 session、attempt、World 与代次。
+### 状态归谁管理
 
-E3-A 已完成混合分页存储自动候选：强类型值使用惰性 32 值/页 COW，连续 sparse/dense slot 索引仅在结构性修改时复制，普通值写不复制整值池。Fork 撤销双方原写所有权，跨池删除先准备全部分配再发布，不增加 ref、并发或外部写权限。
+下图的箭头表示数据流。调用者与被调用者的工程引用另见[工程边界](#工程边界)。
 
-E3-B 已完成增量精确验证自动候选：唯一 World 持有派生的组件/对象编码缓存与写集；缓存仅在最终提交安装，编辑、Restore、撤销、分支丢弃、删除复用均受身份/版本检查。固定步及结构批次预检通过内部 PreparedStepView 读取受检元数据和精确字节数，SceneDocument 持有私有绑定编码缓存；没有第二 World、可写数组/ref 或独立历史。原始/归一化/聚合预算、schema、绑定 UUID、Export、权限和 JSON 总深度继续验证。稳定 getter 需要实际 IL 证明；未知转换器/访问器走有界冷路径，可信验证器每次写入执行。双配置各 89 项、新 Runtime 19/Scene 7/真实 Play 3 组、补充回归和十包/旧安装/备份核验通过。E3-C 候选已将 Commands.Begin 改成有版本的元数据副本与首次绑定写入时复制，稳定实例/绑定根复用；回执解析受检完整 Entity，插值读取按值 Transform，不再使用最终 DTO。工厂 Export 数组隔离，相同绑定 UUID 改类型会保留旧实例的退休清理；外部作者修改与 World 替换使缓存失效。元数据保留 Export 顺序及旧异常 UTF-16 规范化语义，正常值不走 JSON。同一 932 文件冻结通过 Debug 89/89（1079.76 秒）、Release 89/89（968.99 秒），Runtime 22/Scene 11/真实 Play 3/提交路径 12 组和全部补充回归通过；十包、正式安装/备份、E0 原始程序集和 E3-A 原始测量证据核验通过。E3-C 自动候选完成，E3-D 同一 937 文件双配置各 89 项回归、包核验与三轮配对测量已完成；无写/稀疏和 Play 收益明显，但直接 World 全写 P95 回退约 2.0–2.5 倍、分配增加，修复候选已加入有界 Schema 预编译与候选步稳定编码/不变头部复用，双配置定向通过；同一 939 文件完整 Debug/Release 各 89 项回归、补充测试、包核验及三轮正式配对已完成，但 4096 对象全写 P95 仍回退 10.2%–15.9%，性能门禁未通过；用户批准先提交 E3-D 功能检查点，可在下一次开发请求推进 E4，ECS-PERF-01/02 纳入 E5 统一修复，不能宣称完整 ECS 性能通过。E3-A 局部读取成本/时间噪声和所有待验门禁保留。正式 EXE 保持 E1-B Release，本轮候选不部署。验证状态见 [E1-B 记录](ECS_E1_B_DELIVERY.md)、[E2 契约](ECS_IMPLEMENTATION_PLAN.md#8-e2-分片与-query-契约) 与 [E3 计划/证据](ECS_IMPLEMENTATION_PLAN.md#9-e3-增量固定步实施顺序)；下文旧存储描述为此前状态。
-
-2026-10-16 当前模块/顺序更新：M8.2 已有独立可选本机 TLS gRPC 工具 worker、进程审批/故障保留与客户端受检搬移，实际范围及最终门禁状态见 [M8.2 契约](M8_2_RUNTIME_CONTRACT.md)。正式 Editor/Player 模块接线、模型推理、pythonnet/ZeroMQ 仍未实现；下文早期“全部传输未实现”为历史状态。用户已确认 **M8.2 收尾 → ECS 重构 → M8.3 及后续 → M9**，C# 唯一存储和 GameObject 同实体门面已落地，整个 ECS 重构仍未完成；具体门禁见 [路线图](ROADMAP.md)。
-
-2026-10-05 更新：正式应用入口改为 C# apphost → Application/Editor.Services →
-Editor.Core/Scene/Gameplay/Runtime；Platform/Gui/Renderer/Physics/FBX/动画通过原生插件接入。
-旧 C++ Editor、ManagedHost/ManagedSceneClient/DotNetGameplayRuntime 和 Ncma.Managed.Host
-源码、专属测试与构建接线已移除。后文旧 hostfxr/桥描述属于历史迁移记录，不能作为当前入口。
-本次采用用户确认的自动回归门槛；人工、自包含和长稳验收继续待完成。
-
-更新：2026-10-04。定位：模型与动画驱动的动作游戏引擎。
-
-本文区分目标架构和实际实现。标记“已实现”只表示所述切片可运行，不代表整个系统完成。
-A 方案已确认，AI 深度参与场景、动画、UI、工具和引擎扩展。
-2026-10-16模块增量：独立纯BCL `Ncma.Modules` 已实现复制v1请求/提案、可信启动目录、有界异步owner inbox、身份/时限/撤销/背压与停止收敛，M8.1 完整双配置自动门禁通过。M8.2 在独立可选库增加实际 gRPC 线协议与 Python 工具 worker。结果仅为待领域验证的数据，不授予编辑权限；尚无正式宿主接线或推理。见[M8.1契约](M8_1_RUNTIME_CONTRACT.md)和[M8实施记录](M8_IMPLEMENTATION_PLAN.md)。
-Python 游戏脚本已移除；托管 World/固定步/事务基础已实现，C++ SceneWorld 和原生 World 导出已删除。
-编辑器及隔离 Play 已接入 C# World；统一 Editor.Core/EditSession 编辑链路已实现；正式默认入口已切换为 C# apphost，保留明确的部署恢复。Platform/GUI/DX11 Renderer 与独立 Physics 插件及 M2.5 A–F 业务迁移已落地，人工验收未完成，见 [H5 记录](M2_5_H5_DELIVERY_REPORT.md)。
-
-2026-10-14渲染增量：M7.4-A已实现纯C# Tone预设/EV和公开组合入口，复用原薄native执行/完整反射，三曲线与无源码包实际图像、显示域UI及完整双配置通过，见[合同](M7_4_A_RUNTIME_CONTRACT.md)、[交付](M7_4_A_DELIVERY_REPORT.md)。正式默认选项不变；M7.4-B新增公开C#线性HDR子图/官方与用户同合同Bloom、独立NPH1和薄原生query16执行，172项实际图像及完整双配置通过，见[B合同](M7_4_B_RUNTIME_CONTRACT.md)、[B交付](M7_4_B_DELIVERY_REPORT.md)。C1新增严格v1程序库、CPU文件/manifest只读pin、完整真实准入和26文件产品闭包，149项与完整双配置通过，见[C1合同](M7_4_C1_RUNTIME_CONTRACT.md)、[C1交付](M7_4_C1_DELIVERY_REPORT.md)。C2新增有界值组件/精确模块注册与公开图串接、项目外部SHA库选择、Editor/Player共享离帧准备和pre-gameplay准入，默认Off，原事务/Undo/Play保留；67项模块、52项共享及双配置各71次宿主检查、完整双配置通过，见[C2合同](M7_4_C2_RUNTIME_CONTRACT.md)、[C2交付](M7_4_C2_DELIVERY_REPORT.md)。C3新增CPU-only有界模块目录、原事务/草稿/历史共同语义校验、专用Tone/EV/Bloom/用户Feature参数及合法顺序面板；AI独立只读目录需本地人类精确模块/客户端/60秒审批，修改仍走原审批与唯一Undo，实际准备状态绑定World/revision/Play/frame。9组作者测试、正式DX11控件联动与完整双配置通过，见[C3合同](M7_4_C3_RUNTIME_CONTRACT.md)、[C3交付](M7_4_C3_DELIVERY_REPORT.md)。C++/旧Shader不变；默认Off，无任意Agent编译/推理/代码加载权。D1公开纯C#线性HDR Feature、几何stage与自行声明资源/依赖的整pipeline示例通过98项检查和完整双配置；共享静态+IBL+后处理、坏图/owner/非重入/帧内/resize、暖64 Submit零分配，见[D1示例](M7_4_D1_CUSTOMIZATION_EXAMPLES.md)、[交付](M7_4_D1_DELIVERY_REPORT.md)。示例复用现有支持操作和受检数值包，无默认切换或新执行权；D2联合图像582次检查/120图、独立后处理整图最大误差1/API0/0及完整顺序Debug/Release通过，见[D2合同](M7_4_D2_IMAGE_CONTRACT.md)、[D2交付](M7_4_D2_DELIVERY_REPORT.md)；实际HDR作为独立Bloom/Tone/UI参考的测量输入，不声称完整独立光照oracle；D3-A正式宿主可信管线定制/599项检查/完整双配置通过，见[D3-A合同](M7_4_D3A_RUNTIME_CONTRACT.md)、[D3-A交付](M7_4_D3A_DELIVERY_REPORT.md)；D3-B正式Player被动HUD/受检NCU1闭包、336项检查及完整顺序Debug/Release通过，见[D3-B合同](M7_4_D3B_RUNTIME_CONTRACT.md)、[D3-B交付](M7_4_D3B_DELIVERY_REPORT.md)；下一片D3-C补齐Editor场景HUD、交互联动与完整FBX/后处理/UI搬移联合。D3剩余Editor入口、交互与完整搬移联合仍未完成，人工/素材/完整性能门禁保留。
-
-## 1. 总体分层
-
-```text
-C# Editor / Player / Headless                         [C# 默认 Editor 与 Player/Headless 已实现有限切片]
-                  |
-C# Runtime: World + GameObject + Component + Systems  [权威 World 已接入现有编辑器]
-                  |
-          C# 游戏逻辑 / 应用服务                      [PlaySession/WorldRunner 已派发 OnFixedUpdate；OnUpdate 只读]
-          /             |                 \
-原生插件适配层     可选 Python 模块适配层      独立网络服务
-     |              |                         |
-版本化批量 C ABI    请求 / 观察 / 结果          应用同步适配
-     |              |
-C++ Renderer       Python AI / 专长模块 / 插件
-C++ Physics        gRPC worker：可选工具链路已实现，无推理/正式宿主接线
-C++ 数值内核        pythonnet / ZeroMQ：可选，未实现
+```mermaid
+flowchart TB
+    Human["编辑器操作"] --> Edit["EditSession · 校验与撤销"]
+    Tool["已获批的领域命令"] --> Edit
+    Edit --> Doc["SceneDocument · 编辑记录"]
+    File["项目与启动场景"] --> Load["Player 冷加载"]
+    Doc -->|Play| Bake["BakeRuntime · 生成运行镜像"]
+    Load --> Bake
+    Bake --> Instance["RuntimeSceneInstance · 每次加载独立"]
+    Instance --> World["World · 实体与组件"]
+    Logic["Behaviour / System / 调度任务"] -->|受检写入| World
+    World -->|已提交的状态| Draw["场景提取与 UI 合成"]
+    Draw --> DX["DX11 画面"]
+    World -.->|仅编辑器，暂停后确认差异| Edit
 ```
 
-依赖由应用向下组装；网络和 Python 不进入 GameObject/Behaviour 基类。
-编辑器、Player 和 Headless 的业务应共用 C# Runtime，图形后端可选。
-以上是目标分层，不是当前 EXE 的调用结构。
-
-语言职责：
-
-| 语言 | 负责 | 不负责 |
-|---|---|---|
-| C# | 游戏逻辑、World/组件、生命周期、System 调度、场景/资产元数据、编辑器命令与应用服务 | 直接调用 D3D/Vulkan、逐帧等待 Python 推理 |
-| C++ | 渲染、物理、有测量依据的动画/导入/计算内核 | 通用游戏框架、权威 World、编辑器业务或联机规则的长期实现 |
-| Python | 可选 AI、训练、分析、生成、特殊模块与插件/工具开发 | GameObject 脚本、Behaviour 生命周期、游戏主循环与 live World 修改 |
-
-## 2. 场景与对象模型
-
-目标采用 World + GameObject + Component + 独立 Systems，不采用 Godot Node 或 UE Actor 模型。
-
-- SceneAsset：可持久化对象/组件描述与资产 UUID，不保存运行时句柄。
-- World：运行时对象/组件权威存储、查询、启用和创建/销毁边界；目标由 C# 持有。
-- GameObject：身份与组件容器，没有对象语言选择器，只能挂 C# Behaviour。
-- Component：组合数据/能力；Behaviour 是 C# 生命周期扩展，不承担网络或 AI 传输。
-- Systems / WorldRunner：在明确更新阶段处理组件，集中提交结构命令。
-- 场景组织：扁平对象列表，无父子所有权、变换继承或递归删除。编辑器分组不改变运行时语义。
-- 骨骼、动画图与 UI 文档内部可以有层级，但不成为场景对象树。
-- 目标支持无 Transform 的逻辑对象；新的托管 World 已支持；当前编辑器新建对象显式附加 Transform；读取/恢复允许无 Transform 的逻辑对象。
-
-UUID 用于持久身份；World/对象运行时引用用于访问校验，删除、恢复或切换 World 后失效。
-旧 `.ncscene` 格式与 C++ 兼容 codec 已删除。C# SceneDocument JSON v1 是唯一 `.ncmascene` 格式，保存全部注册值组件与脚本配置，并支持原子文件替换；Prefab、资产引用与完整 SceneAsset 资产流水线未实现。
-
-## 3. C# 运行时与游戏逻辑
-
-目标模块划分：
-
-| 模块 | 职责 | 当前状态 |
-|---|---|---|
-| Application / Services | Editor、Player、Headless 入口和服务生命周期 | C# apphost 与共享运行服务已实现；默认 Editor 已切换，部署/恢复自动回归通过；自包含/人工待验 |
-| World / Entity / GameObject | 扁平实体存储、UUID、代次身份、创建/销毁及高层门面 | C# World 唯一权威；低层直接使用 Entity，仅保留 Ncma.GameObject 高层门面；旧 Runtime.GameObject 及旧创建/查找/枚举入口已删除；C++ 插件只接收有界复制数据/资源句柄 |
-| Component / TypeRegistry | 稳定 TypeId、类型池、字段/schema、通用查询 | E1/E2 强类型池、有界 All/None Query、结构批次与回执已交付；E3 使用32值分页惰性COW、受检增量验证/提交，schema与权限预算保留；E4领域消费者迁移进行中，完整ECS性能未验收 |
-| Behaviour Host | C# 生命周期、实例绑定、Export、程序集加载/重载 | 已接入托管 World；私有状态迁移、自动重建未实现 |
-| WorldRunner / Systems | 固定步、呈现步、依赖和结构命令提交 | PlaySession 固定步/顺序 Systems 已接入编辑器；输入/插值/运行结构命令已实现基础 |
-| SceneAsset / Serialization | 通用组件记录、资产引用、版本迁移 | C# `.ncmascene` JSON v1 通用组件读写/原子保存已实现；旧 .ncscene 不兼容；资产引用/迁移流水线未实现 |
-| Editor Commands | 文档修改、事务、Undo/Redo、隔离 Play | Editor.Core 持有完整文档事务/唯一 Undo；ImGui 提交 UUID 意图，原生命令栈已删除 |
-| Gameplay Services | 输入、角色、动作、战斗、任务等游戏 API | 未实现完整 SDK；当前只有基础门面/示例 |
-| Movement Coordination | 绑定组件唯一发布、数值边界/有界意图与跨域故障 | M4.1 C# `Ncma.Movement`；M4.2真实Jolt数值；M4.3固定步角色/跟随相机；M4.4 XZ/Yaw根运动及视觉去重；M4.5同量子Health发布/动作战斗；M4.6复制Debug与审批只读MCP |
-
-M4.7增加默认关闭的可信Character分段测量及联合压力测试。原逐对象装箱字典存储与固定步完整文档snapshot路径已由E1–E3的类型池与受检增量提交替代；作者事务、保存及恢复仍保留完整快照合同。
-当前不是已验证高性能ECS，E3-D尾部性能债务仍开放；本机程序化测量记录实际CPU/GC/upload成本，不作FPS承诺。
-现有GPU last-valid统计没有sample-frame ID，不能冒充独立逐帧GPU样本。见[M4.7交付](M4_7_DELIVERY_REPORT.md)。
-
-当前 C# Behaviour 已支持挂载、禁用、删除、数值/布尔 Export 编辑及隔离 Play。
-M1.3 已新增 Ncma.Gameplay.PlaySession：一个 WorldRunner 派发 OnFixedUpdate/顺序 Systems，帧后 OnUpdate 只读。默认 1/60 秒、最多追赶 8 步；严格与交互时间策略、Pause/Resume/Step/Faulted 已接入 ImGui。安全重载先隔离预检再清理/激活，成功 Paused，失败保留旧暂停或激活后 Faulted；重置私有状态，私有状态迁移未实现。
-详细构建与作者流程见 [BUILDING.md](BUILDING.md)。
-
-M4.1：Runtime 通用组件权威由可信宿主建立，不是脚本公开 token；每个非初始化固定步必须
-由 owner 发布所有需发布组件，独立 WorldRunner 不能跳过运动发布而推进 tick。
-M4.3增加同一通用权威的只读冻结配置（不重复发布）；捕获非法配置写同样poison候选步。
-完整类型成员集合也冻结（含空集合）；三类物理/跟随配置以可信`runtimeAttachable:false`注册，
-即使无绑定Play没有数值服务也拒绝运行时新增，其他普通组件保留默认挂载规则。
-Gameplay 保留无物理依赖的内部协调钩子，`Ncma.Movement -> Gameplay -> Scene/Runtime/Managed`，
-数值 adapter 只交换有界值（不是 native ABI）。默认无物理项目不创建数值world；M4.3显式绑定的
-Editor/Player由应用层组合 `Ncma.Characters -> Movement/Physics/Scene.Rendering`，底层无反向依赖。
-数值执行后托管提交失败保持旧 World tick，但可能已改变数值域：耦合快照 invalid、会话 Faulted，
-不能 Resume 或伪装 solver rollback。Stop 关闭失败保留资源/权威、允许显式重试；耦合 Reload
-关闭旧 adapter 后从冻结 startup 文档重建 world identity/session，重置资源 sequence，**不倒退 tick**。
-普通无耦合 Reload 的原有预检/暂停语义不变。见 [M4.1交付](M4_1_DELIVERY_REPORT.md)。
-
-高频访问优先在托管组件池内完成；跨原生插件使用可复用批量缓冲区，不逐对象反射或 IPC。
-当前过渡门面保留 Transform 批量读写、安全引用和信号邮箱，最多 4096 项。
-这些接口现在直接访问 C# Runtime.World，不再通过 P/Invoke 访问原生 World。见 [WORLD_ACCESS.md](WORLD_ACCESS.md)。
-
-## 4. 原生性能插件
-
-目标为可按需装载的 Renderer、Physics 和必要数值内核。当前 C# 默认入口使用版本化 PluginLoader、Platform/GUI/DX11 Renderer 模块与独立 NcmaPhysics/Ncma.Physics；NcmaNative 仅保留动画/角色等数值资源，不再承担旧场景/游戏宿主桥。正式入口切换不等于完整图形或人工验收完成。
-
-M3.3：Renderer ABI 1.2 additive query → scene-render v1（static-unlit-v1）/v2（cpu-bind-pose-v2）/独立v3（resource-pbr-v3）。
-C# 负责帧外 typed mesh/绑定姿态、原始skin/palette保留、工具侧PNG/JPEG/mips、UUID/generation/hash cache/lease、
-作者MaterialDefinition/MaterialSet与统一可逆命令、公共Graph受限typed stage/Feature/Stage/pipeline替换；native执行驻留mesh/texture/material/离屏target与最小GGX PBR/AlphaMask/normal。
-旧1.0/1.1 reference不变，最终完整Debug/Release与实际DX11图像/Debug Layer通过，G3资源切片关闭。
-后续 M3.4 已补正式 Scene/Editor/Player 静态多对象、单方向光阴影/HDR；M3.5 增加最小片段播放与 DX11 GPU 蒙皮（见下文）；M3.6 候选增加 GUI1.3 opaque离屏展示，见 [交付记录](M3_6_DELIVERY_REPORT.md)。该历史切片尚无IBL；当前M7.3-B独立GPU IBL已通过自动验证，C1资产/配置已实现，正式宿主C2与通用多阶段资源图仍未完成，不称完整后端。
-契约与边界见 [M3.3 GPU ABI](M3_3_RENDER_ABI.md) 与 [B/C/D交付记录](M3_3_BCD_DELIVERY_REPORT.md)。
-
-M3.4：独立 `Ncma.Scene.Rendering` 注册 UUID/值组件、完整文档组合校验与 committed World 提取/缓存；普通对象不强制 Transform，不逐帧序列化。`Ncma.Assets.Runtime` 帧外严格解析 typed UUID/NCA/hash/材质闭包并 pin 文件，Play 保留旧代。新增 `Ncma.Rendering.Scene` 适配层拥有 CPU/GPU 租约，Renderer ABI 1.2 独立 query v4 执行静态数值批次：单方向光 PCF/近似 PCSS、alpha-mask shadow → GGX HDR → ACES/sRGB；默认及注册 Feature/stage/pipeline 替换共用 typed graph。Editor/Player 实际项目走真实场景，Player 必须显式 `sceneCamera`；空/Headless 不创建 3D 资源。只读检查、light-space 独立裁剪、Edit/Play/Stop/reimport/resize 与图像验证见 [GPU 记录](M3_4_GPU_DELIVERY_REPORT.md) 和 [v4 契约](M3_4_RENDER_ABI.md)。后续 M3.5 additive query 5 的蒙皮见下文，M3.6 GUI离屏候选见 [记录](M3_6_DELIVERY_REPORT.md)；该切片的场景CSM/contact、IBL、透明、多光、Vulkan尚未实现；当前IBL进展见下表；不称完整后端。
-
-统一边界：
-
-- 使用版本化 C ABI、固定布局 POD、opaque 资源句柄、有界批量输入/输出。
-- 不跨界传 STL、Eigen/Jolt/Box2D 类型、C++ 异常或语言对象引用。
-- 明确内存分配/释放、线程亲和、资源失效、作业结束和 shutdown 顺序。
-- C# 保留权威对象状态；插件只保存资源和必要子系统数据，避免两份通用 World。
-- 热卸载未经资源生命周期验证不得开放；当前插件热卸载未实现。
-- 平台和图形 API 头文件限制在原生模块内。
-
-已有依赖继续使用：Eigen（原生数学）、GLFW（窗口/输入）、ImGui（当前编辑器）、
-spdlog（原生日志）、Box2D（2D 求解）、Jolt Physics（3D 求解）、ufbx（FBX 导入）。
-它们不自动成为 C# Runtime 的通用依赖。
-
-### 渲染
-
-目标：统一API无关资源与提交契约。本版本仅实现DX11；Vulkan/OpenGL保留扩展边界，实际后端延后下一版本。
-2026-10-09执行顺序：M6结束→M7（DX11）→M8→M9；任何顺序调整不改变已有人工/目标/性能/长稳验收状态。
-
-2026-10-15发布平台边界：M9本版本仅实现Windows发布，先沿用现有win-x64/DX11产品链；微信小游戏、Android、iOS属于后续版本，当前未实现。导出计划/资产依赖/诊断保持平台无关，Windows打包执行位于独立导出适配器；其他平台只保留扩展契约，不能注册虚假可用目标或静默回退。目标机、自包含、性能与长稳仍须真实验收，平台SDK/签名/上传另行配置授权。
-
-| 能力 | 当前状态 |
-|---|---|
-| RHI 资源、管线、RenderPass/Draw 契约与校验 | 已实现基础 |
-| D3D11 设备、交换链、缓冲/纹理、深度、绘制与 resize | 已实现预览路径；不代表完整生产后端验收 |
-| Metallic-Roughness / GGX、HDR、色调映射 | reference 与 M3.4 静态多对象 DX11 场景已实现 |
-| 方向光级联阴影、PCF 与接触硬化过滤 | 已实现预览；仍需真实动作场景质量/性能验证 |
-| Vulkan loader/runtime 探测 | 已实现 |
-| Vulkan 设备/交换链/绘制和双 API 参考场景一致性 | 未实现 |
-| OpenGL实际后端 | 未实现；与Vulkan实际渲染一并延后下一版本，本版本只保留扩展边界 |
-| 材质/贴图资产与六槽工作流 | M7.2闭合合同/ORM-MRA/预设/运行包及68项GPU自动检查通过；完整用户素材与人工验收待完成 |
-| 真实DX11 IBL | M7.3-B资源/绑定/353项独立图像自动验证通过，API0/0；共享服务C2-B已接入，正式Editor/Player接入C2-C已通过43项与完整双配置，C3-A默认资源部署83项/完整双配置通过，已有绑定属性/状态面板C3-B1已通过8组/正式宿主51项及完整双配置，C3-B2预设发布/独立目录授权已通过13组、正式宿主102/111次检查及完整双配置，C3-C待验收 |
-| 共享场景环境执行 | C2-B确切配置/资产/profile3/不可变缓存/显式帧外刷新与view准备，87项通过；C2-C正式宿主复用该服务，43项/完整双配置通过；C3-A合成默认资源已部署，已有绑定属性/状态面板C3-B1已通过8组/正式宿主51项及完整双配置，C3-B2预设发布/独立目录授权已通过13组、正式宿主102/111次检查及完整双配置，C3-C待验收 |
-| 延迟/聚类渲染 | 未实现 |
-| 环境Shader文件与完整准入 | C2-A显式v2/最多9包/双变体/全profile共享skin/独立query15，71项与完整双配置通过；不等于正式宿主IBL |
-| 线性环境资产、离线IBL数值与场景配置 | M7.3-A数值123项；C1 ncenv/NCE read pins/NCP/值组件与原命令合同，新增29+1项和完整双配置通过；C2正式宿主与C3-A默认资源部署完成；C3-B1属性/状态、C3-B2可逆预设发布/独立目录授权完成，C3-C待完成 |
-| 场景渲染提取与静态多对象 | M3.4 已实现，M3.5 增加 DX11 蒙皮；M3.6 候选 GUI1.3 合成视口纹理，G6未关闭 |
-| 独立 Renderer 插件和 C# 应用装载 | M2 候选 DX11 reference 已实现、自动测试通过；人工/生产验收未完成 |
-
-当前 D3D11 使用 HLSL shader model 5；M7.1已实现闭合官方/user Shader反射、source-free包和实际GPU准入，不是任意Shader安全沙箱；SPIR-V管线未实现。环境CPU包始终GpuValidated=false；独立GPU IBL证据见[B3交付](M7_3_B3_DELIVERY_REPORT.md)，正式宿主已支持显式环境资产与shader的IBL，资产/配置边界见[C1合同](M7_3_C1_RUNTIME_CONTRACT.md)和[交付](M7_3_C1_DELIVERY_REPORT.md)，新增环境Shader文件与准备边界见[C2-A合同](M7_3_C2A_RUNTIME_CONTRACT.md)及[交付](M7_3_C2A_DELIVERY_REPORT.md)。共享SceneRenderSession已通过87项真实图像/资源/边界/动画/自定义文件与完整双配置，见[C2-B合同](M7_3_C2B_RUNTIME_CONTRACT.md)、[交付](M7_3_C2B_DELIVERY_REPORT.md)；正式宿主C2-C的43项/独立像素误差0/API0/0与完整双配置通过，见[C2-C合同](M7_3_C2C_RUNTIME_CONTRACT.md)、[交付](M7_3_C2C_DELIVERY_REPORT.md)。C3-A合成默认环境/严格只读加载/部署83项及完整双配置通过，见[C3-A合同](M7_3_C3A_RUNTIME_CONTRACT.md)、[交付](M7_3_C3A_DELIVERY_REPORT.md)。C3-B1属性/状态8组、正式宿主扩展至51项及完整双配置通过，见[C3-B1交付](M7_3_C3B1_DELIVERY_REPORT.md)。C3-B2预设发布/独立目录授权13组与正式宿主Debug102/Release111次检查、完整双配置通过，见[C3-B2合同](M7_3_C3B2_RUNTIME_CONTRACT.md)、[交付](M7_3_C3B2_DELIVERY_REPORT.md)。NCE保留不可变代次，ncenv与场景共用一条Undo；环境阶段inspection固定上限17；M7.4-C3新增独立后处理目录后精确增至18，旧资产schema不变。C3-C正式产品联合490项检查/8个探针及完整双配置通过，M7.3自动候选链闭合，见[C3-C交付](M7_3_C3C_DELIVERY_REPORT.md)；人工/用户素材/完整性能门禁保留。
-构建和编辑器 smoke 通过不等于完成双 API 验证；不能宣称 Vulkan 已可渲染。
-
-### 物理
-
-Box2D/Jolt 独立 Physics 插件与 C# 批量客户端已实现，见 [M2.6 交付记录](M2_6_DELIVERY_REPORT.md)：Physics ABI 1.1 原始计数/单次耗时（保留 1.0），独立 2D/3D Box/density/重力/线速度/旋转状态与模拟序号；C# PhysicsService/PhysicsSimulation 管理世界、暂停/单步、有界速度暂存、复制快照、诊断/profile 与故障关闭。C++ 只保留求解器资源、边界自保和数值批处理，应用策略不进入原生。最多 16 world、4096 body/world/batch；Jolt factory/job pool 集中在 DLL，数值内核不再编入 NcmaCore。项目 physicsEnabled 默认 false，启用后仅在显式场景绑定的Play中创建耦合数值world，独立PhysicsSimulation仍保持原路径。
-M4.2新增Physics module1.2查询独立Character API1.0：实际Jolt CharacterVirtual capsule、copied grounding/contacts及closest body/character ray/sweep；显式`characterSupport:true`才协商，默认独立宿主1.1及physicsEnabled=false不变。M4.3 C# `CharacterData/BoxColliderData/FollowCameraData`仅存值/UUID；应用独立服务协调真实solver、唯一Transform发布、gravity/jump/grounding/world-space WASD/yaw与只读跟随/插值。Editor隔离Play与Player/Headless共用；失败保持fail-stop，GPU/动画先释放，关闭失败保留依赖并可重试。M4.4接入XZ/Yaw root motion、碰撞约束与视觉根去重；M4.5候选加入closest-ray动作战斗与同量子Health发布，通用Gameplay碰撞事件/连续武器hitbox仍未实现。不把不可逆Step冒充托管事务回滚。契约/测试/限制见[M4.2交付](M4_2_DELIVERY_REPORT.md)、[M4.3交付](M4_3_DELIVERY_REPORT.md)、[M4.4交付](M4_4_DELIVERY_REPORT.md)和[M4.5交付](M4_5_DELIVERY_REPORT.md)。
-物理句柄仅标识求解器资源，不替代 GameObject 身份。
-
-## 5. 动作动画与 FBX
-
-参考 UE5 的职责划分，但不兼容 UE 资产，也不复制 Actor/网络耦合。
-
-目标分工：
-
-- C#：Animator 参数与状态、动作/战斗规则、通知消费、运动权威。
-- C++：有性能依据的批量采样、姿势混合、蒙皮和根运动数值提取。
-- 编辑器：动画图、片段/Montage 时间线与调试工具；编辑是可撤销命令。
-- Python：离线分析/生成或异步决策建议，不驱动角色 Behaviour。
-
-| 模块 | 当前状态 |
-|---|---|
-| Skeleton/Clip、采样、姿势混合、逐骨骼遮罩 | 已实现原生独立运行时 |
-| Root Motion/Notify 区间数值 | 独立demo原生 kernel数值；M4.4 C# immutable根轨迹/共享committed clock/场景Jolt约束与视觉去重；M4.5候选tick Notify/中断闭合 |
-| Idle/Run/Attack/Dodge 实验室、调试与 Undo/Redo | 已实现独立程序化预览 |
-| C# ActionAnimationSession / 动画 C ABI 2 | 已实现：C# 时钟/策略/128 项历史，原生不可变 demo + 复制数值；旧 ABI 1 拒绝 |
-| FBX 骨架/蒙皮网格/动画导入与 CPU 线框预览 | 已实现，基于 ufbx；候选 C# Orbit/骨架/CPU 蒙皮线框已迁移（最多一万三角形） |
-| FBX 角色资源 C ABI 2 | 已实现：不可变资源、复制报告/索引、显式时间采样/CPU 蒙皮；角色 ABI 1 拒绝 |
-| 候选 C# FBX 独立播放/暂停/片段/Undo/Redo | 已实现有界预览服务/完整报告分页及控件；可见窗口人工验收未完成 |
-| 动画图类型/引脚/连线及基础合法性检查 | 当前M6.7-B严格v4含BlendSpace/Layer/CachePose与事件/中断，v1/v2/v3拒绝；有界C#配方/提交式状态机及完整B双配置自动门禁通过 |
-| 动画图作者工作区/共享事务/获批MCP | M6.4自动候选：类型引脚、复制草稿、参数/状态/条件、checked保存及Undo/Redo、双人工批准propose/transaction、独立真实NCA/GPU预览；人工/高级节点未验收 |
-| 图过渡中断/提交事件/debug | M6.5 A–D双配置自动候选完成；持久事件/策略、轨道UI、精确获批独立序列MCP、32actor与正式Player联合通过；非live控制/推理服务，人工/素材/目标/性能/长稳开放，见C契约与D交付 |
-| BlendSpace | M6.6-A–D完整双配置自动候选通过；共享相位/主贡献事件-root/真实NCA配方，typed作者与精确获批AI权重扫描；0/1/8/32 Editor/搬移正式Headless-DX11 Player及调度/fault/reload联合测试通过；人工/素材/目标/性能/1h未验收，见M6_6_D_DELIVERY_REPORT.md |
-| 分层遮罩与缓存姿态 | M6.7 A–C完整双配置自动候选通过；精确骨架hash/path、override/additive/CachePose、typed作者及独立获批骨骼/缓存诊断，实际NCA/CPU-GPU/正式Player验证；人工/素材/性能/长稳仍开放 |
-| Montage、IK、重定向、动画压缩 | 未实现完整功能 |
-| 场景 SkinnedMesh/ClipPlayback 与 DX11 GPU 蒙皮 | M3.5 已实现；验收范围见交付记录 |
-| Animator 图 / CharacterMotor | M6.3-A/B/C/D完整双配置自动候选通过；真实图根/唯一Jolt/skin-shadow及精确获批运行MCP，人工/素材/性能/长稳未验收；M4独立动作策略不变 |
-| 正式动作/连击/命中规则及 C# 通知到游戏事件链路 | M4.5候选Idle/Run/Attack/Dodge、buffer/cancel/combo、closest-ray伤害/无敌与提交后CombatEvent快照；通用GameplaySignal转发/连续武器hitbox未实现 |
-
-2026-10-06：M3.5 使用独立 `ncma_pose_get_api`/pose ABI 1.0，仅不可变数值，不是已删除的旧 Animation ABI 1，也不恢复 gameplay host；原有 animation/character ABI 2 保持原语义。纯 C# ClipClock/提交后只读观察器、正式 NCA/Scene/Edit/Play 生命周期与 query 5 compute-prepass 已接线；原始 GPU source 常驻，每帧 bounded palette，主画面与阴影共享 GPU output，未验证的 animated bind-AABB 裁剪关闭。根位移只报告不写 World/Physics。资源/GPU/GC 证据与最终 G5 状态见 [交付记录](M3_5_GPU_DELIVERY_REPORT.md)，布局/线程/预算/释放见 [契约](M3_5_RENDER_ANIMATION_ABI.md)。没有 skin 不初始化 pose/rig/palette ring，Null 不部署 pose DLL；通用 3D-capable DX11 包含 lazy DLL，专用纯 2D 裁剪包未实现。
-
-FBX 窗口与动作实验室是独立会话，尚未与场景角色或实时 MCP 贯通。
-详见 [ANIMATION.md](ANIMATION.md)、[FBX_IMPORT.md](FBX_IMPORT.md)。
-
-M4.5候选固定步顺序（Animator图/AI传输未实现）：
-输入 → C#游戏逻辑/动作候选与根区间 → 原生角色数值 →
-C#候选Transform/Health与命中事件 → 托管提交 → committed动作/根时钟 → 姿态/GPU渲染数据。
-根运动提出位移，CharacterMotor 经过碰撞后决定最终位置，不由多个系统同时写 Transform。
-
-## 6. 编辑器参考图与独立UI
-
-当前编辑器：C# Ncma.Editor.App正式入口 + 原生GLFW/ImGui/GPU插件，包含对象列表、Inspector、
-视口、资产分类、Console、Play控制、动作实验室、FBX窗口及已实现的有界诊断/审批检查。
-C#持有共享场景命令/唯一历史、Inspector草稿、Play/脚本/MCP和本机偏好；旧C++ Editor及专属桥已移除。
-固定工作区的侧栏宽度/工具栏高度可保存；自由docking、多场景文档和完整UI制作未实现。
-新的视觉与工作区参考采用[用户图1](EDITOR_INTERFACE_REFERENCE.md)：深蓝主题、顶部模块工具栏、
-左侧扁平对象列表、主视口、Inspector、可折叠AI/工具侧栏及底部资产/Console。
-保留NcmaEngine品牌，不采用图中的Node场景树、不将图片中的AI/Vulkan/性能数据当作实现证据。
-H5 自动回归与人工未验项见 [当前交付](M2_5_H5_DELIVERY_REPORT.md)，默认入口已切换，但 H5 人工验收仍待完成。
-
-目标 C# Editor services：资产/场景文档、Selection、Inspector schema、命令/事务、
-动画图文档和 UI 文档。原生仅承担平台/绘制能力，不承载高层业务规则。
-
-UI 单独使用 UiDocument，不采用场景 GameObject 的父子树：
-
-| 能力 | 当前状态 |
-|---|---|
-| C# UiDocument/Frame/Group/Rectangle/Text/Image/基础控件、样式与类型化Token | M5.1–M5.6自动候选；旧C++ UI模型已删除，严格.ncmaui v1与复制身份 |
-| Free/横/纵、Fixed/Hug/Fill、DPI/安全区/裁剪/缓存布局 | M5.3自动候选；与预览/运行时共享，旋转裁剪明确拒绝 |
-| DX11驻留UI批次、图片/透明/圆角、字体数值与控件事件 | M5.4–M5.6实际像素/生命周期/缓存候选；不是glyph atlas、完整IME或Vulkan |
-| UI文件持久化、精确授权与Undo | M5.2复用Assets.Authoring日志和Editor.Core唯一历史；正式画布/Agent工具接线仍待后续阶段 |
-| UI制作画布、选择/拖拽/缩放/对齐与参考图工作区 | M5.7未实现；视觉/工作区依据用户图1 |
-| UI组件实例/覆盖、项目Player HUD加载与裁剪发布 | 未实现；自动候选不关闭M5完整门禁 |
-
-契约、样例和开放项见[M5.1至M5.6方案](M5_1_6_IMPLEMENTATION_PLAN.md)与[交付记录](M5_1_6_DELIVERY_REPORT.md)。C#拥有布局/权限/文本缓存/控件策略，Renderer query6和独立NcmaText仅执行数值；原生ImGui仍是编辑器表现，不是游戏UI。
-
-## 7. 可选 Python 特殊模块与插件
-
-Python 游戏宿主、游戏 SDK、示例、GameObject 语言选择、挂载/Play/重载入口已移除。
-不提供 Python Behaviour，也不保留双语言游戏脚本兼容运行路径。
-
-保留的已实现能力：ncma_tools CLI、项目清单、只读 FBX 报告、隔离动画 stdio MCP。
-未来可选 AI/推理/训练、分析、内容生成和特殊插件，但模块加载器与应用通信未实现。
-
-| 选项 | 定位 | 当前状态 |
-|---|---|---|
-| gRPC worker | 独立可选进程、异步请求/结果 | M8.2 工具实现；严格 JSON/TLS，正式宿主接线和推理未实现 |
-| pythonnet | 可信模块进程内互操作；单一解释器所有者/GIL 管理 | 未实现 |
-| ZeroMQ | 有测量需求时使用批量/流式消息 | 未实现 |
-
-不是三个默认依赖。模块接受有界观察/快照，返回结构化建议，不持有 live World。
-C# 校验权限、版本、会话/World 身份、tick/revision、时效与范围后应用命令。
-模块故障/超时走 C# 回退，不阻塞模拟 tick。进程内模块不是安全沙箱。
-详见 [PYTHON_MODULES.md](PYTHON_MODULES.md)。
-
-## 8. 独立网络与 Agent/MCP
-
-网络是可选独立服务，目标以 C# 维护连接、消息、会话和应用同步适配，当前未实现。
-GameObject/Component/Behaviour 不含 RPC、复制标记、网络角色或连接生命周期。
-收包回调只入队，由应用校验并在安全边界应用；AI IPC 不自动成为多人协议。
-详见 [NETWORKING.md](NETWORKING.md)。
-
-Agent/MCP 是能力接口，不依赖某个模型厂商：
-
-- 稳定能力名、描述、JSON 输入/输出 schema、风险分类和确定结构化结果。
-- 默认只读；修改经编辑器同一命令/Undo/事务路径，破坏性操作需显式授权。
-- 当前能力注册表与隔离动画 stdio MCP 已实现，动画会话有 revision guard 和独立 Undo/Redo。
-- C# Editor.Core 已提供 8 个共享 v2 能力及完整文档原子场景事务，含默认只读、权限、版本、重试去重和 Undo/Redo。
-- 托管命令网关与本地 MCP 已接入同一 ImGui EditSession；UI、动画图、项目文件修改工具未实现。
-- 引擎扩展目前仅支持可信 C# 启动时注册值组件/schema；动态模块加载/编译/发布工具未实现。
-- 不开放任意 Python 执行，不因提供 MCP 就赋予 AI 直接写 World 权限。
-
-## 9. 当前实际运行结构与兼容规则
-
-```text
-out/bin/NcmaEngine.exe                 C# / .NET apphost
-    ├── Application / Editor.Services / Editor.Core → Scene → Runtime.World（唯一场景权威）
-    ├── Platform / Gui                C ABI → GLFW / ImGui 原生插件
-    ├── C# Behaviour → Ncma.Managed → 同一 C# World（不跨原生 ABI）
-    ├── D3D11 参考预览
-    └── 动作实验室 / FBX 独立预览
-
-Ncma.Runtime.Tests → headless 固定步与 World 测试
-Ncma.Scene.Tests → 完整文档与严格文件格式测试
-Ncma.Editor.Core.Tests → 共享命令 / 完整历史 / 草稿 / 文件状态测试
-（均无原生依赖；活动 ImGui 复用同一 Editor.Core 服务）
-
-可选 Python CLI / 隔离 MCP → 动画/角色专用 C ABI
-（没有 Python 游戏脚本宿主，没有 live 编辑器连接）
-```
-
-- 原生插件基础 ABI 升为 v2，移除所有 ncma_world_* 和旧 World/GameObject 版本导出；旧二进制须重建。
-- 旧托管 Gameplay bridge v5 / Scene host v6 随专属消费者一起退出，不保留转发层；C# 游戏服务直接访问托管 World。当前原生插件仍使用版本化 C ABI，不传 CLR 对象或 C++ 指针。
-- 唯一场景文件为 `.ncmascene` JSON v1；不带语言选择或兼容槽，支持空对象、全部注册组件与 C# 脚本配置。
-- 旧 `.ncscene` v1-v6 不再读取、转换或保存；旧读写和迁移代码已删除。
-- 加载失败不改源文件或目标场景；不静默删除/转译。旧 Python 逻辑需作者改为 C# 或独立模块。
-- 不序列化运行时句柄；编辑与 Agent 都使用可撤销命令。
-- Build.bat 是 Windows 规范入口；原生不再需要 Python 开发 SDK 或运行时 DLL。
-  Python 仅为可选工具验证依赖，使用 -SkipPython 可跳过；完整 C# 游戏发布仍未实现。
-- 正式默认入口已切换；不宣称完整场景渲染/物理、Python 通信或整个 M2 验收已完成。原生模块和独立 C# Physics 服务仍属于已实现的有限切片。
-
-## 10. 开发顺序与参考边界
-
-已完成首切片：独立 C# headless World/组件、固定步、快照和 AI/编辑器共用事务基础。
-本次已接管编辑器/Play 的 World、Behaviour 与完整新场景文档，不保留 C++ World。M1.2 已将场景命令/历史迁入 C# Editor.Core，删除原生撤销栈。M1.3-A/B 已接入固定步与运行控制；下一切片为输入/插值、运行结构命令、信号/生命周期/重载安全边界，随后 live MCP；之后反转主入口并逐个插件化渲染/物理。
-以上为早期迁移次序。当前源码已采用强类型池和代次 Entity；完整快照/JSON、低层旧 GameObject 消费者仍待后续迁移。用户门面已去掉二次包装，但尚未达成单一公开 GameObject；性能未经新旧成对验收，不能宣称整个 ECS 完成。当前顺序以文首及路线图为准。
-AI 的分域权限、能力状态与闭环见 [AI_DEVELOPMENT.md](AI_DEVELOPMENT.md)。
-动作游戏功能优先打通 FBX 场景角色 → GPU 蒙皮 → Animator/CharacterMotor →
-碰撞感知 Root Motion/通知 → 动画图与 Montage 编辑。
-可选 Python 适配器和网络服务按实际需求接入，不要求基础游戏启动安装 Python。
-
-完整迁移门槛见 [FRAMEWORK_REFACTOR.md](FRAMEWORK_REFACTOR.md)，产品路线见 [ROADMAP.md](ROADMAP.md)。
-
-| 参考 | 仅参考的范围 |
-|---|---|
-| ProwlEngine / Unity | C# 组合式对象、编辑器与资产工作流 |
-| Unreal Engine 5 | 动作动画、状态机、Root Motion、通知与节点编辑 |
-| [用户图1](EDITOR_INTERFACE_REFERENCE.md) | 编辑器视觉和工作区布局，不采用图中场景树/品牌/能力声明 |
-| Infernux | 独立 Python 模块/工具分层 |
-
-Godot、Piccolo、Hazel 不作为框架参考。参考不等于运行依赖、资产兼容或对应功能已实现。
-
-## M1.1 implemented document boundary
-
-Complete Ncma.Scene document snapshots v1 now cover all registered components and Behaviour/Export metadata. The retained C++/ImGui shell uses opaque snapshots for Undo and Play; C# .ncmascene JSON v1 files persist complete documents with atomic saves. Old .ncscene compatibility is removed. Shared commands, fixed-step/input/runtime commands and scoped live MCP are implemented; asset references/pipeline remain pending. See [M1.1 implementation](M1_1_SCENE_DOCUMENT.md).
-
-## M1 新增边界（2026-10-04）
-
-Ncma.Gameplay 负责输入消费、RenderFrameView、运行命令、生命周期和原子信号；结构安装不全量 Restore，不使存活对象引用整体失效。Editor.Core 编辑/Undo 仍是全量文档恢复。
-Ncma.Editor.Protocol（纯 DTO）→ Editor.Transport（owner-thread 安全队列）→ 当前 Editor.Core。Editor.Mcp 仅依赖 Protocol，stdio helper 不加载场景或原生 DLL。IO 线程不执行 validator/脚本。
-默认关闭/只读；用户批准精确请求后允许同事务修改/局部绑定/有范围历史，删除 UUID 另确认；Play/文档替换撤权。没有 Agent 任意代码或文件网关。版本：Scene 6、Gameplay 5、IPC 1、能力 2、native 2、场景 JSON 1、manifest 10。
-见 [EDITOR_MCP](EDITOR_MCP.md) 与 [交付报告](M1_DELIVERY_REPORT.md)；人工客户端验收仍待完成。
+- **C# / .NET 8** 管理文档、资产、编辑命令和运行状态。运行时采用实体、组件与系统（ECS）组织游戏逻辑。实体代表对象，组件保存数据，系统批量执行规则。
+- **C++** 通过原生插件提供窗口、ImGui、DX11、物理与数值内核。它持有设备、求解器等专用资源，通用场景和游戏规则归托管侧。
+- **Python** 用于独立的可选工具进程。它只接收限定范围的数据副本。游戏循环不等待 Python、模型或网络响应。
+
+## 场景的一生
+
+以“在编辑器移动小船，试跑后保留这艘船的改动”为例。关键问题是每一步写到哪里。
+
+| 步骤 | 数据与职责 | 失败或取消 |
+| --- | --- | --- |
+| 1. 打开 | [ProjectContext](../managed/Ncma.Application/ProjectContext.cs) 校验项目和相对路径。[SceneDocument](../managed/Ncma.Scene/SceneDocument.cs) 保存按顺序排列的对象、组件值、脚本绑定和 UUID 索引 | 文件不合法时保留原文档，不忽略未知组件 |
+| 2. 编辑 | [EditorWorkspace](../managed/Ncma.Editor.Services/EditorWorkspace.cs) 核对界面所属会话与修订。拖动先形成草稿，确认后由 [EditSession](../managed/Ncma.Editor.Core/EditSession.cs) 执行领域命令并记入共享历史 | 旧点击、错误目标或过期修订被拒绝。取消草稿不产生一次有效编辑 |
+| 3. 保存 | [SceneDocumentFiles](../managed/Ncma.Scene/SceneDocumentFiles.cs) 先校验文档和已有目标，写入同目录临时文件并刷新，再按原计划创建或替换 | 若创建过程中已有同名文件，拒绝覆盖。替换结果不明确时保留恢复数据，禁止删除目标后重试 |
+| 4. 开始 Play | [EditorSessionOwner](../managed/Ncma.Editor.Services/EditorSessionOwner.cs) 核对场景修订、资产代次和脚本绑定，生成镜像并实例化。运行期间冻结场景编辑 | 启动失败按持有关系关闭资源。若关闭未完成，保留资源和冻结状态供重试 |
+| 5. 运行 | [RuntimeSessionOwner](../managed/Ncma.Application.Runtime/RuntimeSessionOwner.cs) 管理脚本目录的借用、运行组合和 Play 会话。将小船移到另一个位置时，改变的是本次运行的 World | 这一步没有修改编辑文档 |
+| 6A. 直接停止 | 关闭会话，释放借用资源，回到原编辑文档 | 丢弃本轮运行产生的位移。若要保留，请在停止前选择 6B |
+| 6B. 保留指定对象的改动 | 先暂停，再按对象的持久标识（UUID）[提取差异](../managed/Ncma.Editor.Services/EditorRuntimeChanges.cs)。用户确认变更摘要与删除目标后，[停止 Play 并应用](../managed/Ncma.Editor.Services/EditorRuntimeChanges.Apply.cs)到原编辑事务 | 会话、修订、脚本代次改变，或停止未完成时拒绝写回。成功后仍可撤销，持久化另行保存 |
+
+### 文件、镜像和实例
+
+[`BakeRuntime`](../managed/Ncma.Scene/SceneDocument.Bake.cs) 在明确的加载边界读取文档快照，验证组合并规范化组件、脚本和导出字段，保留对象顺序。[`RuntimeSceneImage`](../managed/Ncma.Scene/RuntimeSceneImage.cs) 保存可重复加载的内容及其摘要。每次 `Instantiate` 都按实际注册表复验，建立新的 [`RuntimeSceneInstance`](../managed/Ncma.Scene/RuntimeSceneInstance.cs) 和 World。编辑器视口还可以建立独立的[编辑预览](../managed/Ncma.Editor.App/EditorSceneProjection.cs)，预览使用停在第 0 步的实例，文档变化后可重新生成。
+
+[开发 Player](../managed/Ncma.Player.App/PlayerSceneLoading.cs) 启动时读取作者场景并执行同一转换，主循环不持有作者文档。[成品入口](../managed/Ncma.Player.App/GameLaunch.cs)将转换前移到构建阶段，启动时读取已烘焙的运行镜像，不需要作者项目。
+
+| 数据 | 保存位置和有效期 |
+| --- | --- |
+| 游戏与资产身份 | `ProjectId` 和持久 UUID 用于跨文件、跨会话定位，受控资产另核对代次和摘要 |
+| 作者文件 | 项目 `.ncmaproject` v1、场景 [`.ncmascene` JSON v1](../managed/Ncma.Scene/SceneDocumentCodec.cs)、界面 [`.ncmaui` v1](../managed/Ncma.Ui/UiCodec.cs)、动画图 [`.ncmaanim` v5](../managed/Ncma.Animation/Graph/AnimationGraphCodec.cs)、蒙太奇 [`.ncmamontage` v1](../managed/Ncma.Animation/Montage/AnimationMontageCodec.cs) |
+| 运行引用 | [Entity](../managed/Ncma.Runtime/Entity.cs) 由 World 身份、槽位和代次组成。删除复用或更换实例后，必须凭 UUID 重新解析。实体句柄、GPU 句柄和撤销栈不写入场景 |
+
+场景对象是扁平列表。对象可以为空，Transform 按需添加。骨骼、动画图与 UI 各有内部结构，均不引入场景变换继承或递归删除。旧 `.ncscene` 不再读取、转换或保存。
+
+## 一次固定步
+
+**帧**是应用处理输入和呈现画面的节奏，**固定步**是游戏规则推进一次的单位。两者可以不同步。[编辑器帧循环](../managed/Ncma.Application/ApplicationLifetime.cs) 依次处理平台事件、编辑意图、外部请求、呈现准备、输入、Play 和显示。Player 有自己的主循环，两者共用 [PlaySession](../managed/Ncma.Gameplay/PlaySession.cs) 与 [WorldRunner](../managed/Ncma.Runtime/WorldRunner.cs)。
+
+### 跟一次真实的脚本调用
+
+打开[参考项目](../engine/assets/examples/player/sample.ncmaproject)，沿 `startupScene` 找到[启动场景](../engine/assets/examples/player/start.ncmascene)。对象 `Reference Character` 有一个变换和一个 [RotatorBehaviour](../managed/Ncma.Gameplay.Sample/RotatorBehaviour.cs)。场景把转速设为每秒 45 度、倍率设为 1。按默认 1/60 秒的固定步计算，每步绕 Y 轴转 0.75 度。脚本通过 `GameObject.LocalTransform` 读写同一实体的组件，下一步从提交后的旋转继续。
+
+这三个文件适合追踪代码。实际启动 v1 项目还要有编好的 `Ncma.Gameplay.Sample.dll`。[脚本目录](../managed/Ncma.Scripting/ScriptCatalogService.cs) 从受信程序集加载候选类型并校验导出字段，[脚本绑定](../managed/Ncma.Scripting/ScriptBindingClosure.cs)记录目录代次与解析结果。
+
+- **启动与停止。** 会话创建 Behaviour 实例，调用 `OnCreate`，对已启用的行为调用 `OnEnable`。停止时为相应实例执行 `OnDisable` 和 `OnDestroy`。
+- **重载。** 普通会话先暂停并预检新实例。预检失败保留旧实例，旧实例清理后若新实例激活失败则进入故障状态。已绑定物理求解或其他组合资源时，`PlaySession.Reload` 走停止和重建流程。这条路径只处理游戏脚本，不提供任意插件的热装卸。
+
+### 数据与执行
+
+| 角色 | 负责的状态 | 使用约束 |
+| --- | --- | --- |
+| [World](../managed/Ncma.Runtime/World.cs) | 每个运行实例的一份实体、组件池和时钟 | 所有者线程访问。当前上限 4,096 个对象，每个对象最多 64 个组件，快照预算 4 MiB |
+| [GameObject](../managed/Ncma.Managed/SceneWorld.cs) | 同一 Entity 的游戏代码入口 | 读写底层组件，不另存一份位置、生命值或组件集合 |
+| [Behaviour](../managed/Ncma.Managed/Behaviour.cs) 与 System | 对象脚本生命周期和跨对象规则 | 普通系统用[强类型查询](../managed/Ncma.Runtime/EntityQuery.cs)，运行中的增删经命令或[结构批次](../managed/Ncma.Runtime/World.StructuralBatch.cs)提交 |
+| [ScheduleGraph](../managed/Ncma.Runtime/ScheduleGraph.cs) | 显式任务、读写集合、前驱与线程约束 | 默认串行，可显式启用有界工作线程。旧脚本和系统不会自动并行 |
+| [CompositionRegistry](../managed/Ncma.Runtime/CompositionRegistry.cs) | 从生成的程序集模块建立组件注册表 | 在启动或重组时调用 `Build()`。有类型描述不代表获得写权限 |
+
+### 以角色攻击为例
+
+1. **读输入。** 读取本步按键和已提交的 UI 动作，处理待执行的生命周期回调。默认固定步长为 1/60 秒，交互帧默认最多追赶 8 步。严格模式在超预算时拒绝推进。
+2. **提出变化。** `OnFixedUpdate`、顺序系统和已绑定的调度任务生成本步候选。角色根据动作状态和根运动提出位移。普通组件读取看到已提交状态，不能依赖另一段逻辑刚写入的候选值。
+3. **处理碰撞。** [运动协调器](../managed/Ncma.Movement/MovementCoordinator.cs) 预检后调用绑定的数值服务。角色位移受碰撞约束，指定的写入者发布最终结果。动画和脚本不能同时争写受控的变换。
+4. **提交。** `PlaySession.RunStep` 准备组件、绑定、实例、命令回执、输入消费与呈现数据。提交成功后才对外提供新状态，观察器只读。帧模式可执行零个或多个固定步，再派发对 World 只读的 `OnUpdate`。无窗口固定步模式不派发它。
+5. **呈现。** 从已提交数据提取画面。图形恢复可以重建显示资源，不能重放已消费的攻击输入。
+
+**调度任务如何读到前一步的新值？** 任务回调只使用 [ScheduleContext](../managed/Ncma.Runtime/ScheduleContext.cs)。例如伤害计算要把结果交给本次调度中的统计任务，生产者须声明资源写入并调用 `WriteResource`，消费者声明读取、把生产者列为直接前驱，再调用 `ReadOutput`。重复读组件初始列不会得到本次输出，插件启动次序也不产生任务依赖。
+
+### 失败时保留什么
+
+| 故障位置 | 处理边界 |
+| --- | --- |
+| 托管候选提交前 | 中止本次候选，保留已提交状态。脚本私有变量与外部 IO 不在事务范围内 |
+| 物理求解已执行，后续提交失败 | 求解器可能已经前进。耦合会话进入故障状态，停止并按受控路径重建，不能假定物理状态已经回滚 |
+| 提交后观察器失败 | 已提交的 tick 保留，故障交给会话处理，不重复执行该步 |
+| 显示设备或资源关闭失败 | [Editor](../managed/Ncma.Editor.App/EditorRunLoop.cs) 与 [Player](../managed/Ncma.Player.App/PlayerRunner.cs) 只在允许的呈现故障点请求恢复。仍有借用者时保留资源与关闭责任，待明确重试 |
+
+## 内容与画面
+
+### 从源文件到可加载资源
+
+1. **登记与导入。** 资产用 UUID 标识。[ImportCoordinator](../managed/Ncma.Assets.Authoring/ImportCoordinator.cs) 管理任务，独立 [ImportWorker](../managed/Ncma.Asset.ImportWorker/Program.cs) 校验输入并调用导入内核，产生候选。成功提交后才能把新代次交给消费者。
+2. **解析与持有。** [SceneAssetPreparation](../managed/Ncma.Scene.Rendering/SceneAssetPreparation.cs) 按模拟或呈现需求检查依赖。Play 取得对应代次的使用权，重导入不能在运行途中偷偷替换资源。停止时先释放借用资源的呈现对象，再释放底层资源。
+3. **运行时读取。** [RuntimeAssetPackage](../managed/Ncma.Assets.Runtime/RuntimeAssetPackage.cs) 支持 NCP1 运行包，单包上限 64 MiB、索引 2 MiB、4,096 个资产。M9 将不可拆分的依赖组写入 NCP1，校验总索引和租约，单组超限则阻断。
+
+### 从游戏状态到画面
+
+| 子系统 | 输入和输出 | 容易混淆的边界 |
+| --- | --- | --- |
+| 角色与动画 | [ScenePlayRuntime](../managed/Ncma.Characters/ScenePlayRuntime.cs) 组合动画与角色。动画图、BlendSpace、分层、蒙太奇和事件生成姿态与根运动，数值内核参与采样与蒙皮 | 骨骼内部层级不改变场景对象组织。根位移由运动系统结合碰撞结果发布 |
+| [Ncma.Scene.Rendering](../managed/Ncma.Scene.Rendering/RenderSceneExtractor.cs) | 从已提交的场景与组件提取视图，解析资产、相机、光照和动画数据 | 负责场景语义。逐帧提取无需重新序列化整个编辑文档 |
+| [Ncma.Rendering.Scene](../managed/Ncma.Rendering.Scene/SceneRenderSession.cs) | 组织渲染会话、GPU 资源、阴影、环境光、后处理与显示目标 | 负责把视图画出来。生成、替换和释放图形资源都要核对生命周期 |
+| [用户界面与游戏内显示（HUD）](../managed/Ncma.Ui.Rendering/SceneUiPresentation.cs) | 独立 UI 文档经布局、预览、[准备并发布](../managed/Ncma.Editor.Services/EditorUiPublication.cs)后，场景通过选择引用运行包 | UI 草稿、预览、已发布 HUD 各自独立。撤销场景选择不删除不可变包。编辑器 ImGui 只负责工具界面 |
+
+2D 和 3D 共用设备、资源与提交设施。纯 2D 走独立 UI 和文字路径，3D 可选用 PBR、GPU 蒙皮、阴影、IBL、色调映射和 Bloom，再合成 HUD。公共 [RenderGraph](../managed/Ncma.Rendering/RenderGraph.cs) 和已注册的特性支持定制。纯 2D 是否已从产品中移除全部无关 3D 文件，必须检查具体包。
+
+## 工具与权限
+
+编辑器同时接受本地操作、MCP 请求和可选 AI 提案。三者能做的事由宿主授权决定，涉及编辑的操作最终回到相应的领域命令。
+
+| 入口 | 到达编辑器的路径 | 决策点 |
+| --- | --- | --- |
+| 人工编辑 | [EditorPresenter](../managed/Ncma.Editor.App/EditorPresenter.cs) 收集意图，工作区生成命令，EditSession 处理历史 | 核对当前文档、修订、目标和交互状态。删除对象须确认 UUID |
+| [MCP 工具](EDITOR_MCP.md) | [独立进程](../managed/Ncma.Editor.Mcp/Program.cs) 通过协议和本机管道发送请求，[EditorEndpoint](../managed/Ncma.Editor.Transport/EditorEndpoint.cs) 在所属线程处理队列 | 配对、只读能力与具体写入许可分开。通信线程不执行场景修改 |
+| [AI 提案](M8_3_DOMAIN_PROPOSALS.md) | [可选编辑器模块](../managed/Ncma.Editor.Modules/DomainModuleBridge.cs) 发送获批的有界观察，接收结构化提案。C# 预检内容并呈现差异 | [确认执行](../managed/Ncma.Editor.Services/EditorDomainProposals.Execution.cs)前复核项目、会话、修订、权限和时效。模型无权自批 |
+| 构建与扩展 | [来源捕获](../managed/Ncma.Extensions.Hosting/ExtensionSourceCapture.cs) 固定已审阅的文件，[工作流](../managed/Ncma.Editor.Services/EditorWorkflows.cs) 关联计划、审批、作业与回执 | 从捕获副本构建。审阅、编译、安装、重启与发布各有边界。撤销场景修改不能撤销外部进程和安装 |
+
+[DeepSeek 适配器](../managed/Ncma.AI/DeepSeekChatAdapter.cs) 在 C# 侧。[gRPC 工具进程](../managed/Ncma.Modules.Grpc/LocalWorkerHost.cs) 是独立可选链路，工具调用通过不代表模型完成了编辑。默认产品不要求 Python。用户级连接设置、会话凭据与项目数据隔离，密钥不入包。游戏联网保留为[独立服务方向](NETWORKING.md)，不向 GameObject 添加复制标记或 RPC。
+
+## 工程边界
+
+### 改代码前先确定方向
+
+| 要做的改动 | 属于哪一侧 | 核对方法 |
+| --- | --- | --- |
+| 两个宿主都要跑的规则 | 放进运行模块，由各入口组合。游戏逻辑只使用运行时数据 | 从 Player 沿引用检查，不能为了一个功能引入 Editor 或编辑历史 |
+| 仅在制作时使用的命令 | 由工作区创建，交给编辑服务和领域事务 | 停止 Play 后仍能撤销。运行包无需附带制作工具 |
+| 大量姿态、接触点或绘制项 | 由绑定好的模块处理，需要原生计算时一次传入有界批次 | 查循环内的调用次数和数据所有者，避免逐项跨语言或同步等待工具 |
+| 新的可选能力 | 沿用宿主的注册表、调度器和生命周期，明确谁释放持有的资源 | 同时列出禁用后的行为和仍被其他功能依赖的文件。M9 统一管理方式见[插件与发布](#插件与发布) |
+
+### 托管工程
+
+以下只统计 `managed/` 下各 `.csproj` 显式声明的 `ProjectReference`，含入口本身。69 个工程中含测试、示例和工具。以两个应用为起点沿引用去重，可得到下表。
+
+| 开关 | [Editor.App](../managed/Ncma.Editor.App/Ncma.Editor.App.csproj) | [Player.App](../managed/Ncma.Player.App/Ncma.Player.App.csproj) |
+| --- | ---: | ---: |
+| 默认 | 30 | 23 |
+| `NcmaEnableAI` | 33 | 23 |
+| `NcmaEnableExtensions` | 32 | 25 |
+| 两者同时开启 | 35 | 25 |
+
+默认两端共享 22 个托管工程。默认 Player 的引用路径不经过 Editor、Gui、资产制作或导入工程。`Runtime` 不直接引用其他托管工程。`Managed` 和 `Scene` 分别引用 `Runtime`，`Gameplay` 再将二者组合。AI 只为编辑器引入 `Editor.Modules`、`AI`、`Modules`。可选扩展为两个宿主各增加 `Extensions.Hosting` 和 `Extensions`。上述数字不包含原生 DLL、NuGet 包、独立工具或动态加载的游戏程序集，不能据此推断入包体积。
+
+[Directory.Build.targets](../managed/Directory.Build.targets) 在编译时引入 [Ncma.CodeGen](../managed/Ncma.CodeGen/ComponentGenerator.cs) 分析器，与运行时共享[字段规则](../managed/Ncma.CodeGen.Shared/FieldContract.cs)。生成的 `ComponentModule` 用于类型注册，分析器及 Roslyn 依赖不得进入正常产品引用或发布结果。
+
+### 原生插件
+
+[CMake 构建目标](../CMakeLists.txt) 和[候选包脚本](../scripts/Package-M2_7.ps1) 分别回答“能构建哪些原生模块”和“给哪个产品放入哪些文件”。[PluginLoader](../managed/Ncma.Interop/PluginLoader.cs) 负责相应插件的装载与检查。跨语言调用使用有版本号的 C 二进制接口（ABI）、固定布局的值、容量受限的批量缓冲与不透明句柄。宿主约定谁分配、何时释放、在哪个线程关闭。CLR 对象、STL 容器和 C++ 异常不跨边界。
+
+| 原生目标 | 作用 | 所有权边界 |
+| --- | --- | --- |
+| `NcmaPlatform`、`NcmaGui` | GLFW 窗口与输入、Dear ImGui 呈现 | C# 处理编辑命令。Player 无需编辑器 GUI |
+| `NcmaRenderer`、`NcmaText` | DX11 设备与图形执行、文字处理 | C# 管理管线策略和资源使用期，原生侧管理设备对象 |
+| `NcmaPhysics` | Box2D 与 Jolt 求解 | [PhysicsService](../managed/Ncma.Physics/PhysicsService.cs) 和运行组合按需启用，两个求解器现共用一个原生目标 |
+| `NcmaAnimationKernel`、`NcmaImportKernel`、`NcmaNative` | 姿态数值、独立导入、动画和角色预览等接口 | 导入工具与运行包分离。`NcmaCore` 是原生静态库，游戏 World 和主程序仍在 C# |
+
+### 对照实际 Player 包
+
+`Player.App` 直接引用托管的 `Ncma.Physics`。这说明游戏能调用物理服务。要判断目标包里有没有求解器，还需查看打包脚本和目标文件。下面以同一批 Windows x64 的 Release 候选为例。
+
+| DX11 候选 | 托管 `Ncma.Physics.dll` | 原生 `plugins/NcmaPhysics.dll` | 清单列出的文件 | 文件字节合计 |
+| --- | --- | --- | ---: | ---: |
+| `player-dx11` | 有 | 无 | 113 | 6,636,057 |
+| `player-dx11-physics` | 有 | 有 | 116 | 8,022,140 |
+
+开启物理的候选多出 **1,386,083 字节**，来自原生求解器以及 Box2D、Jolt 两份许可文件。两者都带 `NcmaAnimationKernel.dll`。因此，若要交付不含无关 3D 文件的纯 2D 成品，还需按功能检查原生目标、注册、着色器和实际加载记录。
+
+本例来自源码 `AA94CB3F…`、捕获 `ad931437…` 的候选。可在该捕获的 `source/out/verification/m2-7/Release/packages.json` 找到两个包的位置。按各包 `deployment-manifest.json` 的 `files` 逐项核对大小和哈希，不计清单自身，不含压缩效果。这里只说明当次包内文件，运行时是否加载需另验。
+
+## 插件与发布
+
+**G V2.1 · M9.1-E 插件审阅。** 项目决定游戏身份，插件描述可选能力，模块执行具体工作，发布配置选择同一游戏的交付变体。作者侧 [Ncma.Export](../managed/Ncma.Export/AuthoringProject.cs) 负责 v2 项目、插件选择和发布配置的只读预检，[示例与字段表](M9_IMPLEMENTATION_PLAN.md#m91-a-首轮任务)说明与 v1 的区别。[PluginAnalysis](../managed/Ncma.Export/PluginAnalysis.cs) 按配置求解依赖、报告禁用影响和未核实领域。[RuntimeBuildGraph](../managed/Ncma.Export/RuntimeBuildGraph.cs) 按配置核对生成模块、组件契约与场景脚本，单独编译 ECS 调度图。[RuntimePluginSession](../managed/Ncma.Export/RuntimePluginSession.cs) 持有固定脚本租约与 Play，停用时先撤权、排空再逆序关闭。独立的 [Ncma.Export.Physics](../managed/Ncma.Export.Physics/PhysicsPreview.cs) 按配置绑定 Box2D、Jolt 或两者，固定步在 Play 预检后调用数值模块。无物理时不创建该服务；单一求解器仍共用原生 DLL。[Ncma.Export.Rendering](../managed/Ncma.Export.Rendering/RenderPreview.cs) 将纯 2D 与 3D + HUD 绑定到不同设备模式。纯 2D 直接提交 UI，3D 按场景准备 PBR、阴影、环境、后处理及姿态依赖，再叠加被动 HUD。两条路径共用 DX11 库，区分计划变体与实际绘制次数。当前 Player 不依赖导出器。
+
+编辑器从 [Ncma.ProjectModel](../managed/Ncma.ProjectModel/Ncma.ProjectModel.csproj) 读取作者项目与 [PluginDraft](../managed/Ncma.ProjectModel/PluginDraft.cs)，共用独立的 [Ncma.PluginContracts](../managed/Ncma.PluginContracts/Ncma.PluginContracts.csproj) 元数据契约。默认编辑器不链接扩展执行宿主。[PluginDomainScanner](../managed/Ncma.Editor.Services/PluginDomainScanner.cs) 在显式操作时读取脚本、动画图、UI 与资产，不执行项目代码。无法可靠识别的输入阻止写入。[PluginSettingsSession](../managed/Ncma.Editor.Services/PluginSettingsSession.cs) 在审阅与确认时分别复核输入，只替换 `Settings/Plugins.json`，保留原件和单步撤销，不修改场景历史、不热卸载。待重启与[实际激活、类型注册、编译和入包回执](../managed/Ncma.Editor.Services/PluginProductObservation.cs)相互独立；正式回执生产、按配置裁剪和游戏导出仍待实现。
+
+**M9.1-F 本地源码。** [插件管理器](../managed/Ncma.Editor.App/EditorPresenter.PluginManager.cs)可在 v2 项目新建 [Combat 模板](../managed/Ncma.Editor.Services/CombatPluginTemplate.cs)。新建源码不写项目选择；伤害计算由 Runtime 模块直接处理调用方的缓冲区，检查模块独立。[本地读取器](../managed/Ncma.Editor.Services/LocalPluginInputs.cs)复用 Windows 固定文件句柄检查，将来源、清单、文件集合和项目修订绑定到[会话审阅](../managed/Ncma.Editor.Services/PluginSettingsSession.Local.cs)。确认得到的是内存副本，不是执行或安装许可。
+
+**M9.1-G～I 冷路径。** 插件提案走现有工作流账本，单独绑定作者项目；发布预检只接受受限配置。`Ncma.ProjectModel` 保有 [构建单元闭包](../managed/Ncma.ProjectModel/RuntimeBuildUnit.cs)与计划模型，实际宿主复用相同解析。`Ncma.Application.Runtime` 中的 [成品清单](../managed/Ncma.Application.Runtime/GamePayload.cs)核对目录实际文件集及内容，不依赖编辑器和工具，也不是发行签名。
+
+**插件离线依赖。** [准备会话](../managed/Ncma.Editor.Services/PluginSettingsSession.Preparation.cs)复用模块依赖校验和受检文件句柄，不复用引擎工程的还原或执行许可。[专用配方](../managed/Ncma.Editor.Services/PluginOfflinePack.cs)仅支持独立 C# 模块与本地 net8.0 引用包。来源文件只做新鲜度检查，实际暂存取自已审阅副本。[准备输出](../managed/Ncma.Editor.Services/PluginPreparationOutput.cs)独立于安装目录和场景历史，记录配置、捕获、工具与引用集合。回执仅供复核；编译会重新核对并单独审批。
+
+**项目插件编译。** [受控编译计划](../managed/Ncma.Editor.Services/PluginCompilationReview.cs)为每个声明的模块单独生成固定编译参数，显式指定准备副本、框架及模块引用。编辑器不加载项目插件或 Roslyn，由本机受检 dotnet 进程运行 C# 编译器。[编译任务](../managed/Ncma.Editor.Services/PluginCompilerJob.cs)在 Windows 作业中顺序启动模块，到进程树排空才释放输入。取消、超时和观察失败阻止后续启动。[编译回执](../managed/Ncma.Editor.Services/PluginCompilationReceipt.cs)只记录本次编译与产物，不等于验证、安装、激活或发布回执。
+
+**项目插件静态验证。** 成功编译后单独审阅并确认。[检查器](../managed/Ncma.Editor.Services/PluginArtifactValidation.cs)只从受检句柄读取 PE 和程序集元数据，以批准的框架引用和清单声明的模块边界约束真实引用；不解析加载插件类型，不运行测试或初始化器。[验证回执](../managed/Ncma.Editor.Services/PluginValidationReceipt.cs)与编译结果分目录保存，记录成功与拒绝。回执完整、静态规则通过、允许安装和实际激活是四个独立结论。
+
+**项目插件安装。** 成功静态验证后，[安装会话](../managed/Ncma.Editor.Services/PluginSettingsSession.Installation.cs)独立确认一次，在作者项目 `Plugins/installed-<验证编号>/` 下从固定句柄发布清单、许可、资源及 Runtime / Editor 模块。Test 不安装。[安装回执](../managed/Ncma.Editor.Services/PluginInstallationReceipt.cs)记录文件集合和身份，不能授权启动。安装不修改项目选择，也不注册类型、重启、激活或热卸载；所有工作在编辑器显式操作时完成，运行热路径不查插件表。
+
+**选择和重启。** 另行确认后登记为关闭。项目选择变更与扩展组运行是不同事件：[一次性启动请求](../managed/Ncma.ProjectModel/PluginRestartRequest.cs)从已扫描配置取得计划，在正式启动前再次检查来源和库。受信运行宿主启动新组合后才可报告[实际状态](../managed/Ncma.Export/RuntimeBuildGraph.Restart.cs)。编辑器未挂接该宿主时只提供预检，不执行项目插件。
+
+| 用户管理的文件 | 职责 | 与当前实现的衔接 |
+| --- | --- | --- |
+| `.ncmaproject` | 一个稳定 ProjectId，默认 `Scripts/` 为游戏模块，无自定义插件也可开发 | v1 仍要求现成场景和程序集。旧 `ProjectPlugin(Id, Path)` 不授予执行权，当前 Player 拒绝非空插件覆盖 |
+| `.ncplugin` | 可选功能的版本、依赖、能力与所贡献的模块 | 一个插件可贡献多个模块，不要求一插件一 DLL。必需能力保留在核心 |
+| `.ncexport` | 同一身份下的发布目标、入口、内容、质量和运行方式 | 发布配置仅能收窄批准范围，不携带密钥。无需 `.ncgame` 或用户维护的 `.ncmodule` |
+
+### 怎样判断要不要做成插件
+
+先问项目能否关闭它，再看调用频率和处理的数据量。项目身份、事务、调度和最小宿主始终保留。可选功能由管理器处理版本、授权、依赖和启停。逐帧渲染、物理步进或大量资源处理，即使每帧只调用一次，也由启动时绑定的执行模块直接完成。
+
+### 做一个可选战斗功能时
+
+1. **选择能力。** 项目可以选择是否启用战斗。插件管理器在编辑或启动时解析角色、动画和物理依赖。禁用时检查场景、资产、代码和配置。若对象仍强引用生命值组件，列出对象和引用路径并拒绝禁用，保留原数据。
+2. **绑定与执行。** 启动时绑定运行模块。逐实体伤害直接通过强类型系统、ECS 或批量接口计算。高频循环不查插件、不反射派发、不逐项发消息、不等待同步 IPC。组件、ABI 或任务图变化后重新组合或重启，不热卸载。
+3. **检查实际裁剪。** L1 表示功能已关闭。L2 要核对编译和交付产物。若只启用 Box2D 而 DLL 仍含 Jolt，记录其保留原因。分别核对期望启用、实际激活、类型注册、编译、入包和加载。L3 分发与升级治理后置。
+
+### 一次导出必须回答的四个问题
+
+| 关系 | 需要回答 | 复用的基础 |
+| --- | --- | --- |
+| 插件依赖 | 哪些能力由谁提供，谁先启动，禁用影响谁 | [ExtensionPlan](../managed/Ncma.Extensions/ExtensionPlan.cs) 处理明确给出的集合，M9.1-B 先解析项目选择、能力和依赖，再交给原入口 |
+| 编译引用 | 实际编译并注册了什么，是否还有传递依赖 | [ExtensionComposition](../managed/Ncma.Extensions.Hosting/ExtensionComposition.cs) 最终调用唯一 `CompositionRegistry.Build()` |
+| 任务调度 | 哪个任务能读写什么，如何取得前一阶段的新值 | 由调度图验证访问和前驱，独立于插件激活顺序 |
+| 资源依赖 | 哪些场景、脚本动态资源、着色器和许可必须一起交付 | [资源依赖检查](../managed/Ncma.Scene.Rendering/SceneAssetDependencyClosure.cs)与运行包是基础，M9 增加空缓存 Cook 与发布清单 |
+
+M9 先生成只读导出计划，随后构建运行内容、生成独立 Player、验证暂存包并受控切换发布目录。正式包排除编辑器、MCP、开发 AI、Python 工具、源码和凭据。分阶段交付条件见 [Windows 导出设计](M9_IMPLEMENTATION_PLAN.md)。
+
+**Windows 实现边界。** ProjectModel 固定计划，Editor.Services 负责受限输入、Windows 工具和目标事务，Application.Runtime 负责清单与成品校验。Player 只链接固定的 C# 游戏逻辑和运行模块。冷路径按清单选择 Box2D/Jolt，Box2D 在已提交固定步使用批量接口，角色运动由 Jolt 协调，二者共用一个原生库。动作伤害提交后只累计已落地命中；脚本从 `Context.Services` 读计数并选择音效和存档，不在求解或伤害循环中调用插件。详见[实际使用、限制及验收](M9_WINDOWS.md)。
+
+## 改动入口
+
+| 要修改的行为 | 先读 | 对照用例 |
+| --- | --- | --- |
+| 对象身份、查询或任务权限 | [Entity](../managed/Ncma.Runtime/Entity.cs) · [调度上下文](../managed/Ncma.Runtime/ScheduleContext.cs) | [代次失效](../managed/Ncma.Runtime.Tests/EntityIdentityTests.cs) · [访问权限](../managed/Ncma.Runtime.Tests/SchedulePermissionTests.cs) |
+| 保留 Play 修改 | [差异与命令准备](../managed/Ncma.Editor.Services/EditorRuntimeChanges.Apply.cs) | [停止与写回](../managed/Ncma.Editor.Services.Tests/RuntimeChangeApplyTests.cs) |
+| 场景保存与工作区 | [文件服务](../managed/Ncma.Scene/SceneDocumentFiles.cs) · [操作指南](EDITOR_WORKSPACE_UX.md) | [场景读写](../managed/Ncma.Scene.Tests/Program.cs) · [工作区交互](../managed/Ncma.Editor.Services.Tests/WorkspaceInteractionTests.cs) |
+| 角色动作、UI 制作 | [角色运行组合](../managed/Ncma.Characters/CharacterPlayRuntime.cs) · [独立 UI 工作区](UI_SYSTEM_DESIGN.md) | [动作联合检查](../managed/Ncma.Player.Tests/ActionJointChecks.cs) · [UI 工作区](../managed/Ncma.Editor.Services.Tests/UiWorkbenchTests.cs) |
+| 扩展与交付 | [可信扩展](../managed/Ncma.Editor.App/EditorTrustedExtensions.cs) · [构建说明](BUILDING.md) | [扩展组合](../managed/Ncma.Extensions.Tests/ExtensionCompositionTests.cs) · [Player 运行包](../managed/Ncma.Player.Tests/RuntimePackageChecks.cs) |
+
+这些链接用于定位实现和已有用例。实际测试范围及结论由[对应阶段记录](ROADMAP.md#接下来的验收顺序)确定。

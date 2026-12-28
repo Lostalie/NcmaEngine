@@ -48,7 +48,9 @@ set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
 set(GLFW_LIBRARY_TYPE SHARED CACHE STRING "" FORCE)
 set(GLFW_BUILD_WIN32 ON CACHE BOOL "" FORCE)
-set(USE_MSVC_RUNTIME_LIBRARY_DLL ON CACHE BOOL "" FORCE)
+# Windows game exports must not depend on a machine-wide VC++ redistributable.
+# Use the vendored library switches for GLFW and Jolt as well as /MT for their peers.
+set(USE_MSVC_RUNTIME_LIBRARY_DLL OFF CACHE BOOL "" FORCE)
 add_subdirectory(engine/sdk/glfw EXCLUDE_FROM_ALL)
 
 set(SPDLOG_BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)
@@ -74,7 +76,7 @@ set(ENABLE_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
 set(DEBUG_RENDERER_IN_DEBUG_AND_RELEASE OFF CACHE BOOL "" FORCE)
 set(PROFILER_IN_DEBUG_AND_RELEASE OFF CACHE BOOL "" FORCE)
 set(ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
-set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
+set(USE_STATIC_MSVC_RUNTIME_LIBRARY ON CACHE BOOL "" FORCE)
 add_subdirectory(engine/sdk/JoltPhysics/Build EXCLUDE_FROM_ALL)
 
 # Single numerical physics owner, shared by the transitional C++ callers and new C ABI.
@@ -212,6 +214,14 @@ if(WIN32)
     target_compile_options(NcmaRenderer PRIVATE /W4 /WX /permissive- /utf-8)
     set_target_properties(NcmaRenderer PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/m2/plugins")
 
+    if(MSVC)
+        # Only the shipping DLLs and their static dependencies. Each module retains
+        # ownership of allocations; don't change the editor, tools or test hosts.
+        set_target_properties(glfw NcmaPlatform NcmaText NcmaRenderer NcmaAnimationKernel
+            NcmaPhysics box2d Jolt PROPERTIES
+            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    endif()
+
     # Closed contract references compile from the same source as runtime source APIs.
     # Input shader reflection/shape validation remains mandatory on every admission.
     add_executable(NcmaClosedShaderCompiler tools/renderer-shaders/CompileClosedReferences.cpp)
@@ -246,6 +256,7 @@ if(WIN32)
         DEPENDS NcmaGuiShaderCompiler
             "${_ncma_gui_shader_source}/GuiVertex.hlsl"
             "${_ncma_gui_shader_source}/GuiImage.hlsl"
+            "${_ncma_gui_shader_source}/GuiSceneGrid.hlsl"
         VERBATIM)
     add_custom_target(NcmaGuiShaders DEPENDS "${_ncma_gui_shader_generated}/NcmaGuiDx11Shaders.h")
     add_library(NcmaGuiCore STATIC
@@ -569,6 +580,10 @@ if(NCMA_BUILD_TESTS)
                 "${CMAKE_SOURCE_DIR}/tests/assets/m2/render-legacy-reference.json"
                 "${CMAKE_SOURCE_DIR}" "$<TARGET_FILE:NcmaImportKernel>")
             set_tests_properties(NcmaRenderingTests PROPERTIES TIMEOUT 240 FIXTURES_REQUIRED kernel_reference_image)
+            add_test(NAME NcmaRenderingTests.ShippingContracts COMMAND "${DOTNET_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/managed/Ncma.Rendering.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Rendering.Tests.dll"
+                --shipping-contracts "${CMAKE_SOURCE_DIR}/out/verification/m9/shipping-$<CONFIG>")
+            set_tests_properties(NcmaRenderingTests.ShippingContracts PROPERTIES TIMEOUT 30)
             # Keep build-time Cook/library coverage separately bounded; retain the original rendering deadline.
             # The NcmaRenderingTests prefix includes this case in Build.bat's managed test selection/exclusion.
             add_test(NAME NcmaRenderingTests.PostLibrary COMMAND "${DOTNET_EXECUTABLE}"
@@ -617,6 +632,18 @@ if(NCMA_BUILD_TESTS)
                 --scene-ui-host-tests "${CMAKE_BINARY_DIR}/m2/plugins"
                 "${CMAKE_SOURCE_DIR}/out/verification/m2/scene-ui-host-$<IF:$<CONFIG:Debug>,Debug,Release>")
             set_tests_properties(NcmaRenderingTests.SceneUiHosts PROPERTIES TIMEOUT 180)
+            add_test(NAME NcmaRenderingTests.M9HotPaths COMMAND "${DOTNET_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/managed/Ncma.Rendering.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Rendering.Tests.dll"
+                --m9-hot-paths "${CMAKE_BINARY_DIR}/m2/plugins" "$<TARGET_FILE:NcmaAnimationKernel>"
+                "${CMAKE_SOURCE_DIR}/out/verification/m9/hot-$<IF:$<CONFIG:Debug>,Debug,Release>")
+            set_tests_properties(NcmaRenderingTests.M9HotPaths PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE)
+            foreach(view_case IN ITEMS Flat2D SceneHud Contracts)
+                add_test(NAME NcmaRenderingTests.Export${view_case} COMMAND "${DOTNET_EXECUTABLE}"
+                    "${CMAKE_SOURCE_DIR}/managed/Ncma.Rendering.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Rendering.Tests.dll"
+                    --export-render-tests "${CMAKE_BINARY_DIR}/m2/plugins"
+                    "${CMAKE_SOURCE_DIR}/out/verification/m9/render-${view_case}-$<IF:$<CONFIG:Debug>,Debug,Release>" "${view_case}")
+                set_tests_properties(NcmaRenderingTests.Export${view_case} PROPERTIES TIMEOUT 60)
+            endforeach()
             add_test(NAME NcmaRenderingTests.SceneUiSurfaces COMMAND "${DOTNET_EXECUTABLE}"
                 "${CMAKE_SOURCE_DIR}/managed/Ncma.Rendering.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Rendering.Tests.dll"
                 --scene-ui-surface-tests "${CMAKE_BINARY_DIR}/m2/plugins"
@@ -829,6 +856,89 @@ if(NCMA_BUILD_TESTS)
         add_test(NAME NcmaExtensionTests COMMAND "${DOTNET_EXECUTABLE}"
             "${CMAKE_SOURCE_DIR}/managed/Ncma.Extensions.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Extensions.Tests.dll")
         set_tests_properties(NcmaExtensionTests PROPERTIES TIMEOUT 30 WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+        add_test(NAME NcmaEditorServiceTests.PluginManager COMMAND "${DOTNET_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Editor.Services.Tests.dll"
+            "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m2/plugins" --plugin-manager-tests)
+        set_tests_properties(NcmaEditorServiceTests.PluginManager PROPERTIES TIMEOUT 30)
+        add_test(NAME NcmaEditorServiceTests.PluginOffline COMMAND "${DOTNET_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Editor.Services.Tests.dll"
+            "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m9/plugins-offline" --plugin-offline-tests)
+        set_tests_properties(NcmaEditorServiceTests.PluginOffline PROPERTIES TIMEOUT 30)
+        add_test(NAME NcmaEditorServiceTests.PluginCompileContracts COMMAND "${DOTNET_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Editor.Services.Tests.dll"
+            "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m9/plugin-contracts" --plugin-compile-contracts)
+        set_tests_properties(NcmaEditorServiceTests.PluginCompileContracts PROPERTIES TIMEOUT 30)
+        add_test(NAME NcmaEditorServiceTests.PluginCompileHost COMMAND "${DOTNET_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Editor.Services.Tests.dll"
+            "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m9/plugin-host" --plugin-compile-host)
+        set_tests_properties(NcmaEditorServiceTests.PluginCompileHost PROPERTIES TIMEOUT 120)
+        add_test(NAME NcmaEditorServiceTests.PluginValidation COMMAND "${DOTNET_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Editor.Services.Tests.dll"
+            "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m9/plugin-validation" --plugin-validation-tests)
+        set_tests_properties(NcmaEditorServiceTests.PluginValidation PROPERTIES TIMEOUT 120)
+        add_test(NAME NcmaEditorServiceTests.PluginInstallation COMMAND "${DOTNET_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Editor.Services.Tests.dll"
+            "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m9/plugin-installation" --plugin-installation-tests)
+        set_tests_properties(NcmaEditorServiceTests.PluginInstallation PROPERTIES TIMEOUT 120)
+        add_test(NAME NcmaEditorServiceTests.PluginSelection COMMAND "${DOTNET_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Editor.Services.Tests.dll"
+            "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m9/plugin-selection" --plugin-selection-tests)
+        set_tests_properties(NcmaEditorServiceTests.PluginSelection PROPERTIES TIMEOUT 120)
+        add_test(NAME NcmaEditorServiceTests.PluginWorkflows COMMAND "${DOTNET_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Editor.Services.Tests.dll"
+            "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m9/plugin-workflows" --plugin-workflow-tests)
+        set_tests_properties(NcmaEditorServiceTests.PluginWorkflows PROPERTIES TIMEOUT 120)
+        add_test(NAME NcmaEditorServiceTests.GameExport COMMAND "${DOTNET_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Editor.Services.Tests.dll"
+            "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m9/game-export" --game-export-tests)
+        set_tests_properties(NcmaEditorServiceTests.GameExport PROPERTIES TIMEOUT 120)
+        add_test(NAME NcmaEditorServiceTests.ColdCook COMMAND "${DOTNET_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Editor.Services.Tests.dll"
+            "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m9/cold-cook" --cold-cook-tests)
+        set_tests_properties(NcmaEditorServiceTests.ColdCook PROPERTIES TIMEOUT 120)
+        add_test(NAME NcmaEditorServiceTests.ExportTransaction COMMAND "${DOTNET_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/$<IF:$<CONFIG:Debug>,Debug,Release>/net8.0/Ncma.Editor.Services.Tests.dll"
+            "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m9/transactions" --export-transaction-tests)
+        set_tests_properties(NcmaEditorServiceTests.ExportTransaction PROPERTIES TIMEOUT 120)
+        if(WIN32)
+            # Read-only source for the allow-listed native DLLs, cooked shaders,
+            # import worker and notices. These tests never deploy an Editor.
+            set(NCMA_M9_RUNTIME_ASSETS "${CMAKE_SOURCE_DIR}/out/bin" CACHE PATH "Prepared runtime resources for M9 export")
+            set(NCMA_M9_OFFLINE_FEED "cache" CACHE STRING "Flat offline nupkg folder or cache for M9 self-contained tests")
+            option(NCMA_M9_LONG_TESTS "Run the Release one-hour relocated real player (M9 acceptance)" OFF)
+            if(NCMA_M9_LONG_TESTS)
+                add_test(NAME NcmaWindowsGame.Soak CONFIGURATIONS Release COMMAND "${DOTNET_EXECUTABLE}"
+                    "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/Release/net8.0/Ncma.Editor.Services.Tests.dll"
+                    "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m9" --windows-game-soak SelfContained ActionBoth
+                    "${CMAKE_SOURCE_DIR}/managed/Ncma.Player.App/bin/Release/net8.0"
+                    "${CMAKE_SOURCE_DIR}/managed/Ncma.CodeGen/bin/Release/netstandard2.0"
+                    "${NCMA_M9_RUNTIME_ASSETS}" "${NCMA_M9_OFFLINE_FEED}")
+                set_tests_properties(NcmaWindowsGame.Soak PROPERTIES TIMEOUT 4800 RUN_SERIAL TRUE LABELS "M9;WindowsProduct;Long")
+            endif()
+            set(_m9cfg "$<IF:$<CONFIG:Debug>,Debug,Release>")
+            foreach(_mode IN ITEMS FrameworkDependent SelfContained)
+                # Rebuild the test game, then run only the isolated startup refusals.
+                # The incompatible native fixture is never part of an SDK or shipping archive.
+                set(_refusal "NcmaWindowsGame.${_mode}.Refusals")
+                add_test(NAME "${_refusal}" COMMAND "${DOTNET_EXECUTABLE}"
+                    "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/${_m9cfg}/net8.0/Ncma.Editor.Services.Tests.dll"
+                    "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m9" --windows-game-refusals "${_mode}" Flat
+                    "${CMAKE_SOURCE_DIR}/managed/Ncma.Player.App/bin/${_m9cfg}/net8.0"
+                    "${CMAKE_SOURCE_DIR}/managed/Ncma.CodeGen/bin/${_m9cfg}/netstandard2.0"
+                    "${NCMA_M9_RUNTIME_ASSETS}" "${NCMA_M9_OFFLINE_FEED}")
+                set_tests_properties("${_refusal}" PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE LABELS "M9;WindowsProduct;Negative")
+                foreach(_sample IN ITEMS Flat FlatBox Action ActionBoth)
+                    set(_name "NcmaWindowsGame.${_mode}.${_sample}")
+                    add_test(NAME "${_name}" COMMAND "${DOTNET_EXECUTABLE}"
+                        "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/${_m9cfg}/net8.0/Ncma.Editor.Services.Tests.dll"
+                        "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m9" --windows-game-tests "${_mode}" "${_sample}"
+                        "${CMAKE_SOURCE_DIR}/managed/Ncma.Player.App/bin/${_m9cfg}/net8.0"
+                        "${CMAKE_SOURCE_DIR}/managed/Ncma.CodeGen/bin/${_m9cfg}/netstandard2.0"
+                        "${NCMA_M9_RUNTIME_ASSETS}" "${NCMA_M9_OFFLINE_FEED}")
+                    set_tests_properties("${_name}" PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE LABELS "M9;WindowsProduct")
+                endforeach()
+            endforeach()
+        endif()
         if(WIN32)
             foreach(_ncma_extension_variant IN ITEMS extensions ai-extensions)
                 set(_ncma_extension_root "${CMAKE_BINARY_DIR}/m8-5-${_ncma_extension_variant}/bin")

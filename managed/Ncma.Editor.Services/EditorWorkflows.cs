@@ -7,7 +7,10 @@ using Ncma.Editor.Transport;
 namespace Ncma.Editor.Services;
 
 public sealed record WorkflowRegistryReview(Guid Session, ulong Generation, Guid Catalog, Guid Endpoint,
-    ulong AudienceEpoch, Guid[] Audience, string Registry, string Fingerprint);
+    ulong AudienceEpoch, Guid[] Audience, string Registry, string Fingerprint)
+{
+    public WorkflowPluginSource? Plugins { get; init; }
+}
 // Authoring clock, not a file hash/scan or a resource/file permission grant.
 public readonly record struct WorkflowAssetSource(Guid ProjectId, ulong Generation, ulong Revision);
 public sealed record WorkflowReview(Guid WorkflowId, EditorViewStamp Stamp, Guid Connection, string Plan,
@@ -15,6 +18,7 @@ public sealed record WorkflowReview(Guid WorkflowId, EditorViewStamp Stamp, Guid
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public WorkflowAssetSource? Assets { get; init; }
+    public WorkflowPluginSource? Plugins { get; init; }
 }
 public sealed record WorkflowReceipt(Guid StepId, Guid RequestId, string Capability, string Status, string Code,
     bool Changed, ulong ExecutionRevision, string ResultHash, bool AssertionPassed);
@@ -35,6 +39,7 @@ public sealed partial class EditorWorkflows : IEditorRequestMonitor
         internal readonly int Deadline = deadline, Budget = budget;
         internal EditorViewStamp Stamp = stamp;
         internal WorkflowAssetSource? Assets;
+        internal WorkflowPluginSource? Plugins;
         internal string Text = text, Hash = Digest(text), Status = "proposed";
         internal int Index, Repairs;
         internal long Started, Approved;
@@ -57,6 +62,7 @@ public sealed partial class EditorWorkflows : IEditorRequestMonitor
     private long _visibleAt;
     private bool _closed;
     private static readonly HashSet<string> Supported = new(StringComparer.Ordinal) {
+        PluginCapability,
         "ncma.scene.inspect", "ncma.scene.object.inspect", "ncma.scene.validate", "ncma.scene.transaction",
         "ncma.assets.list", "ncma.assets.inspect", "ncma.assets.validate", "ncma.ui.document.commit",
         "ncma.animgraph.inspect", "ncma.animgraph.validate", "ncma.animgraph.bones", "ncma.animgraph.propose",
@@ -65,7 +71,7 @@ public sealed partial class EditorWorkflows : IEditorRequestMonitor
     internal EditorWorkflows(EditSession edit, TimeProvider? time, Func<WorkflowAssetSource>? assetSource)
     {
         _edit = edit; _time = time ?? TimeProvider.System; _assetSource = assetSource;
-        edit.RegisterInspection(WorkflowSchemas.Descriptor(), Invoke);
+        edit.RegisterInspections([(WorkflowSchemas.Descriptor(), Invoke), (WorkflowSchemas.Plugins(), InvokePlugin)]);
     }
     private static bool UsesAssets(Step[] steps) => steps.Any(s => s.Capability.StartsWith("ncma.assets.", StringComparison.Ordinal) ||
         s.Capability.StartsWith("ncma.animgraph.", StringComparison.Ordinal) || s.Capability == "ncma.ui.document.commit");
@@ -73,7 +79,7 @@ public sealed partial class EditorWorkflows : IEditorRequestMonitor
     private bool AssetsCurrent(Plan plan) => plan.Assets is not { } expected || expected == ReadAssets();
     public void Bind(EditorEndpoint? endpoint)
     {
-        Verify(); Revoke(); _caller = Guid.Empty; _endpoint = endpoint;
+        Verify(); Revoke(); _pluginBinding = null; _caller = Guid.Empty; _endpoint = endpoint;
     }
     public void Close() { Verify(); Revoke(); _closed = true; _caller = Guid.Empty; }
     private void Verify() { _edit.Document.VerifyAccess(); if (_closed) throw new EditRejectedException("workflow_closed"); }
@@ -94,7 +100,7 @@ public sealed partial class EditorWorkflows : IEditorRequestMonitor
         string registry = JsonSerializer.Serialize(descriptors.Select(d => new { d.Name, d.Description, risk = d.Risk.ToString(),
             inputHash = Digest(d.InputSchema.GetRawText()), outputHash = Digest(d.OutputSchema.GetRawText()) }), Wire.Json);
         var r = new WorkflowRegistryReview(_edit.SessionId, _edit.DocumentGeneration, _edit.BehaviourCatalogGeneration,
-            view.InstanceId, endpoint.AudienceRevision, audience, registry, "");
+            view.InstanceId, endpoint.AudienceRevision, audience, registry, "") { Plugins = PluginSource };
         return r with { Fingerprint = Fingerprint(r) };
     }
     public WorkflowRegistryReview CaptureRegistry() { Idle(); return Registry(); }
@@ -107,7 +113,7 @@ public sealed partial class EditorWorkflows : IEditorRequestMonitor
     }
     public void Revoke()
     {
-        Verify(); _visibility = null;
+        Verify(); _visibility = null; _suggestion = null; _pluginInvocation = null;
         foreach (var p in _plans.Values) if (p.Status is "approved" or "proposed" or "failed") Stop(p, "revoked");
         foreach (var p in _plans.Values) p.Scope = null;
     }
@@ -129,7 +135,7 @@ public sealed partial class EditorWorkflows : IEditorRequestMonitor
         Idle(); var p = Find(id); Refresh(p);
         if (p.Status != "proposed" || p.Stamp != Stamp) throw new EditRejectedException("workflow_review_unavailable");
         var scope = Registry(); if (!scope.Audience.Contains(p.Connection)) throw new EditRejectedException("workflow_connection_revoked");
-        var r = new WorkflowReview(id, p.Stamp, p.Connection, p.Text, p.Hash, "") { Assets = p.Assets };
+        var r = new WorkflowReview(id, p.Stamp, p.Connection, p.Text, p.Hash, "") { Assets = p.Assets, Plugins = p.Plugins };
         return r with { Fingerprint = Fingerprint(new { review = r, scope = scope.Fingerprint }) };
     }
     public void Approve(WorkflowReview review, string fingerprint, bool reviewed)
@@ -170,7 +176,7 @@ public sealed partial class EditorWorkflows : IEditorRequestMonitor
         if (p.Status is "completed" or "cancelled" or "revoked" or "expired" or "conflict") return;
         // A project refresh can advance this clock WITHOUT changing Edit.Revision.
         // Latch conflict even before approval; never adopt an unrelated new source.
-        if (!AssetsCurrent(p)) { Stop(p, "conflict"); return; }
+        if (!AssetsCurrent(p) || p.Plugins is not null && p.Plugins != PluginSource) { Stop(p, "conflict"); return; }
         if (p.Scope is null) return;
         if (!ScopeCurrent(p.Scope)) Stop(p, "revoked");
         else if (!Fresh(p.Started, p.Deadline) || !Fresh(p.Approved, 60)) Stop(p, "expired");
@@ -197,8 +203,9 @@ public sealed partial class EditorWorkflows : IEditorRequestMonitor
     }
     public string? Before(Guid connection, CapabilityRequest request)
     {
-        Verify(); _caller = Guid.Empty;
+        Verify(); _caller = Guid.Empty; _pluginInvocation = null;
         if (!_tickets.TryGetValue(request.RequestId, out var ticket)) {
+            if (request.Capability == PluginCapability) return "plugin_ticket_required";
             if (request.Capability == Capability) _caller = connection;
             return null;
         }
@@ -207,13 +214,14 @@ public sealed partial class EditorWorkflows : IEditorRequestMonitor
             if (ticket.Fingerprint != Fingerprint(request)) return "workflow_ticket_mismatch";
             if (p.Ticket?.RequestId != request.RequestId) return "workflow_step_recorded";
             AuditCapacity(p); // Reserve the bounded receipt slot before original execution.
+            if (request.Capability == PluginCapability) _pluginInvocation = p;
             return null;
         }
         catch (EditRejectedException e) { return e.Code; }
     }
     public void After(Guid connection, CapabilityRequest request, CapabilityResult result)
     {
-        Verify(); _caller = Guid.Empty;
+        Verify(); _caller = Guid.Empty; _pluginInvocation = null;
         if (!_tickets.TryGetValue(request.RequestId, out var ticket)) return;
         var p = ticket.Plan;
         if (p.Ticket?.RequestId != request.RequestId || p.Connection != connection) throw new InvalidOperationException("Workflow receipt identity changed.");
@@ -236,6 +244,7 @@ public sealed partial class EditorWorkflows : IEditorRequestMonitor
         } else p.Status = "failed";
         Record(p, WorkflowAuditKind.Receipt, step.Id, request.RequestId, ticket.Fingerprint,
             receipt: p.Receipts[^1], expected: expectedSource, expectedAssets: expectedAssets);
+        if (assertion && step.Capability == PluginCapability) RecordPluginSuggestion(p, request);
     }
     private static bool Meets(string expectation, JsonElement data) => expectation switch {
         "success" => true,
@@ -253,7 +262,9 @@ public sealed partial class EditorWorkflows : IEditorRequestMonitor
             if (_plans.Count >= MaxPlans) throw new EditRejectedException("workflow_plan_budget");
             var plan = input.GetProperty("plan"); var parsed = Parse(plan); if (_plans.ContainsKey(parsed.Id)) throw new EditRejectedException("workflow_id_reused");
             var p = new Plan(parsed.Id, caller, parsed.Steps, parsed.Deadline, parsed.Budget, Stamp, plan.GetRawText()) {
-                Assets = UsesAssets(parsed.Steps) ? ReadAssets() : null };
+                Assets = UsesAssets(parsed.Steps) ? ReadAssets() : null,
+                Plugins = parsed.Steps.Any(s => s.Capability == PluginCapability)
+                    ? PluginSource ?? throw new EditRejectedException("plugin_not_visible") : null };
             RecordPlan(p, WorkflowAuditKind.Proposed);
             _plans.Add(p.Id, p); return View(p);
         }
@@ -297,6 +308,7 @@ public sealed partial class EditorWorkflows : IEditorRequestMonitor
             if (expectation != "success" && !(expectation == "valid" && capability is "ncma.scene.validate" or "ncma.assets.validate" or "ncma.animgraph.validate") &&
                 !(expectation == "passed" && capability == "ncma.animgraph.sequence.run")) throw new EditRejectedException("workflow_expectation_invalid");
             var value = row.GetProperty("input"); ValidateInput(value);
+            if (capability == PluginCapability) ValidatePluginInput(value, steps.Count == rows.GetArrayLength() - 1);
             if (expectation == "passed" && (!value.TryGetProperty("section", out var section) || section.GetString() != "summary")) throw new EditRejectedException("workflow_summary_required");
             steps.Add(new(id, capability, value.Clone(), expectation));
         }

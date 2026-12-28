@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 2,
+  "profileId": "low-spec",
+  "purpose": "LowSpec",
+  "referenceProfile": "release",
+  "scenes": [
+    "Scenes/Main.ncmascene"
+  ],
+  "dynamicAssets": [
+    "Assets/Common/Title.txt",
+    "Assets/Full/Epilogue.txt"
+  ]
+}

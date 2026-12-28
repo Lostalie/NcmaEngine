@@ -47,14 +47,30 @@ public sealed partial class ScriptCatalogService : IDisposable
     private Guid _generation;
     private bool _disposed, _busy;
     private int _leases;
+    private int _fixedLeases;
+    // Export Play is pinned. Existing editor consumers still permit a controlled reload.
+    public IDisposable AcquireFixedLease(ScriptBindingClosure closure)
+    {
+        RequireCurrent(closure);
+        var lease = new CatalogLease(this, true);
+        _fixedLeases = checked(_fixedLeases + 1);
+        return lease;
+    }
     public IDisposable AcquireLease()
     {
         Verify(); _leases = checked(_leases + 1); return new CatalogLease(this);
     }
-    private sealed class CatalogLease(ScriptCatalogService owner) : IDisposable
+    private sealed class CatalogLease(ScriptCatalogService owner, bool fixedBinding = false) : IDisposable
     {
         private bool _released;
-        public void Dispose() { owner.Verify(); if (_released) return; owner._leases--; _released = true; }
+        public void Dispose()
+        {
+            owner.Verify();
+            if (_released) return;
+            if (fixedBinding) owner._fixedLeases--;
+            else owner._leases--;
+            _released = true;
+        }
     }
     private void Verify()
     {
@@ -102,6 +118,30 @@ public sealed partial class ScriptCatalogService : IDisposable
             var context = _context; _context = null; context?.Unload();
         }
     }
+    // Shipping-only composition path. Assemblies are supplied by the statically
+    // linked host, never by a filename or type name from a content manifest.
+    public void InstallLinked(params Assembly[] assemblies)
+    {
+        Verify();
+        ArgumentNullException.ThrowIfNull(assemblies);
+        if (_generation != Guid.Empty || _context is not null || _candidates.Count != 0 || _leases != 0 || _fixedLeases != 0 ||
+            assemblies.Length is 0 or > 128 || assemblies.Distinct().Count() != assemblies.Length ||
+            assemblies.Any(a => a is null || a.IsDynamic || AssemblyLoadContext.GetLoadContext(a) != AssemblyLoadContext.Default))
+            throw new InvalidOperationException("Linked scripts require an empty catalog and fixed host assemblies.");
+        _busy = true;
+        try
+        {
+            var candidates = assemblies.SelectMany(a => a.GetTypes())
+                .Where(t => typeof(Behaviour).IsAssignableFrom(t) && !t.IsAbstract && !t.ContainsGenericParameters)
+                .OrderBy(t => t.FullName, StringComparer.Ordinal).Take(4097).ToArray();
+            if (candidates.Length > 4096 || candidates.Select(t => t.FullName).Distinct(StringComparer.Ordinal).Count() != candidates.Length)
+                throw new InvalidOperationException("Linked behaviour catalog is ambiguous or exceeds its budget.");
+            _types = candidates.Select(DescribeType).ToArray();
+            _generation = Guid.NewGuid();
+        }
+        finally { _busy = false; }
+    }
+
     public Candidate LoadCandidate(string assemblyPath)
     {
         Verify();
@@ -125,6 +165,7 @@ public sealed partial class ScriptCatalogService : IDisposable
     public void CommitCandidate(Candidate candidate)
     {
         Verify(); candidate.Verify();
+        if (_fixedLeases != 0) throw new InvalidOperationException("Stop fixed Play before replacing its script catalog.");
         if (!ReferenceEquals(candidate._owner, this)) throw new ArgumentException("Foreign catalog candidate.");
         var previous = _context;
         _context = candidate._context; _types = candidate._types; _generation = Guid.NewGuid();
@@ -140,7 +181,7 @@ public sealed partial class ScriptCatalogService : IDisposable
     public void Clear()
     {
         Verify();
-        if (_leases != 0) throw new InvalidOperationException("Stop all catalog consumers before unloading.");
+        if (_leases != 0 || _fixedLeases != 0) throw new InvalidOperationException("Stop all catalog consumers before unloading.");
         foreach (var candidate in _candidates.ToArray()) candidate.Dispose();
         _types = []; _generation = Guid.Empty;
         var context = _context; _context = null; context?.Unload();

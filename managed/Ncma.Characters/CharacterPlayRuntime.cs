@@ -19,6 +19,7 @@ public sealed partial class CharacterPlayRuntime : IDisposable, IWorldSystem, IC
     private readonly RootMotionSet _roots;
     private readonly GraphRootMotionSet _graphRoots;
     private readonly ActionController _actions;
+    private readonly ICommittedCombatSink? _combatSink;
     private Domain? _domain;
     private bool _disposed;
     private sealed record Binding(Guid Id, CharacterData? Character, BoxColliderData? Box);
@@ -30,12 +31,13 @@ public sealed partial class CharacterPlayRuntime : IDisposable, IWorldSystem, IC
         var startup = play.Scene.CaptureSnapshot();
         CharacterComponents.RequireComposition(startup);
         if (!CharacterComponents.HasPhysics(startup)) return null;
-        if (!physics.Enabled) throw new ArgumentException("Scene physics bindings require explicit physicsEnabled=true.");
+        if (!physics.CharacterSupport) throw new ArgumentException("Scene physics bindings require Jolt and character support.");
         return new(play, physics, assets,profile,animators);
     }
     private CharacterPlayRuntime(PlaySession play, PhysicsService physics, PreparedSceneAssetLease? assets,bool profile, SceneAnimatorRuntime? animators)
     {
         _play = play;_profileEnabled=profile;
+        _combatSink = play.Services as ICommittedCombatSink;
         _roots=new(play.Scene.World,assets);
         try{_graphRoots=new(play.Scene.World,assets,animators,128-_roots.TrackCount,262144-_roots.RetainedKeyCount);try{_actions=new(play.Scene.World,_roots);}catch{_graphRoots.Dispose();throw;}}catch{_roots.Dispose();throw;}
         _bindings = SceneStartupEntities.EitherByUuid<CharacterData, BoxColliderData>(play.Scene.World)
@@ -107,7 +109,16 @@ public sealed partial class CharacterPlayRuntime : IDisposable, IWorldSystem, IC
         }
         _preparationMs=ProfileElapsed(preparation);
     }
-    public void StepCommitted(World world,double h){long start=ProfileTime;_roots.Commit(world,h);_graphRoots.Commit(world);_actions.Commit(world);_commitMs=ProfileElapsed(start);_profileTick=world.Tick;}
+    public void StepCommitted(World world,double h)
+    {
+        long start=ProfileTime;
+        _roots.Commit(world,h);
+        _graphRoots.Commit(world);
+        _actions.Commit(world);
+        if (_combatSink != null && !_actions.Committed.IsEmpty) _combatSink.ObserveCommitted(_actions.Committed);
+        _commitMs=ProfileElapsed(start);
+        _profileTick=world.Tick;
+    }
     private void StageCombat(MovementStepStamp stamp,ReadOnlySpan<NumericMovementResult> results)
     {
         if(stamp.SessionId!=_play.SessionId||stamp.WorldId!=_play.Scene.World.Identity||stamp.FromTick!=_play.Tick)throw new InvalidOperationException("Combat stamp mismatch.");

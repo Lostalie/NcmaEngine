@@ -71,17 +71,34 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
     public GuiFrame Frame => _frame;
     public string LastMessage => _messages.LastOrDefault() ?? "";
     public (float X, float Y, float Width, float Height) Viewport { get; private set; }
-    internal bool SceneHudInputAllowed => !_showWorkflows && !_showExtensions && !AiAuthoringModal && !UiWorkspaceActive && !GraphWorkspaceActive && _activeMenu < 0 && !_showPreferences && !_showSceneFiles && !_showKeepPlay && _layoutBefore is null;
+    internal bool SceneHudInputAllowed => !_showWorkflows && !_showExtensions && !AiAuthoringModal && !UiWorkspaceActive && !GraphWorkspaceActive && _activeMenu < 0 && !_showPreferences && !WorkspaceDialogOpen && !_toolsOverlay && !_showKeepPlay && _layoutBefore is null;
     public SceneObjectData? Selected => _page?.Selected;
     public Guid SceneCamera { get; private set; }
     private bool _refreshRenderAssets;
     public bool ConsumeRenderAssetRefresh() { bool pending=_refreshRenderAssets; _refreshRenderAssets=false; return pending; }
-    public void SelectStartupCamera(Guid? camera) => SceneCamera=camera??Guid.Empty;
+    public void SelectStartupCamera(Guid? camera)
+    {
+        SceneCamera = _lastSceneCamera = camera ?? Guid.Empty;
+        _cameraDocument = workspace.Stamp.Generation;
+        _pickScene = null;
+    }
     private string[] _renderDiagnostics=[];
     public void ShowRenderDiagnostics(IReadOnlyList<Ncma.Scene.Rendering.SceneRenderDiagnostic>? diagnostics) {
         _renderDiagnostics=diagnostics?.Take(4).Select(d=>$"Render: {d.Code}; object={d.ObjectId}; asset={d.AssetId}").ToArray()??[];
     }
-    public void CancelInteraction() { if(_layoutBefore is not null){_layout=_layoutBefore;_layoutBefore=null;}CancelGraph();CancelUi();CancelEnvironmentReview();CancelPostReview();ClearKeepPlayReview();workspace.CancelDraft(); _jsonEdit = null; _activeMenu = -1; _generation = checked(_generation + 1); }
+    public void CancelInteraction()
+    {
+        _focusRequest = null;
+        _cameraDrag = 0;
+        _dismissOnRelease = false;
+        if(_layoutBefore is not null){_layout=_layoutBefore;_layoutBefore=null;}
+        CancelGraph();CancelUi();CancelEnvironmentReview();CancelPostReview();ClearKeepPlayReview();
+        workspace.CancelDraft();
+        _jsonEdit=null;
+        _activeMenu=-1;
+        _toolsOverlay=false;
+        _generation=checked(_generation+1);
+    }
     private static string BoundMessage(string message, int limit) {
         if (message.Length <= limit) return message;
         if (char.IsHighSurrogate(message[limit - 1])) limit--;
@@ -89,6 +106,15 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
     }
     private void Record(string message)
     {
+        Feedback(message switch
+        {
+            _ when message.Contains("font lacks required shaped glyphs",StringComparison.OrdinalIgnoreCase)
+                => "字体缺少所需字形，请在 UI 资源中添加支持该文字的字体",
+            "ui_document_conflict" => "UI 文件已被外部修改，请重新打开并核对内容",
+            "ui_review_stale" or "ui_review_stale_or_busy" => "文件状态已变化，请重新审阅",
+            "stale_view" or "revision_conflict" => "场景已更新，请检查当前选择并重试",
+            _ => "操作未完成  " + message
+        }, true);
         _messages.Enqueue(BoundMessage(message, 512));
         while (_messages.Count > 16) _messages.Dequeue();
         if(log is not null) {
@@ -99,8 +125,11 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
     private void Add(GuiItemKind kind, ulong high, ulong low, string label, ActionView? action = null,
         string value = "", double number = 0, double min = 0, double max = 0, bool enabled = true)
     {
-        if(workspaceStyle)label=WorkspaceLabel(label);
+        if (workspaceStyle && action is { Kind: not ("select" or "asset_select" or "ui_select") })
+            label = WorkspaceLabel(label);
         if (action is not null && !MeasurementActionAllowed(action.Kind)) enabled = false;
+        if (kind == GuiItemKind.Text && enabled && _focusRequest == (high,low))
+            min = max = (int)(min == (int)Visual.Search ? Visual.FocusSearch : Visual.FocusText);
         int labelLength = Encoding.UTF8.GetByteCount(label), valueLength = Encoding.UTF8.GetByteCount(value);
         if (labelLength > 4096 || valueLength > 1023 || _items.Count >= 8192 || _text.Count + labelLength + valueLength + (_items.Count+1)*96 > 2*1024*1024)
             throw new ArgumentException("Editor view budget exceeded.");
@@ -116,9 +145,9 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
         Encoding.UTF8.GetBytes(value.AsSpan(), text.Slice(valueOffset, valueLength));
         _items.Add(item); if (action is not null) _actions.Add((high, low), action);
     }
-    private void Panel(ulong id, string label, float x, float y, float width, float height, string headerStatus = "")
+    private void Panel(ulong id, string label, float x, float y, float width, float height, string headerStatus = "", Visual visual = Visual.Default)
     {
-        Add(GuiItemKind.PanelBegin, 1, id, label, value:headerStatus);
+        AddStyled(GuiItemKind.PanelBegin, 1, id, label, value:headerStatus, visual:visual);
         var item = _items[^1]; item.Rect[0] = x; item.Rect[1] = y; item.Rect[2] = Math.Max(1, width); item.Rect[3] = Math.Max(1, height); _items[^1] = item;
     }
     private void End() => Add(GuiItemKind.PanelEnd, 0, 0, "");
@@ -145,19 +174,43 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
     public GuiFrame Build(ulong frameId, uint width, uint height)
     {
         workspace.Owner.WorkflowJobs?.Pump(); // independent of panel visibility; no automatic launch/close
+        _pluginSession?.PumpCompilation();
         if (!_preferencesLoaded) {
             _pendingPreferences=preferences?.Current;
-            if(_pendingPreferences is not null) {_path=_pendingPreferences.LastScenePath;_fbxPath=_pendingPreferences.LastFbxPath;}
+            if(_pendingPreferences is not null) {if(!workspaceStyle)_path=_pendingPreferences.LastScenePath;_fbxPath=_pendingPreferences.LastFbxPath;}
             _preferencesLoaded=true;
         }
-        _page = workspace.Capture(_offset);
-        if (_offset > 0 && _offset >= _page.Total) { _offset = Math.Max(0, (_page.Total - 1) / 32 * 32); _page = workspace.Capture(_offset); }
+        if (workspaceStyle && _lastDocument != workspace.Stamp.Generation)
+        {
+            _objectSearch = ""; _offset = 0;
+            _path = CurrentPathField(); _discardConfirmed = false;
+            if (_cameraDocument != workspace.Stamp.Generation) SelectStartupCamera(null);
+        }
+        _page = workspace.CaptureObjects(_objectSearch, _offset, 32, out int matches);
+        if (_offset > 0 && _offset >= matches)
+        {
+            _offset = Math.Max(0, (matches - 1) / 32 * 32);
+            _page = workspace.CaptureObjects(_objectSearch, _offset, 32, out matches);
+        }
         var catalog = workspace.Owner.Catalog.Snapshot;
         if (_lastRevision != _page.Stamp.Revision || _lastDocument != _page.Stamp.Generation || _lastSelection != _page.State.Selection || _lastCatalog != catalog.Generation)
         {
             if (_lastSelection != _page.State.Selection || _lastDocument != _page.Stamp.Generation)
-            { _componentOffset = 0; _bindingOffset = 0; _exportOffsets.Clear(); _jsonPageOffsets.Clear(); _jsonEdit = null; }
+            {
+                _componentOffset = 0; _bindingOffset = 0; _exportOffsets.Clear(); _jsonPageOffsets.Clear(); _jsonEdit = null; _showObjectIdentity = false;
+                _collapsedComponents.Clear();
+                _lockedTransformAxes = 0;
+            }
+            if (_lockedTransformAxes != 0 && _page.Selected?.Components.Any(c => c.TypeId == TransformData.Generated.TypeId) != true)
+                _lockedTransformAxes = 0;
             var document = workspace.Owner.Document;
+            if (workspaceStyle && _lastRevision!=ulong.MaxValue && SceneCamera!=Guid.Empty &&
+                workspace.Owner.Play is null && !CanReturnToSceneCamera())
+            {
+                SceneCamera=Guid.Empty;
+                _pickScene=null;
+                Feedback("场景相机已不可用，已切换到独立浏览相机",true);
+            }
             if (_rowDocument != document.SessionId || _rowRevision != document.Revision)
             {
                 foreach (var id in _rowIds.Keys.Where(id => !document.ContainsObject(id)).ToArray()) _rowIds.Remove(id);
@@ -174,24 +227,24 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
         else if(header)Toolbar(w);
         if(workspaceStyle&&_uiMode&&_ui is not null)return BuildUi(frameId);
         if(workspaceStyle&&_graphMode&&_graphAuthor is not null)return BuildGraphEditor(frameId);
-        // User-approved slice changes only the header. Preserve side/status/viewport geometry,
-        // existing preference field meanings and the remaining scene controls below the header.
         ulong labelId = 10000;
-        if(!workspaceStyle||_showSceneFiles){
+        if(!workspaceStyle){
             BuildSceneFileControls(_page, w, toolbar, header, writable, ref labelId);
         }
-        if(workspaceStyle)Region(2,"场景对象",_geometry.Objects);
-        else Panel(2, "GameObjects (flat list)", 0, toolbar, side, h - toolbar);
-        if(workspaceStyle)Add(GuiItemKind.Text,24,50,"搜索对象",new("workspace_search"),value:_objectSearch);
-        Button(8, "+ GameObject", "create", writable);
-        Button(9, "Previous page", "previous", _offset > 0); Line(); Button(10, "Next page", "next", _offset + 32 < _page.Total);
-        Add(GuiItemKind.Label, 3, labelId++, $"Objects: {_page.Total}; page {_offset / 32 + 1}");
+        if (workspaceStyle) ObjectBrowser(ref labelId, matches, writable);
+        else
+        {
+            Panel(2, "GameObjects (flat list)", 0, toolbar, side, h - toolbar);
+            Button(8, "+ GameObject", "create", writable);
+            Button(9, "Previous page", "previous", _offset > 0); Line(); Button(10, "Next page", "next", _offset + 32 < _page.Total);
+            Add(GuiItemKind.Label, 3, labelId++, $"Objects: {_page.Total}; page {_offset / 32 + 1}");
+        }
         foreach (var row in _page.Rows)
         {
-            if(workspaceStyle&&_objectSearch.Length>0&&!row.Name.Contains(_objectSearch,StringComparison.OrdinalIgnoreCase))continue;
             if (!_rowIds.TryGetValue(row.Id, out ulong low)) _rowIds.Add(row.Id, low = checked(++_nextRowId));
-            Add(GuiItemKind.Button, 4, low, (_page.State.Selection == row.Id ? "> " : "") + row.Name,
-                new("select", row.Id));
+            bool selectedRow = _page.State.Selection == row.Id;
+            AddStyled(GuiItemKind.Button, 4, low, !workspaceStyle && selectedRow ? "> " + row.Name : row.Name,
+                new("select", row.Id), visual: selectedRow ? Visual.ObjectSelected : Visual.ObjectRow);
         }
         if(!workspaceStyle)BuildAssets(ref labelId,writable);
         End();
@@ -201,10 +254,21 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
         {
             BuildSelectedInspector(selected, catalog, writable, ref labelId);
         }
+        else if (workspaceStyle)
+        {
+            Note(ref labelId, "未选择对象", Visual.Heading);
+            Note(ref labelId, "在对象列表或视口中选择对象，即可查看和编辑属性。");
+        }
         End();
         float center = Math.Max(1, w - 2 * side);
         if(!workspaceStyle)Viewport = (side+8, toolbar + Math.Min(220, h - toolbar)+28, Math.Max(1,center-16), Math.Max(1, h - toolbar - 256));
-        if(workspaceStyle){Region(92,"资源浏览器",_geometry.Assets);BuildAssets(ref labelId,writable);End();Region(4,"控制台",_geometry.Console);}
+        if(workspaceStyle)
+        {
+            Region(92,"资源浏览器",_geometry.Assets, _assetWorkflow is null ? "" : $"{_assetWorkflow.Count} 项");
+            BuildAssets(ref labelId,writable);
+            End();
+            Region(4,"控制台",_geometry.Console, preferences?.Current.ShowConsole == false ? "日志已隐藏" : "");
+        }
         else Panel(4, "Play / Status / Console", side, toolbar, center, Math.Min(220, h - toolbar));
         if(!workspaceStyle){
         Button(14, "Play", "start", _page.Play is null && !_page.State.HistoryInvalidated);
@@ -224,9 +288,10 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
         if(projectRoot is not null) { Line(); Add(GuiItemKind.Button,14,3,"Refresh render assets",new("render_refresh")); }
         BuildBrowserControls();
         }
-        Add(GuiItemKind.Label,3,labelId++,SceneCamera==Guid.Empty?"Independent browser camera / scene static PBR":"Scene camera: "+SceneCamera.ToString("D"));
+        if (!workspaceStyle || SceneCamera != Guid.Empty)
+            Add(GuiItemKind.Label,3,labelId++,SceneCamera==Guid.Empty?"Independent browser camera / scene static PBR":"Scene camera: "+SceneCamera.ToString("D"));
         if (transientSceneMeasurement) Add(GuiItemKind.Label,3,labelId++,"AI 场景诊断：仅内存编辑；不保存、不运行游戏；关闭后丢弃编辑。模型外发仍需逐次批准。");
-        foreach(string diagnostic in _renderDiagnostics) Add(GuiItemKind.Label,3,labelId++,diagnostic);
+        foreach(string diagnostic in _renderDiagnostics) AddStyled(GuiItemKind.Label,3,labelId++,diagnostic,visual:Visual.Warning);
         if (_page.Play is { } play)
         {
             Add(GuiItemKind.Label, 3, labelId++, $"{play.State} tick={play.Tick} alpha={play.InterpolationAlpha:F3} dropped={play.TotalDroppedSeconds:F4}");
@@ -234,7 +299,8 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
             if (play.Fault is { } fault) Add(GuiItemKind.Label, 3, labelId++, $"FAULT {fault.Phase}: {fault.Message}; attempted tick={fault.AttemptTick}; object={fault.ObjectId}; binding={fault.BindingId}; type={fault.TypeName}");
         }
         if (_page.State.HistoryInvalidated) Add(GuiItemKind.Label, 3, labelId++, "History invalidated by external mutation; restart/reopen required.");
-        if(preferences?.Current.ShowConsole!=false) {
+        if (workspaceStyle) WorkspaceConsole(ref labelId);
+        else if(preferences?.Current.ShowConsole!=false) {
             foreach (string message in _messages) Add(GuiItemKind.Label, 3, labelId++, message);
             if(log is not null) {
                 if(_logSequence!=log.Sequence) {_logEvents=log.Snapshot;_logSequence=log.Sequence;}
@@ -248,25 +314,26 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
                 }
             }
         }
-        if (_showPreferences && preferences is not null && _pendingPreferences is { } prefs) {
+        if (!workspaceStyle && _showPreferences && preferences is not null && _pendingPreferences is { } prefs) {
             BuildLocalPreferences(preferences, prefs, ref labelId);
         }
-        if (fbxPreview is not null && preferences?.Current.ShowPreviews!=false && (!workspaceStyle||_activeMenu==2))
+        if (fbxPreview is not null && preferences?.Current.ShowPreviews!=false && (!workspaceStyle||_showFbxTools))
         {
             BuildFbxPreview(fbxPreview, center, ref labelId);
         }
         if (animationPreview is not null && preferences?.Current.ShowPreviews!=false) {
-            Add(GuiItemKind.Button,9,1,_showAnimation?"Hide Action Animation Lab":"Open Action Animation Lab",new("animation_toggle"));
+            if (!workspaceStyle || _showAnimation)
+                Add(GuiItemKind.Button,9,1,_showAnimation?"Hide Action Animation Lab":"Open Action Animation Lab",new("animation_toggle"));
             if (_showAnimation && animationPreview.Current is { } animation) {
                 BuildActionPreview(animation, center, ref labelId);
             }
         }
-        if(workspaceStyle){End();if(_geometry.Ai.Width>0)Region(93,"AI 工具",_geometry.Ai,AiHeaderStatus);else if(_activeMenu==4)Panel(93,"AI 工具",w-Math.Min(360,w),48,Math.Min(360,w),h-80,headerStatus:AiHeaderStatus);}
-        if(!workspaceStyle||_geometry.Ai.Width>0||_activeMenu==4){
-        if(workspaceStyle){string[] tools=["场景检查","资源检查","脚本工具","性能检查"];for(int i=0;i<tools.Length;i++)Add(GuiItemKind.Button,24,60+(ulong)i,tools[i],enabled:false);}
-        Add(GuiItemKind.Label, 3, labelId++, "MCP is off by default. Pairing and approval are human UI actions only.");
+        if(workspaceStyle)End();
+        if(!workspaceStyle||BeginTools()){
+        if(workspaceStyle) WorkspaceTools(ref labelId);
+        else Add(GuiItemKind.Label, 3, labelId++, "MCP is off by default. Pairing and approval are human UI actions only.");
         _authorization = _authorizationController.Capture();
-        Add(GuiItemKind.Button, 5, 1, _authorization is null ? "Enable local MCP" : "Disable local MCP", new("mcp_toggle"), enabled: projectRoot is not null);
+        AddStyled(GuiItemKind.Button, 5, 1, _authorization is null ? "Enable local MCP" : "Disable local MCP", new("mcp_toggle"), enabled: projectRoot is not null, visual: Visual.Full);
         ulong authId = 100;
         if (_authorization is not null)
         {
@@ -300,7 +367,7 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
         }
         End();
         }
-        if(workspaceStyle){Region(94,"状态",_geometry.Status);Add(GuiItemKind.Label,3,labelId++,$"{(_page.State.Dirty?"场景已修改":"场景已保存")} | 对象 {_page.Total} | {_page.Play?.State.ToString()??"Edit"} | Direct3D11");End();WorkspaceMenu(ref labelId,writable);}
+        if (workspaceStyle) { WorkspaceStatus(ref labelId); WorkspaceMenu(ref labelId,writable); }
         BuildCharacterDebug(w,h,ref labelId);
         BuildGraphReads(w,h,ref labelId);
         BuildAnimationRuntime(w,h,ref labelId);
@@ -311,7 +378,7 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
         BuildDomains(w,h,ref labelId);
         BuildAiAuthoring(w,h,ref labelId);
         BuildExtensions(w,h,ref labelId);
-        if(workspaceStyle)WorkspaceSplitters();
+        if(workspaceStyle){ WorkspaceSplitters(); WorkspaceDialogs(ref labelId); }
         _frame = new() { StructSize = (uint)Marshal.SizeOf<GuiFrame>(), Frame = frameId, ViewGeneration = _generation,
             DocumentGeneration = _page.Stamp.Generation, Revision = _page.Stamp.Revision, ItemCount = (uint)_items.Count, TextBytes = (uint)_text.Count };
         return _frame;
@@ -319,9 +386,20 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
     // Adds the renderer's opaque target identity to a copied view, never a native pointer.
     public GuiFrame AttachViewport(GuiImageToken token,GuiCachedImageToken? hud = null)
     {
-        Panel(5,workspaceStyle?"场景视口":"Scene Viewport",Viewport.X-8,Viewport.Y-(workspaceStyle?42:28),Viewport.Width+16,Viewport.Height+(workspaceStyle?50:36));
-        _items.Add(GuiItem.Image(15,1,token,Viewport.X,Viewport.Y,Viewport.Width,Viewport.Height,enabled:_page is {State.Frozen:false,State.HistoryInvalidated:false}));
+        Panel(5,workspaceStyle?"场景视口":"Scene Viewport",Viewport.X-8,Viewport.Y-(workspaceStyle?42:28),Viewport.Width+16,Viewport.Height+(workspaceStyle?50:36),
+            workspaceStyle ? SceneCamera == Guid.Empty ? "独立浏览相机" : "场景相机" : "", Visual.Viewport);
+        bool grid = ShowSceneGrid;
+        if (HasSceneGrid)
+            AddStyled(GuiItemKind.Button, 15, 6, "网格", new("scene_grid"),
+                value: grid ? "隐藏地面网格和坐标轴  G" : "显示地面网格和坐标轴  G",
+                visual: grid ? Visual.GridOn : Visual.GridOff);
+        var view = GuiItem.Image(15,1,token,Viewport.X,Viewport.Y,Viewport.Width,Viewport.Height,enabled:_page is {State.Frozen:false,State.HistoryInvalidated:false});
+        if (grid) view.Value = 1;
+        _items.Add(view);
         _actions.Add((15,1),new("viewport"));
+        if (workspaceStyle && hud is null && _page is {Total:0, Play:null, State.Frozen:false, State.HistoryInvalidated:false})
+            AddStyled(GuiItemKind.Label,15,5,"空场景",visual:grid ? Visual.GridHint : Visual.EmptyView,
+                value:filePicker is null ? "从左侧新建对象" : "从左侧新建对象，或按 Ctrl+O 打开场景");
         if (hud is {} image) {
             Add(GuiItemKind.OverlayBegin,15,2,"");
             var clip=_items[^1];clip.Rect[0]=Viewport.X;clip.Rect[1]=Viewport.Y;clip.Rect[2]=Viewport.Width;clip.Rect[3]=Viewport.Height;_items[^1]=clip;
@@ -347,16 +425,33 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
         if (transientSceneMeasurement && key is not (90 or 89)) return false;
         if (_uiNavigation is not null) return true;
         if (_showKeepPlay || AiAuthoringModal || _showExtensions) return false; // Never operate a hidden scene behind the confirmation panel.
+        if (workspaceStyle && focused && !captured && (MenuKey(key,control,shift) || WorkspaceShortcut(key, control, shift))) return true;
+        if (WorkspaceDialogOpen || _graphMode || _showPreferences || _toolsOverlay) return false;
         if(_uiMode&&_ui is not null&&focused&&!captured){
-            if(!control&&key==70){_uiController.Focus(Viewport.Width,Viewport.Height);BoundUiZoom();return true;}
-            if(control&&key==83){try{if(_ui.HasDraft){_uiPreview?.Prepare(_ui,UiPreviewViewport);_ui.Confirm();}else _ui.ValidateFile();}catch(Exception e){CancelUi();Record(e.Message);}return true;}
-            if(control&&key is 90 or 89&&!_ui.HasDraft&&!_uiTest){try{workspace.History(workspace.Stamp,key==89||shift);SynchronizeUi();}catch(Exception e){Record(e.Message);}return true;}
+            if(!control&&key==70&&!_uiTest){_uiController.Focus(Viewport.Width,Viewport.Height);BoundUiZoom();return true;}
+            if(control&&key==83&&!_uiTest&&!shift)
+            {
+                try { SaveOrValidateUi(); }
+                catch(Exception e){CancelUi();Record(e.Message);}
+                return true;
+            }
+            if(control&&key is 90 or 89&&!_ui.HasDraft&&!_uiTest){try{NavigateHistory(key==89||shift);}catch(Exception e){Record(e.Message);}return true;}
             // Unhandled shortcuts in UI mode must not create/open a scene behind it.
-            if(control&&key is 78 or 79){if(RequestUiNavigation(new(key==78?"ui_choose_new":"ui_choose_open",Operation:new UiIntent(_ui.Stamp))))return true;try{CancelUi();string? path=filePicker?.Invoke(key==78?LocalFileKind.SaveUi:LocalFileKind.OpenUi);if(path is not null){_uiPath=Ncma.Assets.Authoring.UiAuthoringSource.ValidatePath(Path.GetRelativePath(projectRoot!,path).Replace('\\','/'));_ui.ReviewFile(workspace.Stamp,_uiPath,key==78);_uiWrite=false;_uiConfirm="";}}catch(Exception e){Record(e.Message);}return true;}
+            if (control && key is 78 or 79)
+            {
+                if (RequestUiNavigation(new(key==78?"ui_choose_new":"ui_choose_open",Operation:new UiIntent(_ui.Stamp)))) return true;
+                try { RequestUiFile(key==78,true); } catch (Exception e) { Record(e.Message); }
+                return true;
+            }
             return false;
         }
         if(!control || captured || !focused || workspace.HasDraft || workspace.Owner.Play is not null)return false;
         if(key is not (78 or 79 or 83 or 90 or 89 or 82) || key==82 && !shift)return false;
+        if (workspaceStyle && key is 78 or 79 or 83)
+        {
+            SceneCommand(key == 78 ? "new" : key == 79 ? "browse_open" : shift ? "browse_save" : "save");
+            return true;
+        }
         try {
             switch(key) {
                 case 78:workspace.New(workspace.Stamp,_discardConfirmed);_discardConfirmed=false;break;
@@ -364,8 +459,8 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
                 case 83:
                     if(workspace.Owner.Edit!.State.FilePath is null && _path.Length==0)ChooseFile("browse_save");
                     else workspace.Save(workspace.Stamp,_path.Length==0?null:_path);break;
-                case 90:workspace.History(workspace.Stamp,shift);break;
-                case 89:workspace.History(workspace.Stamp,true);break;
+                case 90:NavigateHistory(shift);break;
+                case 89:NavigateHistory(true);break;
                 case 82:if(gameplayAssembly is not null)workspace.Owner.ReloadGameplay(gameplayAssembly);break;
             }
         }catch(Exception e){Record(e.Message);}
@@ -390,10 +485,45 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
                     throw new ArgumentException("Invalid GUI event.");
                 string text = new UTF8Encoding(false, true).GetString(output.Slice((int)e.TextOffset, (int)e.TextLength));
                 var stamp = _page.Stamp;
+                if (workspaceStyle && (MenuBlocks(e) || ApplyWorkspaceDialog(action, e))) continue;
                 if(GuardUiDraft(action,e,text))continue;
+                if (workspaceStyle && RouteMenu(action,e)) continue;
+                if (_graphMode && _graphAuthor?.HasDraft == true &&
+                    (action.Kind == "anim_switch" || !action.Kind.StartsWith("anim_", StringComparison.Ordinal)))
+                {
+                    if (e.Phase == 3) Feedback("请先保存或取消动画图草稿", true);
+                    continue;
+                }
+                if (workspaceStyle && e.Phase==3 && action.Kind is
+                    "schedule_toggle" or "runtime_toggle" or "wf_toggle" or "domain_toggle" or "aiui_toggle" or
+                    "character_toggle" or "graph_toggle" or "animruntime_toggle" or "animation_toggle")
+                {
+                    _toolsOverlay=false;
+                    _activeMenu=-1;
+                }
                 if(ApplyLayout(action,e))continue;
                 if(ApplyUi(action,e,text))continue;
                 if(ApplyGraphEditor(action,e,text))continue;
+                if (workspaceStyle && action.Kind is "path" or "delete_text")
+                {
+                    if (e.Phase != 1)
+                    {
+                        if (action.Kind == "path") { _path = text; _fileProblem = ""; }
+                        else _deleteConfirmation = text;
+                    }
+                    continue;
+                }
+                // Keep the active text ID while the list filters, including IME composition.
+                if (action.Kind == "workspace_search")
+                {
+                    if (e.Phase != 1 && _objectSearch != text) { _objectSearch = text; _offset = 0; }
+                    continue;
+                }
+                if (action.Kind == "asset_search")
+                {
+                    if (e.Phase != 1 && _assetSearch != text) { _assetSearch = text; _assetOffset = 0; }
+                    continue;
+                }
                 if (action.Kind is "export" or "attach") RequireExportCatalog(action);
                 if (action.Kind is "name" or "transform" or "declared_field" or "component" or "component_page" or "render_field" or "environment_field" or "post_field" or "export")
                 {
@@ -405,7 +535,10 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
                     {
                         try { workspace.UpdateDraft(stamp, action.Object, Operation(action, text, e.Value)); }
                         catch (Exception invalid) when (e.Phase == 2 && invalid is ArgumentException or JsonException) { continue; }
-                        if (e.Phase == 3) { workspace.CommitDraft(stamp, action.Object); _jsonEdit = null; }
+                        if (e.Phase == 3) {
+                            workspace.CommitDraft(stamp, action.Object); _jsonEdit = null;
+                            if (action.Kind=="name" && workspace.Stamp != stamp) Feedback("对象已重命名");
+                        }
                     }
                     continue;
                 }
@@ -425,21 +558,43 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
                 if(ApplyDomain(action,e.Value,text))continue;
                 if(ApplyAiAuthoring(action,e.Value,text))continue;
                 if(ApplyExtensions(action,e.Value,text))continue;
+                if (workspaceStyle && action.Kind is "workspace_files" or "new" or "browse_open" or "open" or "save" or "browse_save")
+                {
+                    SceneCommand(action.Kind);
+                    _generation = checked(_generation + 1);
+                    continue;
+                }
                 switch (action.Kind)
                 {
-                    case "workspace_menu": int nextMenu=_activeMenu==action.Index?-1:action.Index;CancelInteraction();_activeMenu=nextMenu;break;
-                    case "workspace_close_menu":_activeMenu=-1;_generation=checked(_generation+1);break;
-                    case "workspace_ai":_showAiTools=!_showAiTools;_layoutStore?.Save(_layoutStore.Revision,_layout with{ShowAi=_showAiTools});_activeMenu=-1;_generation=checked(_generation+1);break;
-                    case "workspace_files":_showSceneFiles=!_showSceneFiles;_activeMenu=-1;_generation=checked(_generation+1);break;
-                    case "workspace_search":_objectSearch=text;_generation=checked(_generation+1);break;
-                    case "browser_camera": SceneCamera=Guid.Empty; break;
-                    case "scene_camera": SceneCamera=action.Object; break;
+                    case "workspace_ai":ToggleTools();break;
+                    case "workspace_guide": ShowGuide(); break;
+                    case "clear_search": _objectSearch = ""; _offset = 0; CancelInteraction(); break;
+                    case "object_identity": _showObjectIdentity = !_showObjectIdentity; _deleteConfirmation = ""; CancelInteraction(); break;
+                    case "inspector_section":
+                        _collapsedGroups ^= (InspectorGroup)action.Index;
+                        CancelInteraction();
+                        break;
+                    case "component_section":
+                        if (!_collapsedComponents.Remove(action.Field)) _collapsedComponents.Add(action.Field);
+                        CancelInteraction();
+                        break;
+                    case "axis_lock":
+                        _lockedTransformAxes ^= 1 << action.Index;
+                        CancelInteraction();
+                        break;
+                    case "axis_reset":
+                        workspace.Transaction(stamp, "Edit transform",
+                            [DeclaredTransformOperation(action with { Kind = "transform" }, (double)action.Operation!)], action.Object);
+                        break;
+                    case "browser_camera": SceneCamera=Guid.Empty; _pickScene=null; _activeMenu=-1; break;
+                    case "scene_camera": SelectStartupCamera(action.Object); _activeMenu=-1; break;
+                    case "return_camera": ReturnToSceneCamera(); _activeMenu=-1; break;
                     case "render_refresh": _refreshRenderAssets=true; break;
                     case "browse_open": case "browse_save": case "fbx_browse": ChooseFile(action.Kind); break;
-                    case "log_previous":_logOffset=Math.Max(0,_logOffset-8);break;
-                    case "log_next":_logOffset+=8;break;
-                    case "log_latest":_logOffset=Math.Max(0,(_logEvents.Length-1)/8*8);break;
-                    case "preferences_toggle":_showPreferences=!_showPreferences;break;
+                    case "log_previous":_followLog=false;_logOffset=Math.Max(0,_logOffset-8);break;
+                    case "log_next":_logOffset+=8;_followLog=_logOffset+8>=_logEvents.Length;break;
+                    case "log_latest":_followLog=true;_logOffset=Math.Max(0,(_logEvents.Length-1)/8*8);break;
+                    case "preferences_toggle":_showPreferences=!_showPreferences;_activeMenu=-1;_toolsOverlay=false;break;
                     case "preference_theme":
                         if(e.Value!=Math.Floor(e.Value) || e.Value is <0 or >2)throw new ArgumentException("Invalid theme.");
                         _pendingPreferences=_pendingPreferences! with {Theme=e.Value==0?"Dark":e.Value==1?"Light":"Classic"};break;
@@ -449,7 +604,12 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
                     case "preference_previews":_pendingPreferences=_pendingPreferences! with {ShowPreviews=e.Value!=0};break;
                     case "preference_font":_pendingPreferences=_pendingPreferences! with {FontPath=text};break;
                     case "preference_font_size":_pendingPreferences=_pendingPreferences! with {FontSize=(float)e.Value};break;
-                    case "preferences_save":preferences!.Save((ulong)action.Operation!,_pendingPreferences! with {LastScenePath=_path,LastFbxPath=_fbxPath});_pendingPreferences=preferences.Current;break;
+                    case "preferences_save":
+                        preferences!.Save((ulong)action.Operation!,_pendingPreferences! with {
+                            LastScenePath=workspaceStyle ? CurrentPathField() : _path,LastFbxPath=_fbxPath});
+                        _pendingPreferences=preferences.Current;
+                        Feedback("本机偏好已保存");
+                        break;
                     case "preferences_undo":case "preferences_redo":preferences!.History((ulong)action.Operation!,action.Kind=="preferences_redo");_pendingPreferences=preferences.Current;break;
                     case "animation_toggle":
                         if (!_showAnimation) animationPreview!.Open(); _showAnimation=!_showAnimation; break;
@@ -491,13 +651,16 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
                     case "catalog_previous": CancelInteraction(); _catalogOffset=Math.Max(0,_catalogOffset-8); break;
                     case "catalog_next": CancelInteraction(); _catalogOffset+=8; break;
                     case "exports_page": CancelInteraction(); _exportOffsets[action.Object]=Math.Max(0,_exportOffsets.GetValueOrDefault(action.Object)+action.Index); break;
-                    case "create": workspace.CreateObject(stamp); break;
+                    case "create":
+                        workspace.CreateObject(stamp);
+                        if (workspaceStyle) { _objectSearch = ""; _offset = _page.Total / 32 * 32; Feedback("已新建对象，按 F2 重命名"); }
+                        break;
                     case "new": workspace.New(stamp, _discardConfirmed); _discardConfirmed = false; break;
                     case "open": workspace.Open(stamp, _path, _discardConfirmed); _discardConfirmed = false; break;
                     case "save": workspace.Save(stamp, _path.Length == 0 ? null : _path); break;
-                    case "undo": workspace.History(stamp, false); break;
-                    case "redo": workspace.History(stamp, true); break;
-                    case "delete": workspace.Delete(stamp, action.Object, Guid.Parse(_deleteConfirmation)); break;
+                    case "undo": NavigateHistory(false); break;
+                    case "redo": NavigateHistory(true); break;
+                    case "delete": workspace.Delete(stamp, action.Object, Guid.Parse(_deleteConfirmation)); Feedback("已删除对象，按 Ctrl+Z 撤销"); break;
                     case "transaction": workspace.Transaction(stamp, "Edit component/binding", [action.Operation!], action.Object); break;
                     case "binding": workspace.Transaction(stamp, "Enable binding", [new { op = "set_binding_enabled", objectId = action.Object, bindingId = Guid.Parse(action.Field), enabled = e.Value != 0 }], action.Object); break;
                     case "attach":

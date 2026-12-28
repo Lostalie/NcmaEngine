@@ -56,6 +56,24 @@ internal unsafe delegate uint DrawGui(ulong context, ulong handle, GuiFrame* fra
 internal unsafe delegate uint DestroyGui(ulong context, ulong handle, PluginError* error);
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
 internal unsafe delegate uint AttachRenderer(ulong context, ulong gui, ulong rendererModule, ulong renderer, PluginError* error);
+[StructLayout(LayoutKind.Sequential)]
+internal struct GuiSceneGrid
+{
+    public uint StructSize, Reserved;
+    public ulong Frame;
+    public GuiImageToken Target;
+    public System.Numerics.Matrix4x4 ViewProjection;
+    public System.Numerics.Vector3 CameraPosition;
+    public float Reserved2;
+}
+[StructLayout(LayoutKind.Sequential)]
+internal struct GuiSceneGridRegion
+{
+    public GuiSceneGrid Base;
+    public System.Numerics.Vector4 Viewport;
+}
+[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+internal unsafe delegate uint RenderGuiGrid(ulong context, ulong gui, GuiSceneGrid* grid, PluginError* error);
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
 internal unsafe delegate uint ConfigureToolbarIcon(ulong context, ulong gui, byte* bytes, uint count, PluginError* error);
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -73,6 +91,7 @@ public sealed unsafe class GuiSession : IDisposable
     private RendererSession? _rendererOwner;
     private readonly AttachRenderer _attach;
     private readonly DestroyGui _renderGpu;
+    private readonly RenderGuiGrid? _renderGrid;
     private bool _disposed;
     public bool SupportsToolbar => Module.AbiMinor >= 4;
     public bool SupportsSecretInput => Module.AbiMinor >= 8;
@@ -115,6 +134,7 @@ public sealed unsafe class GuiSession : IDisposable
             _platformLease = window.Module.AcquireLease();
             _create = module.ReadFunction<CreateGui>(56); _begin = module.ReadFunction<BeginGui>(64);
             _attach = module.ReadFunction<AttachRenderer>(88); _renderGpu = module.ReadFunction<DestroyGui>(96);
+            if (module.AbiMinor >= 9) _renderGrid = module.ReadFunction<RenderGuiGrid>(128);
             _draw = module.ReadFunction<DrawGui>(72); _destroy = module.ReadFunction<DestroyGui>(80);
             var utf8 = new UTF8Encoding(false, true); byte[] font = utf8.GetBytes(fontPath), ini = utf8.GetBytes(iniPath);
             fixed (byte* fontText = font) fixed (byte* iniText = ini) {
@@ -142,6 +162,20 @@ public sealed unsafe class GuiSession : IDisposable
     {
         Verify(); PluginError error = default;
         PluginModule.Check(Module.Id,"render_gui_gpu",_renderGpu(Module.Context,_handle,&error),error);
+    }
+    public void RenderSceneGrid(ulong frame, GuiImageToken target, System.Numerics.Matrix4x4 viewProjection,
+        System.Numerics.Vector3 cameraPosition, System.Numerics.Vector4? viewport = null)
+    {
+        Verify();
+        if (_renderGrid is null) throw new NotSupportedException("Scene grid requires GUI ABI 1.9.");
+        GuiSceneGridRegion grid = new() {
+            Base = new() { StructSize = (uint)(viewport.HasValue ? sizeof(GuiSceneGridRegion) : sizeof(GuiSceneGrid)),
+                Frame = frame, Target = target, ViewProjection = viewProjection, CameraPosition = cameraPosition },
+            Viewport = viewport.GetValueOrDefault()
+        };
+        PluginError error = default;
+        PluginModule.Check(Module.Id, "render_scene_grid", _renderGrid(Module.Context, _handle, &grid.Base, &error), error);
+        CopiedBytes += grid.Base.StructSize;
     }
     public GuiCapture Begin(WindowState state, double delta)
     {

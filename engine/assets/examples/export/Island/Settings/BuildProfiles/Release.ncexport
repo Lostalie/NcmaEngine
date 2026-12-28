@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "purpose": "Release",
+  "scenes": [ "Scenes/Main.ncmascene" ],
+  "profileId": "release",
+  "dynamicAssets": [
+    "Assets/Common/Title.txt",
+    "Assets/Full/Epilogue.txt"
+  ]
+}

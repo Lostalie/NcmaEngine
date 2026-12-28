@@ -18,7 +18,7 @@ using Ncma.Scene.Rendering;
 
 internal static unsafe partial class Program
 {
-    private static void TestAnimatorJointAcceptance(RendererSession renderer,ref ulong frame,string native,string output,
+    private static void TestAnimatorJointAcceptance(RendererSession renderer,ref ulong frame,string repository,string native,string output,
         SkinFixture fixture,AnimationGraphDefinition source,Func<int,bool,SceneDocument> create,PhysicsService physics,PoseKernel kernel,string evidencePrefix="m6-5-d",string stage="M6.5-D")
     {
         // Autonomous closed conditions exercise the production Player without a test-only Animator control entry.
@@ -61,7 +61,7 @@ internal static unsafe partial class Program
         // The native physics plugin has one process owner; formal Players must not borrow the Editor service.
         physics.Dispose();
         // A copied/cooked graph retains exact CURRENT graph bytes; relocated packages contain no authoring files.
-        string repository=Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(native)))!;string plugins=Path.Combine(native,"m2/plugins");
+        string plugins=Path.Combine(native,"m2/plugins");
         var playerEvidence=new List<object>();
         foreach(int count in counts)foreach(bool root in new[]{false,true}) {
             var document=Document(count,root);string moved=Path.Combine(output,evidencePrefix+"-player",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(Path.Combine(moved,"assets"));

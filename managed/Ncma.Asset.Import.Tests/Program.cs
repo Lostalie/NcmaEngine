@@ -98,6 +98,20 @@ Guid Prepare(AssetProjectAuthoring project, ImportCoordinator c, AssetRecord rec
 var tests = new (string Name, Action Run)[]
 {
     ("Fixture directories are exclusive and outside immutable inputs", RetainedFixtureDirectory.VerifyIsolation),
+    ("M9 cold worker reproduces exact FBX identities and approved generation", () => {
+        foreach (string input in new[] { staticFixture, binary })
+        {
+            bool flat = input == staticFixture;
+            string root = Root(input);
+            var project = Guid.NewGuid();
+            ImportedModel model;
+            using (var kernel = new ImportKernel(kernelPath, HashFile(kernelPath)))
+                model = kernel.LoadAndCopy(input, 30, staticOnly: flat);
+            var selected = ModelImportPlanner.Build(model, Record(Guid.NewGuid(), HashFile(input), flat), project, flat);
+            byte[] rebuilt = ColdModelImport.Rebuild(new(root), project, selected.Record, Launch(), default);
+            Check(rebuilt.AsSpan().SequenceEqual(selected.DerivedBytes));
+        }
+    }),
     ("Derived generation long prepared paths publish/reopen without process MAX_PATH opt-in", () => {
         string longRoot = Path.Combine(repository, "out/verification/m3-8/long-file", Guid.NewGuid().ToString("N"), new string('p', 48));
         Directory.CreateDirectory(Path.Combine(longRoot, "assets"));
@@ -307,6 +321,29 @@ var tests = new (string Name, Action Run)[]
         Ncma.Application.DeploymentManifest.Validate(editor); var launch = ImportToolDeployment.FromValidatedEditorPackage(editor);
         Check(launch.Dependencies is { Length: > 4 }); string root = Root(staticFixture);
         using (var c = Coordinator(root, launch)) { Guid id = c.Enqueue("assets/Hero.fbx", 30, 0, 1, HashFile(staticFixture), true); Check(Wait(c, id).State == ImportJobState.Ready); Drain(c); }
+        // Exercise product recognition against the validated worker files, without changing the package.
+        string fixture = Path.Combine(suiteRoot, "editor-variants");
+        Directory.CreateDirectory(Path.Combine(fixture, "tools", "import-worker"));
+        using var manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(editor, Ncma.Application.DeploymentManifest.FileName)));
+        var files = manifest.RootElement.GetProperty("files").EnumerateArray()
+            .Where(f => f.GetProperty("path").GetString()!.StartsWith("tools/import-worker/", StringComparison.Ordinal)).ToArray();
+        foreach (var entry in files) {
+            string path = entry.GetProperty("path").GetString()!;
+            File.Copy(Path.Combine(editor, path), Path.Combine(fixture, path));
+        }
+        ImportWorkerLaunch Resolve(string product, bool aiEnabled)
+        {
+            File.WriteAllBytes(Path.Combine(fixture, Ncma.Application.DeploymentManifest.FileName), JsonSerializer.SerializeToUtf8Bytes(new {
+                schemaVersion = 1, configuration, rid = "win-x64", tfm = "net8.0", publishMode = "framework-dependent",
+                product, aiEnabled, production = !product.EndsWith("-candidate", StringComparison.Ordinal), files
+            }));
+            Ncma.Application.DeploymentManifest.Validate(fixture);
+            return ImportToolDeployment.FromValidatedEditorPackage(fixture);
+        }
+        foreach (string product in new[] { "NcmaEngine-ai-editor-candidate", "NcmaEngine-ai-editor" })
+            Check(Resolve(product, true).Dependencies!.Length == launch.Dependencies!.Length);
+        Reject(() => Resolve("NcmaEngine-ai-editor", false));
+        Reject(() => Resolve("NcmaEngine-ai-player", true));
         foreach (string player in new[] { "playerNull", "playerDx11" }) Reject(() => ImportToolDeployment.FromValidatedEditorPackage(index.RootElement.GetProperty(player).GetString()!));
         var dependencies = (ImportToolFile[])launch.Dependencies!.Clone(); dependencies[0] = dependencies[0] with { Hash = new string('0', 64) };
         using var bad = Coordinator(Root(staticFixture), launch with { Dependencies = dependencies });

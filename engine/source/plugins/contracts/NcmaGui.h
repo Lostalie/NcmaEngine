@@ -107,6 +107,22 @@ typedef struct NcmaGuiApiV1_4 { NcmaGuiApiV1 base; NcmaConfigureToolbarIconV1 co
    Choice text is newline-separated labels (<=32); value is selected index. */
 typedef uint32_t (NCMA_CALL *NcmaTakeGuiSecretV1)(uint64_t,uint64_t,const NcmaGuiFrameV1*,uint64_t,uint64_t,uint8_t*,uint32_t,uint32_t*,NcmaErrorV1*);
 typedef struct NcmaGuiApiV1_8 { NcmaGuiApiV1_4 base; NcmaTakeGuiSecretV1 take_secret; NcmaDestroyGuiV1 clear_secret; } NcmaGuiApiV1_8;
+/* ABI1.9: Image value=1 marks the single editor grid image. The optional GPU call
+   replaces render_gpu for this frame. Matrix uses row vectors, Direct3D clip Z.
+   All data is copied. Target is the existing pinned Image token, never a pointer. */
+typedef struct NcmaGuiSceneGridV1 {
+    uint32_t struct_size, reserved;
+    uint64_t frame, target, generation;
+    float view_projection[16], camera_position[3], reserved2;
+} NcmaGuiSceneGridV1;
+/* Optional sized suffix for an inset camera. The 112-byte form covers the entire
+   image. The 128-byte form supplies normalized left, top, width and height. */
+typedef struct NcmaGuiSceneGridRegionV1 {
+    NcmaGuiSceneGridV1 base;
+    float viewport[4];
+} NcmaGuiSceneGridRegionV1;
+typedef uint32_t (NCMA_CALL *NcmaRenderGuiGridV1)(uint64_t,uint64_t,const NcmaGuiSceneGridV1*,NcmaErrorV1*);
+typedef struct NcmaGuiApiV1_9 { NcmaGuiApiV1_8 base; NcmaRenderGuiGridV1 render_scene_grid; } NcmaGuiApiV1_9;
 /* Copied semantic view. IDs are panel/object/field-derived, never list indices. No command execution
    or callbacks into CLR. Events apply at the NEXT owner safe boundary with generation/revision checks.
    Draw creates CPU draw data only until a versioned native renderer service is attached.
@@ -123,5 +139,8 @@ static_assert(sizeof(NcmaGuiStatsV1) == 32);
 static_assert(sizeof(NcmaGuiApiV1) == 104);
 static_assert(sizeof(NcmaGuiApiV1_4) == 112);
 static_assert(sizeof(NcmaGuiApiV1_8) == 128);
+static_assert(sizeof(NcmaGuiSceneGridV1) == 112 && offsetof(NcmaGuiSceneGridV1,view_projection) == 32);
+static_assert(sizeof(NcmaGuiSceneGridRegionV1) == 128 && offsetof(NcmaGuiSceneGridRegionV1,viewport) == 112);
+static_assert(sizeof(NcmaGuiApiV1_9) == 136 && offsetof(NcmaGuiApiV1_9,render_scene_grid) == 128);
 #endif
 #endif

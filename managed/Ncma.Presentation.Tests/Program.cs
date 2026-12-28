@@ -45,7 +45,24 @@ var cases = new (string, Action)[]
         var module=loader.Modules.Single(m=>m.Kind==ModuleKind.Platform);
         int leases=module.OutstandingLeases;
         Reject(()=>new PlatformPrecisionWait(module));
+        Reject(()=>new PlatformWindow(module,"Requires explicit 1.4",640,360,false,WindowMode.Maximized));
         Check(module.AbiMinor==0&&module.Status.LiveResources==0&&module.OutstandingLeases==leases);
+    }),
+    ("Maximized creation preserves prior platform services and ordinary window defaults", () => {
+        using var loader=new PluginLoader();
+        loader.Load(root,[new("platform",ModuleKind.Platform,"NcmaPlatform.dll","NcmaPlatform.dll",1,4,[])]);
+        var module=loader.Modules.Single();
+        using var timer=new PlatformPrecisionWait(module);
+        using(var window=new PlatformWindow(module,"Maximized",640,360,false,WindowMode.Maximized)) {
+            Check(window.State.FramebufferWidth>0 && window.State.FramebufferHeight>0);
+            window.RequestClose();Check(window.Poll().CloseRequested==1);
+            window.CancelClose();Check(window.Poll().CloseRequested==0);
+        }
+        using(var fixedPixels=new PlatformWindow(module,"Pixels",320,180,false,WindowMode.BorderlessPixels)) {
+            Check(fixedPixels.State.FramebufferWidth==320 && fixedPixels.State.FramebufferHeight==180);
+        }
+        timer.WaitMicroseconds(1);
+        Check(module.Status.LiveResources==1 && module.OutstandingLeases==1);
     }),
     ("Native/CLR presentation layouts", () => {
         Check(Marshal.SizeOf<WindowState>() == 136 && Marshal.SizeOf<InputEvent>() == 40 && Marshal.SizeOf<WindowDescription>() == 32);

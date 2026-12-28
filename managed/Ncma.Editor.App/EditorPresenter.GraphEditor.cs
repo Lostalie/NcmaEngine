@@ -59,7 +59,8 @@ internal sealed unsafe partial class EditorPresenter
             AnimButton(7,"批准本机文件编辑","anim_file_approve",enabled:_animFileReviewed&&!author.HasDraft&&!_page!.State.Frozen);
             AnimButton(8,"开始草稿","anim_begin",enabled:writable&&!author.HasDraft);AnimButton(9,"取消草稿","anim_cancel",enabled:author.HasDraft);
             AnimButton(10,"准备保存 / 完整验证","anim_prepare",enabled:author.HasDraft);AnimButton(11,"撤销","anim_undo",enabled:!author.HasDraft&&_page!.State.UndoCount>0);Line();AnimButton(12,"重做","anim_redo",enabled:!author.HasDraft&&_page!.State.RedoCount>0);
-            AnimText(13,"搜索节点","anim_search",_animSearch);
+            AddStyled(GuiItemKind.Text,50,13,"搜索节点",new("anim_search",Operation:new GraphIntent(author.Stamp)),
+                value:_animSearch,visual:Visual.Search);
             var matches=_animCanvas.Search(_animSearch);_animOffset=Math.Clamp(_animOffset,0,Math.Max(0,(matches.Length-1)/16*16));
             foreach(var n in d.Nodes.Where(n=>matches.Contains(n.Id)).Skip(_animOffset).Take(16))Add(GuiItemKind.SelectionButton,51,1000+AnimRow(n.Id),(_animCanvas.Selection.Contains(n.Id)?"[x] ":"")+n.Name,new("anim_select",Operation:new GraphIntent(author.Stamp,n.Id)));
             AnimButton(14,"上一页节点","anim_previous",enabled:_animOffset>0);Line();AnimButton(15,"下一页节点","anim_next",enabled:_animOffset+16<matches.Length);
@@ -121,14 +122,22 @@ internal sealed unsafe partial class EditorPresenter
         Region(404,"角色预览 · 独立时钟 / 无碰撞根运动",_geometry.Assets);_animPreviewInsert=_items.Count;if(_graphPreview?.Prepared!=true)Add(GuiItemKind.Label,50,label++,"实际 NCA / 共享姿态、蒙皮、阴影路径；独立时钟不推进场景 Play。\n审阅精确依赖后显式准备；图结构变化关闭旧预览。\n无图参数 seek、碰撞根运动或推理服务。");End();
         Region(405,"图提案 / 采样空间 / 事件轨道",_geometry.Console);if(d is not null&&_animSection=="event")BuildAnimEventTrack(d,ref label);if(d is not null&&_animSection is "montage" or "slot" or "section")BuildMontageTrack(d,ref label);if(d is not null&&_animSection=="node"&&d.Nodes.SingleOrDefault(n=>n.Id==_animElement)?.BlendSpace is{} selectedSpace)BuildAnimSpace(d,selectedSpace,ref label);foreach(var id in author.Pending)AnimButton(30000+AnimRow(id),"审阅提案 "+id.ToString("D"),"anim_review_proposal",id);
         foreach(var message in _messages.TakeLast(4))Add(GuiItemKind.Label,50,label++,message);AnimButton(58,"撤销全部图文件/Agent批准","anim_revoke");AnimButton(60,"独立序列 / AI用例审批","anim_sequence_toggle");End();
-        if(_geometry.Ai.Width>0){Region(406,"AI 图工具",_geometry.Ai,AiHeaderStatus);Add(GuiItemKind.Label,50,label++,"inspect / validate / propose / transaction\n图语义审阅和端点请求授权是两道独立批准；默认拒绝。模型动画资源审批面板尚未装配。切换到场景区可配对/审阅端点，不授予文件权限。");AnimButton(59,"返回场景端点审批（保留 Agent 提案）","anim_endpoint");End();}
-        Region(408,"",_geometry.Status);Add(GuiItemKind.Label,50,label++,$"动画图 | zoom {_animCanvas.Zoom:F2} | 选择 {_animCanvas.Selection.Length} | {(author.HasDraft?"未保存草稿":"已保存 / 只读")} | C# authoring / ImGui presentation");End();
+        if(BeginTools(406,"AI 图工具")){
+            Add(GuiItemKind.Label,50,label++,"inspect / validate / propose / transaction\n图语义审阅和端点请求授权是两道独立批准；默认拒绝。模型动画资源审批面板尚未装配。切换到场景区可配对/审阅端点，不授予文件权限。");
+            AnimButton(59,"返回场景端点审批（保留 Agent 提案）","anim_endpoint");
+            End();
+        }
+        Region(408,"",_geometry.Status);
+        StatusLine(50,label++,$"动画图   ·   {(author.HasDraft?"未保存草稿":"已保存 / 只读")}",
+            $"缩放 {_animCanvas.Zoom:P0}     |     选择 {_animCanvas.Selection.Length}     |     F1 操作指南");
+        End();
         WorkspaceMenu(ref label,!author.HasDraft&&!_page!.State.Frozen);BuildGraphReads(_geometry.Status.Width,_geometry.Status.Y+28,ref label);BuildAnimSequences(_geometry.Status.Width,_geometry.Status.Y+28,ref label);BuildAnimBones(_geometry.Status.Width,_geometry.Status.Y+28,ref label);
         BuildWorkflows(_geometry.Status.Width,_geometry.Status.Y+28,ref label);
         BuildAiAuthoring(_geometry.Status.Width,_geometry.Status.Y+28,ref label);
         BuildExtensions(_geometry.Status.Width,_geometry.Status.Y+28,ref label);
         if (_showKeepPlay) BuildKeepPlayChanges(_geometry.Status.Width,_geometry.Status.Y+28,ref label);
         if (_showSchedule) BuildSchedule(_geometry.Status.Width,_geometry.Status.Y+28,ref label);
+        WorkspaceDialogs(ref label);
         _frame=new(){StructSize=(uint)Marshal.SizeOf<GuiFrame>(),Frame=frameId,ViewGeneration=_generation,DocumentGeneration=_page!.Stamp.Generation,Revision=_page.Stamp.Revision,ItemCount=(uint)_items.Count,TextBytes=(uint)_text.Count};return _frame;
     }
     private static (Guid Id,string Name)[] AnimElements(AnimationGraphDefinition d,string section)=>section switch{"montage"=>d.Montage is{} m?[(m.AssetId,m.Name)]:[],"slot"=>d.Montage?.Slots.Select(v=>(v.Id,v.Name)).ToArray()??[],"section"=>d.Montage?.Sections.OrderBy(v=>v.SlotId).ThenBy(v=>v.Id).Select(v=>(v.Id,$"{v.Start:F3}–{v.End:F3}s · {v.Name}")).ToArray()??[],"parameter"=>d.Parameters.Select(v=>(v.Id,v.Name)).ToArray(),"state"=>d.States.Select(v=>(v.Id,v.Name)).ToArray(),"transition"=>d.Transitions.Select(v=>(v.Id,"Transition "+v.Id.ToString("D"))).ToArray(),"link"=>d.Links.Select(v=>(v.Id,v.FromPin+" → "+v.ToPin)).ToArray(),"event"=>d.Events.OrderBy(v=>v.Time).ThenBy(v=>v.Id).Select(v=>(v.Id,$"{v.Time:F3}s · {v.Name}")).ToArray(),_=>d.Nodes.Select(v=>(v.Id,v.Name)).ToArray()};
@@ -152,6 +161,12 @@ internal sealed unsafe partial class EditorPresenter
         if(action.Operation is not GraphIntent intent||intent.Stamp!=author.Stamp)throw new EditRejectedException("graph_view_stale");
         if(ApplyAnimSequence(action,e,text))return true;
         if(ApplyAnimBones(action,e,text))return true;
+        if(action.Kind=="anim_search")
+        {
+            if (e.Phase!=1 && text.Length<=128 && _animSearch!=text) { _animSearch=text; _animOffset=0; }
+            if (e.Phase==3 && text.Length>128) Feedback("节点搜索最多输入 128 个字符",true);
+            return true;
+        }
         if(action.Kind=="anim_property"){if(e.Phase==3){ApplyAnimProperty((GraphProperty)intent.Payload!,e.Value,text);SynchronizeGraph();}return true;}
         if(action.Kind=="anim_pointer"){AnimPointer(e,text);return true;}
         if(action.Kind=="anim_event_pointer"){AnimEventPointer(e,text);return true;}
@@ -165,17 +180,32 @@ internal sealed unsafe partial class EditorPresenter
         var d=author.Capture();
         switch(action.Kind){
             case "anim_open":CancelGraph();string? file=filePicker?.Invoke(LocalFileKind.OpenAnimationGraph);if(file is not null){author.Open(System.IO.Path.GetRelativePath(projectRoot!,file).Replace('\\','/'));_animFileReviewed=false;_animRows.Clear();}break;
-            case "anim_rig":_animRig=text;break;case "anim_clip":_animClip=text;break;case "anim_search":if(text.Length>128)throw new ArgumentException("Graph search budget.");_animSearch=text;break;
+            case "anim_rig":_animRig=text;break;case "anim_clip":_animClip=text;break;
             case "anim_new":string? output=filePicker?.Invoke(LocalFileKind.SaveAnimationGraph);if(output is not null){var clip=AnimationGraphNode.Create(Guid.NewGuid(),"Clip",AnimationNodeKind.Clip) with{ClipId=Guid.Parse(_animClip),Speed=1,Loop=true};var end=AnimationGraphNode.Create(Guid.NewGuid(),"Output",AnimationNodeKind.Output) with{X=300};author.New(System.IO.Path.GetRelativePath(projectRoot!,output).Replace('\\','/'),new(AnimationGraphCodec.CurrentVersion,Guid.NewGuid(),"New Animator",Guid.Parse(_animRig),Guid.Empty,[],[clip,end],[new(Guid.NewGuid(),clip.Id,"pose",end.Id,"pose")],[],[]));_animFileReviewed=false;}break;
             case "anim_interruptions":if(e.Value is not (0 or 1))throw new ArgumentException("Boolean interruption policy.");author.ApplyDraft(AnimationGraphEdits.Operations(new{op="graph.interruptions",enabled=e.Value==1}));break;
             case "anim_file_checked":if(e.Value is not (0 or 1))throw new ArgumentException("Review checkbox.");_animFileReviewed=e.Value==1;break;
             case "anim_file_approve":author.ApproveFileWrite(intent.Stamp,author.Path!,d!.AssetId,_animFileReviewed);break;
             case "anim_begin":author.Begin(intent.Stamp);break;case "anim_cancel":CancelGraph();break;
-            case "anim_prepare":_animProposal=author.PrepareLocal();author.CaptureReview(_animProposal);_animReviewed=false;break;
+            case "anim_prepare":
+                _animReviewed=false;
+                try
+                {
+                    if (author.Review is not { Agent:false } current || current.Stamp!=author.Stamp)
+                        _animProposal=author.PrepareLocal();
+                    else _animProposal=current.Proposal;
+                    author.CaptureReview(_animProposal);
+                    Feedback("验证通过，请审阅候选后手动批准并提交");
+                }
+                catch (Exception error) when (error is ArgumentException or InvalidOperationException or IOException or JsonException)
+                {
+                    Record(error.Message);
+                    Feedback("验证未通过，草稿已保留。请检查图和依赖。",true);
+                }
+                break;
             case "anim_review_proposal":_animProposal=(Guid)intent.Payload!;author.CaptureReview(_animProposal);_animReviewed=false;break;
             case "anim_review_checked":if(e.Value is not (0 or 1))throw new ArgumentException("Review checkbox.");_animReviewed=e.Value==1;break;
             case "anim_approve":var review=(AnimationGraphWriteReview)intent.Payload!;author.Approve(review,review.Fingerprint,review.Graph,_animReviewed);break;
-            case "anim_commit":author.CommitLocal((Guid)intent.Payload!);_animProposal=Guid.Empty;_animReviewed=false;_refreshRenderAssets=true;break;
+            case "anim_commit":author.CommitLocal((Guid)intent.Payload!);_animProposal=Guid.Empty;_animReviewed=false;_refreshRenderAssets=true;Feedback("动画图已保存");break;
             case "anim_select":Guid id=(Guid)intent.Payload!;_animCanvas.Select(id,((int)e.Value&3)!=0);_animSection="node";_animElement=id;_animJson=null;break;
             case "anim_element":_animElement=(Guid)intent.Payload!;_animJson=null;break;
             case "anim_section":_animSection=(string)intent.Payload!;_animElement=Guid.Empty;_animJson=null;_animElementOffset=0;break;
@@ -203,10 +233,39 @@ internal sealed unsafe partial class EditorPresenter
             case "anim_preview":using(var resources=author.PreparePreview((Guid)intent.Payload!))_graphPreview!.Prepare(resources,d!.AssetId);_animPreviewParameters=author.CandidateCopy((Guid)intent.Payload!).Parameters;_animPreviewValues.Clear();foreach(var p in _animPreviewParameters)_animPreviewValues.Add(p.Id,p.Kind==AnimationParameterKind.Float?p.FloatDefault:p.Kind==AnimationParameterKind.Int?p.IntDefault:p.BoolDefault?1:0);break;
             case "anim_preview_run":_animPreviewRunning=!_animPreviewRunning;break;case "anim_preview_step":_graphPreview!.Advance(1.0/60);break;
             case "anim_control":var parameter=(AnimationParameter)intent.Payload!;_graphPreview!.Control(parameter.Id,parameter.Kind,e.Value);if(parameter.Kind!=AnimationParameterKind.Trigger)_animPreviewValues[parameter.Id]=e.Value;break;
-            case "anim_undo":case "anim_redo":workspace.History(workspace.Stamp,action.Kind=="anim_redo");_refreshRenderAssets=true;break;
+            case "anim_undo":case "anim_redo":NavigateHistory(action.Kind=="anim_redo");_refreshRenderAssets=true;break;
             default:throw new ArgumentException("Graph action.");
         }
         SynchronizeGraph();return true;
+    }
+    private bool GraphShortcut(uint key,bool control,bool shift)
+    {
+        if (!control || _graphAuthor is null || workspace.Owner.Play is not null) return false;
+        _activeMenu=-1;
+        if (key==70 && !shift)
+        {
+            if (_animDefinition is null) Feedback("请先打开动画图",true);
+            else _focusRequest=(50,13);
+            return true;
+        }
+        if (key==78 && !shift)
+        {
+            if (_graphAuthor.HasDraft) Feedback("请先保存或取消当前动画草稿",true);
+            else { _focusRequest=(50,3); Feedback("请填写骨架与 Clip 的 UUID，再点击新建图文件"); }
+            return true;
+        }
+        // Use the same enabled action and graph stamp as the actual panel button.
+        // The save shortcut can only prepare a review, never approve or publish it.
+        ulong id=key switch { 79 when !shift=>2,83 when !shift=>10,90 when !shift=>11,90 or 89=>12,_=>0 };
+        if (id==0) return false;
+        if (!_actions.TryGetValue((50,id),out var action) || !_items.Any(i=>i.WidgetHigh==50 && i.WidgetLow==id && i.Enabled!=0))
+        {
+            Feedback(id==10?"请先打开动画图并开始草稿":_graphAuthor.HasDraft?"请先保存或取消当前动画草稿":"当前操作不可用",true);
+            return true;
+        }
+        try { ApplyGraphEditor(action,new GuiEvent { Phase=3 },""); }
+        catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException) { Record(error.Message); }
+        return true;
     }
     private Guid AnimStatePose(AnimationGraphDefinition d)
     {

@@ -17,6 +17,8 @@ public sealed record WorkflowAuditEntry(int SchemaVersion, int Sequence, Guid Wo
     public WorkflowAssetSource? ExpectedAssets { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public WorkflowAssetSource? ObservedAssets { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public WorkflowPluginSource? Plugins { get; init; }
 }
 public sealed record WorkflowAuditView(Guid WorkflowId, WorkflowPlanRevision[] Plans, WorkflowAuditEntry[] Entries);
 
@@ -74,10 +76,10 @@ public sealed partial class EditorWorkflows
         WorkflowAssetSource? expectedAssets = null)
     {
         AuditCapacity(p);
-        var entry = new WorkflowAuditEntry(p.Assets is null ? 1 : 3, p.Audit.Count + 1, p.Id, p.Connection, kind, _time.GetTimestamp(),
+        var entry = new WorkflowAuditEntry(p.Plugins is not null ? 4 : p.Assets is null ? 1 : 3, p.Audit.Count + 1, p.Id, p.Connection, kind, _time.GetTimestamp(),
             expected ?? p.Stamp, Stamp, p.Repairs, p.Hash, p.Status, stepId, requestId, requestHash,
             approval, p.Scope?.Fingerprint ?? "", receipt, p.Audit.Count == 0 ? "" : p.Audit[^1].Hash, "") {
-            ExpectedAssets = expectedAssets ?? p.Assets, ObservedAssets = p.Assets is null ? null : ReadAssets()
+            ExpectedAssets = expectedAssets ?? p.Assets, ObservedAssets = p.Assets is null ? null : ReadAssets(), Plugins = p.Plugins
         };
         // Versioned deterministic JSON chaining is diagnostic integrity, NOT a signature/authority.
         p.Audit.Add(entry with { Hash = Fingerprint(entry) });

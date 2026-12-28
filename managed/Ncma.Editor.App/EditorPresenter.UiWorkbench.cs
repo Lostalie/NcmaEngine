@@ -9,7 +9,8 @@ namespace Ncma.Editor.App;
 // Dedicated view state only: never writes author content or scene layout.
 internal sealed unsafe partial class EditorPresenter
 {
-    private EditorWorkspaceSettings _uiLayout = EditorWorkspaceSettings.Default with { Left=.18f,Right=.24f,Bottom=.25f,ShowAi=false };
+    private static readonly EditorWorkspaceSettings DefaultUiLayout = EditorWorkspaceSettings.Default with { Left=.18f,Right=.24f,Bottom=.25f,ShowAi=false };
+    private EditorWorkspaceSettings _uiLayout = DefaultUiLayout;
     private EditorWorkspaceSettings? _uiLayoutBefore;
     private EditorWorkspaceSettingsStore? _uiLayoutStore;
     private ulong _uiLayoutEpoch;
@@ -71,7 +72,7 @@ internal sealed unsafe partial class EditorPresenter
         Button(5,_uiTest?"退出预览":"预览","ui_test",null,70,_ui is {HasDraft:false}&&_ui.DocumentId!=Guid.Empty&&_uiPreview?.Prepared==true);
         Button(87,_uiFocusCanvas?"恢复面板":"聚焦画布","ui_focus_workspace",null,82);
         Button(610,_uiShelf?"收起工具":"文档/工具","ui_shelf",null,82);
-        Button(611,"AI","ui_view_ai",null,40);
+        Button(611,"AI","ui_view_ai",null,40,true,_toolsOverlay||_geometry.Ai.Width>0);
         Button(612,"平移","ui_hand",null,52,true,_uiHand);
         Button(613,"选择","ui_tool",UiCanvasTool.Move,52,true,!_uiHand&&_uiController.Tool==UiCanvasTool.Move);
         Button(614,"缩放柄","ui_tool",UiCanvasTool.Resize,66,true,!_uiHand&&_uiController.Tool==UiCanvasTool.Resize);
@@ -112,7 +113,7 @@ internal sealed unsafe partial class EditorPresenter
     }
     private bool ApplyUiWorkbench(ActionView action,GuiEvent e,string text)
     {
-        if(action.Kind=="workspace_ai"&&_uiMode){if(e.Phase==3){_uiLayout=_uiLayout with{ShowAi=!_uiLayout.ShowAi};SaveUiLayout();_activeMenu=-1;}return true;}
+        if(action.Kind=="workspace_ai"&&_uiMode){if(e.Phase==3)ToggleTools();return true;}
         if(action.Kind=="ui_layout_split"){
             if((ulong)action.Operation! !=_uiLayoutEpoch||_ui!.HasDraft)throw new InvalidOperationException("Stale/busy UI layout.");
             if(e.Phase==1){_uiLayoutBefore=_uiLayout;return true;}
@@ -127,18 +128,25 @@ internal sealed unsafe partial class EditorPresenter
                 _=>throw new ArgumentException("UI splitter.")});
             if(e.Phase==3){SaveUiLayout();_uiLayoutBefore=null;}return true;
         }
-        if(action.Kind is not ("ui_search" or "ui_collapse" or "ui_shelf" or "ui_view_ai" or "ui_hand" or "ui_close_request"))return false;
+        if(action.Kind is not ("ui_search" or "ui_clear_search" or "ui_collapse" or "ui_shelf" or "ui_view_ai" or "ui_hand" or "ui_close_request"))return false;
         var intent=(UiIntent)action.Operation!;
         if(_ui is null||intent.Stamp!=_ui.Stamp)throw new InvalidOperationException("Stale UI workbench.");
+        if (action.Kind=="ui_search" && e.Phase==2 && text.Length<=96)
+        {
+            _uiSearch=text;
+            _uiOffset=0;
+            return true;
+        }
         if(e.Phase!=3)return true;
         switch(action.Kind){
             case "ui_search":
                 if(text.Length>96)throw new ArgumentException("UI search budget.");
                 _uiSearch=text;_uiOffset=0;break;
+            case "ui_clear_search":_uiSearch="";_uiOffset=0;break;
             case "ui_collapse":
                 Guid id=(Guid)intent.Payload!;if(!_uiCollapsed.Remove(id))_uiCollapsed.Add(id);_uiOffset=0;break;
             case "ui_shelf":_uiShelf=!_uiShelf;break;
-            case "ui_view_ai":_uiLayout=_uiLayout with{ShowAi=!_uiLayout.ShowAi};SaveUiLayout();break;
+            case "ui_view_ai":ToggleTools();return true;
             case "ui_hand":CancelUi();_uiHand=true;break;
             case "ui_close_request":_uiCloseReady=true;break;
         }

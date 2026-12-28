@@ -56,6 +56,26 @@ internal sealed class WorkflowWindowsProcess
             throw new IOException("workflow_capture_console_attribute");
     }
     internal void Start(string runner, string worker, string pipe, string scratch, bool capture = false)
+        => StartCore(runner, Quote(runner) + " -NoLogo -NoProfile -NonInteractive -File " + Quote(worker) + " -PipeName " + Quote(pipe),
+            WorkerEnvironment(runner, scratch), scratch, capture);
+
+    internal void StartExport(Ncma.Export.GameSdkCommand command)
+        => StartCore(command.Executable, command.Line, command.EnvironmentBlock, command.Work, false);
+
+    internal void StartCompiler(PluginCompilerCommand compiler)
+        => StartCore(compiler.Executable, compiler.CommandLine, compiler.EnvironmentBlock, compiler.OutputDirectory, false);
+
+    // Only the publisher can mint this single-use, receipt-bound command after
+    // the install review. No path, CLI flags or shell input from the caller.
+    internal void StartVerifiedPlayer(Ncma.Export.GameHostCommand approved)
+    {
+        approved.ConsumeVerifiedLaunch();
+        StartCore(approved.Executable, Quote(approved.Executable), approved.EnvironmentBlock,
+            approved.WorkingDirectory, capture: false, playerWindow: true);
+    }
+
+    private void StartCore(string runner, string commandLine, string environmentBlock, string scratch, bool capture,
+        bool playerWindow = false)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10) || !System.Environment.Is64BitProcess) throw new PlatformNotSupportedException("workflow_windows64_required");
         if (attempted) throw new IOException("workflow_process_single_use"); attempted = true;
@@ -73,9 +93,9 @@ internal sealed class WorkflowWindowsProcess
             if (!UpdateProcThreadAttribute(attributes, 0, 0x0002000D, handles, (nuint)nint.Size, 0, 0)) throw new IOException("workflow_job_attribute");
             if (capture) AttachCaptureConsole(attributes);
             // Pinning the runner EXE does NOT establish its whole runtime closure.
-            environment = Marshal.StringToHGlobalUni(WorkerEnvironment(runner, scratch));
-            var startup = new StartupInfoEx { Info = new StartupInfo { Size = Marshal.SizeOf<StartupInfoEx>(), Flags = 1, ShowWindow = 0 }, Attributes = attributes };
-            var command = new StringBuilder(Quote(runner) + " -NoLogo -NoProfile -NonInteractive -File " + Quote(worker) + " -PipeName " + Quote(pipe));
+            environment = Marshal.StringToHGlobalUni(environmentBlock);
+            var startup = new StartupInfoEx { Info = new StartupInfo { Size = Marshal.SizeOf<StartupInfoEx>(), Flags = playerWindow ? 0u : 1u, ShowWindow = 0 }, Attributes = attributes };
+            var command = new StringBuilder(commandLine);
             if (!CreateProcessW(runner, command, 0, 0, false, (capture ? 0u : 0x08000000u) | 0x00080000 | 0x00000400, environment, scratch, ref startup, out var info))
                 throw new IOException("workflow_process_create_failed");
             process = new SafeKernelHandle(info.Process); ProcessId = info.ProcessId;

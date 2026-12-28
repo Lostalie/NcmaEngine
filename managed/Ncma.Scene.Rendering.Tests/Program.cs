@@ -139,8 +139,11 @@ internal static partial class Program
         for (int i = 0; i < 4096; i++) if (!ReferenceEquals(first, e.Extract(a, camera, 800, 600))) throw new Exception("Cache miss without changes.");
         double ms = Stopwatch.GetElapsedTime(time).TotalMilliseconds; long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
         Check(allocated == 0, "Cached extraction allocated: " + allocated);
-        string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        File.WriteAllText(Path.Combine(OutputRoot(), configuration + "-scene-foundation.json"), JsonSerializer.Serialize(new {
+        string configuration = VerificationWorkspace.CompiledConfiguration;
+        string evidence = Path.Combine(OutputRoot(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(evidence);
+        Console.WriteLine($"Scene cache evidence: {evidence}");
+        File.WriteAllText(Path.Combine(evidence, configuration + "-scene-foundation.json"), JsonSerializer.Serialize(new {
             objects = 256, cacheHits = 4096, allocatedBytes = allocated, elapsedMs = ms, gpuSceneRendering = false, g4Accepted = false }));
     }
     private sealed class ActionSystem(Action<World> action) : IWorldSystem

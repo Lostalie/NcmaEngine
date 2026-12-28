@@ -17,6 +17,8 @@ public sealed class EditorWorkspace(EditorSessionOwner owner)
         "ncma.assets.metadata.edit", "ncma.assets.files.edit", "ncma.assets.import.commit", "ncma.ui.document.commit", "ncma.animgraph.transaction", EditorEnvironmentWorkspace.ApplyCapability,EditorUiPublication.Capability];
     private static readonly CapabilityPermissions Local = new(LocalCapabilities);
     private SceneDocumentSnapshot? _cache, _preview;
+    private string? _rowFilter;
+    private SceneObjectData[]? _matchingObjects;
     private HashSet<string>? _componentTypes;
     private ulong _cachedRevision = ulong.MaxValue, _cachedGeneration;
     private Guid? _draft, _draftObject;
@@ -43,22 +45,38 @@ public sealed class EditorWorkspace(EditorSessionOwner owner)
         {
             _cache = Owner.Document.CaptureSnapshot(); SnapshotReads++;
             _componentTypes = null;
+            _matchingObjects = null;
             _cachedRevision = stamp.Revision; _cachedGeneration = stamp.Generation;
         }
         return _cache;
     }
-    public EditorPage Capture(int offset = 0, int limit = 32)
+    public EditorPage Capture(int offset = 0, int limit = 32) => CaptureObjects("", offset, limit, out _);
+
+    // Search the complete immutable snapshot, then page. Selection and the scene total
+    // remain independent of the filter. Keep only one result set per revision.
+    public EditorPage CaptureObjects(string filter, int offset, int limit, out int matches)
     {
         if (offset < 0 || limit is < 1 or > 64) throw new ArgumentException("Invalid page.");
         var state = Edit.State;
         if (_draft.HasValue && (!state.EditBusy || state.HistoryInvalidated || state.Frozen)) CancelDraft();
         var snapshot = Snapshot();
+        var rows = snapshot.Objects;
+        if (filter.Length != 0)
+        {
+            if (_matchingObjects is null || _rowFilter != filter)
+            {
+                _matchingObjects = rows.Where(o => o.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
+                _rowFilter = filter;
+            }
+            rows = _matchingObjects;
+        }
+        matches = rows.Length;
         var selected = (_preview ?? snapshot).Objects.FirstOrDefault(o => o.Id == state.Selection);
         if (selected is not null)
             selected = selected with { Components = selected.Components.Select(c => c with { Data = c.Data.Clone() }).ToArray(),
                 Behaviours = selected.Behaviours.Select(b => b with { Exports = (ExportData[])b.Exports.Clone() }).ToArray() };
         return new(Stamp, state, snapshot.Objects.Length, offset,
-            snapshot.Objects.Skip(offset).Take(limit).Select(o => new EditorObjectRow(o.Id, o.Name, o.Components.Length, o.Behaviours.Length)).ToArray(),
+            rows.Skip(offset).Take(limit).Select(o => new EditorObjectRow(o.Id, o.Name, o.Components.Length, o.Behaviours.Length)).ToArray(),
             selected, Owner.Play?.Status);
     }
     private static CapabilityPermissions Permissions(Guid? target = null) => target is Guid id ? new(LocalCapabilities, [id]) : Local;

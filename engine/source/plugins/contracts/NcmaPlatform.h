@@ -83,6 +83,13 @@ typedef struct NcmaPlatformApiV1_3 {
     NcmaPlatformApiV1_2 base;
     NcmaRequestCloseV1 cancel_close;
 } NcmaPlatformApiV1_3;
+/* Explicit 1.4: start a decorated, resizable window maximized in the OS work area.
+   Width/height specify the normal, DPI-scaled restore size. Creation does not
+   change the visibility flag, the display mode or subsequent user resizing. */
+typedef struct NcmaPlatformApiV1_4 {
+    NcmaPlatformApiV1_3 base;
+    NcmaCreateWindowV1 create_maximized_window;
+} NcmaPlatformApiV1_4;
 /* Poll requires capacity >=4096; capacity errors do not pump/drain. Overflow returns no transient
    events, current held/focus, and overflow=1. Input text is Unicode scalars, never gameplay key bits.
    Callback events are recorded even outside Poll. WindowState uses logical points vs framebuffer
@@ -97,5 +104,6 @@ static_assert(sizeof(NcmaPlatformApiV1_1) == 144 && offsetof(NcmaPlatformApiV1_1
 static_assert(sizeof(NcmaPixelWindowDescriptionV1) == 40 && offsetof(NcmaPixelWindowDescriptionV1, mode) == 32);
 static_assert(sizeof(NcmaPlatformApiV1_2) == 152 && offsetof(NcmaPlatformApiV1_2, create_pixel_window) == 144);
 static_assert(sizeof(NcmaPlatformApiV1_3) == 160 && offsetof(NcmaPlatformApiV1_3, cancel_close) == 152);
+static_assert(sizeof(NcmaPlatformApiV1_4) == 168 && offsetof(NcmaPlatformApiV1_4, create_maximized_window) == 160);
 #endif
 #endif

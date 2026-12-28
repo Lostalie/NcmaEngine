@@ -55,45 +55,65 @@ internal sealed unsafe partial class EditorPresenter
         ArrangeUiWorkspace(_geometry.Status.Width,_geometry.Status.Y+28);
         BuildUiToolbar(ref label);
         if(!_uiFocusCanvas){
-        Region(201,"UI 图层",_geometry.Objects);
-        Add(GuiItemKind.Label,30,label++,ui.Path??"尚未打开 .ncmaui");
-        UiButton(1,"新建 / 打开 / 审批","ui_files");
+        Region(201,"UI 图层",_geometry.Objects,_uiDefinition is null?"":_uiLayers.Length.ToString());
+        Note(ref label,ui.Path??"尚未打开 .ncmaui");
+        AddStyled(GuiItemKind.Button,31,1,"新建 / 打开 / 审批",new("ui_files",Operation:new UiIntent(ui.Stamp)),visual:Visual.Full);
         if(_uiDefinition is not null){
             // Layer controls use their own domain; (31, 600) belongs to HUD publication.
-            Add(GuiItemKind.Text,142,1,"搜索 UI 图层",new("ui_search",Operation:new UiIntent(ui.Stamp)),_uiSearch);
+            AddStyled(GuiItemKind.Text,142,1,"搜索 UI 图层",new("ui_search",Operation:new UiIntent(ui.Stamp)),_uiSearch,visual:Visual.Search);
+            if (_uiSearch.Length!=0)
+                AddStyled(GuiItemKind.Button,142,2,"清除筛选",new("ui_clear_search",Operation:new UiIntent(ui.Stamp)),visual:Visual.Full);
             var all=VisibleUiLayers();
+            _uiOffset=Math.Min(_uiOffset, Math.Max(0,(all.Length-1)/32*32));
             foreach(var e in all.Skip(_uiOffset).Take(32)){
                 ulong row=Row(e.Id);
-                Add(GuiItemKind.Button,141,row,_uiCollapsed.Contains(e.Id)?"▸":"▾",new("ui_collapse",Operation:new UiIntent(ui.Stamp,e.Id)),enabled:_uiLayers.Any(child=>child.Parent==e.Id)&&_uiSearch.Length==0);Line();
-                Add(GuiItemKind.SelectionButton,31,10000+row,(_uiController.Selection.Contains(e.Id)?"[x] ":"[ ] ")+new string(' ',Depth(e)*2)+e.Name+(e.Locked?" [锁定]":"")+(e.Visible?"":" [隐藏]"),new("ui_select",Operation:new UiIntent(ui.Stamp,e.Id)));
+                bool collapsed=_uiCollapsed.Contains(e.Id);
+                AddStyled(GuiItemKind.Button,141,row,collapsed?"展开":"收起",new("ui_collapse",Operation:new UiIntent(ui.Stamp,e.Id)),
+                    enabled:_uiLayers.Any(child=>child.Parent==e.Id)&&_uiSearch.Length==0,visual:collapsed?Visual.BranchClosed:Visual.BranchOpen);Line();
+                AddStyled(GuiItemKind.SelectionButton,31,10000+row,new string(' ',Depth(e)*2)+e.Name+(e.Locked?" [锁定]":"")+(e.Visible?"":" [隐藏]"),new("ui_select",Operation:new UiIntent(ui.Stamp,e.Id)),
+                    visual:_uiController.Selection.Contains(e.Id)?Visual.LayerSelected:Visual.LayerRow);
             }
-            UiButton(2,"上一页","ui_previous");Line();UiButton(3,"下一页","ui_next",enabled:_uiOffset+32<all.Length);
-            foreach(var kind in new[]{UiKind.Frame,UiKind.Rectangle,UiKind.Text,UiKind.Image,UiKind.Button,UiKind.Slider,UiKind.TextInput,UiKind.ScrollView,UiKind.Group})UiButton(20+(ulong)kind,"+ "+kind,"ui_add",kind,enabled:writable&&(kind!=UiKind.Image||ui.Resources.Images.Count>0));
+            if(all.Length>32){UiButton(2,"上一页","ui_previous",enabled:_uiOffset>0);Line();UiButton(3,"下一页","ui_next",enabled:_uiOffset+32<all.Length);}
+            if(all.Length==0) Note(ref label,"没有匹配的图层。");
+            Note(ref label,"添加图层",Visual.Heading);
+            foreach(var (kind,name) in new[]{(UiKind.Frame,"画框"),(UiKind.Rectangle,"矩形"),(UiKind.Text,"文本"),
+                (UiKind.Image,"图像"),(UiKind.Button,"按钮"),(UiKind.Slider,"滑杆"),(UiKind.TextInput,"输入框"),
+                (UiKind.ScrollView,"滚动区域"),(UiKind.Group,"组")})
+            {
+                if(kind!=UiKind.Frame) Line();
+                UiButton(20+(ulong)kind,"+ "+name,"ui_add",kind,enabled:writable&&(kind!=UiKind.Image||ui.Resources.Images.Count>0));
+            }
         }
         End();
         }
-        Region(202,"UI 工作台",_uiCanvasRect);
+        Region(202,"UI 工作台",_uiCanvasRect,BoundMessage(_uiDefinition?.Name??"未打开 UI 文档",120)+(_uiTest?" · 隔离预览":" · 作者画布"));
         var canvasPanel=_items[^1];canvasPanel.Value=4;_items[^1]=canvasPanel;
-        Add(GuiItemKind.Label,30,label++,(_uiDefinition?.Name??"未打开 UI 文档")+(_uiTest?" · 隔离预览":" · 作者画布"));
+        if(ui.DocumentId==Guid.Empty)
+            AddStyled(GuiItemKind.Label,30,label++,"未打开 UI 文档",visual:Visual.EmptyView,
+                value:filePicker is null?"从左侧新建或打开 UI 文档":"Ctrl+N 新建文档    Ctrl+O 打开文档");
         if(ui.DocumentId!=Guid.Empty&&_uiPreview?.Prepared!=true)Add(GuiItemKind.Label,30,label++,"UI 预览不可用："+(_uiPreview?.RecoveryRequired==true?"资源恢复待明确关闭，不能自动重试":_uiPreview is null?"图形预览服务未启用":LastMessage.Length>0?LastMessage:"请批准文档需要的字体/图像资源。"));
         _uiCanvasEndIndex=_items.Count;End();
         if(!_uiFocusCanvas){
-        Region(203,"UI 检查器",_geometry.Inspector);
+        Region(203,"UI 检查器",_geometry.Inspector,_uiDefinition is null?"":$"选中 {_uiController.Selection.Length} 层");
         if(_uiDefinition is not null){
             var selected=_uiController.Selection;
-            Add(GuiItemKind.Label,30,label++,"UI 选择 "+selected.Length+" / 与场景选择独立");
+            if(selected.Length==0)Note(ref label,"选择图层或画布中的元素以编辑属性。");
             if(selected.Length==1){
-                var e=_uiDefinition.Elements.Single(i=>i.Id==selected[0]);bool edit=writable&&!_uiController.Locked(e.Id);Add(GuiItemKind.Label,30,label++,e.Id.ToString("D"));
+                var e=_uiDefinition.Elements.Single(i=>i.Id==selected[0]);bool edit=writable&&!_uiController.Locked(e.Id);
                 Field(100,"名称","Name",e.Name,edit);
                 if(e.Kind is UiKind.Text or UiKind.Button or UiKind.TextInput){
                     if(e.Text.Length==0&&_uiTextEdit is null)Field(101,"文本","Text",e.Text,edit);
                     else{var page=_uiTextEdit;if(page is null){if(_uiTextCache is null||_uiTextCache.Element.Id!=e.Id||_uiTextCache.Element.Text!=e.Text)_uiTextCache=new(e,new(e.Text),0);_uiTextPage=Math.Clamp(_uiTextPage,0,_uiTextCache.Pages.Count-1);page=_uiTextCache with{Page=_uiTextPage};}
-                        UiButton(108,"上一页文字","ui_text_previous",enabled:page.Page>0&&!ui.HasDraft);Line();UiButton(109,"下一页文字","ui_text_next",enabled:page.Page+1<page.Pages.Count&&!ui.HasDraft);
-                        Add(GuiItemKind.Text,31,101,$"文本页 {page.Page+1}/{page.Pages.Count}（完整文字一起验证）",new("ui_text_page",Operation:new UiIntent(ui.Stamp,page)),page.Pages.Text(page.Page),enabled:edit);}
+                        if(page.Pages.Count>1){
+                            UiButton(108,"上一页文字","ui_text_previous",enabled:page.Page>0&&!ui.HasDraft);Line();
+                            UiButton(109,"下一页文字","ui_text_next",enabled:page.Page+1<page.Pages.Count&&!ui.HasDraft);
+                        }
+                        Add(GuiItemKind.Text,31,101,page.Pages.Count==1?"文本":$"文本页 {page.Page+1}/{page.Pages.Count}（完整文字一起验证）",new("ui_text_page",Operation:new UiIntent(ui.Stamp,page)),page.Pages.Text(page.Page),enabled:edit);}
                 }
                 Field(102,"字体 UUID","Font",e.Font==Guid.Empty?"":e.Font.ToString("D"),edit);Field(103,"图像 UUID","Image",e.Image==Guid.Empty?"":e.Image.ToString("D"),edit);
                 Field(104,"语义 Action（不执行代码）","Action",e.Action,edit);
-                Add(GuiItemKind.Label,30,label++,"已注册语义："+string.Join(", ",ui.RegisteredActions));
+                if(ui.RegisteredActions is { Length: > 0 } actions)Note(ref label,"已注册语义："+string.Join(", ",actions));
+                Note(ref label,"布局与外观",Visual.Heading);
                 foreach(var f in new[]{("X",e.Layout.X,-65536f,65536f),("Y",e.Layout.Y,-65536f,65536f),("Width",e.Layout.Width,1f,2048f),("Height",e.Layout.Height,1f,2048f),("Rotation",e.Layout.Rotation,-360f,360f),("FontSize",e.FontSize,1f,256f),("Opacity",e.Style.Opacity,0f,1f),("CornerRadius",e.Style.CornerRadius,0f,1024f),("Gap",e.Layout.Gap,0f,1024f)})
                     Add(GuiItemKind.Number,31,300+(ulong)Array.IndexOf(new[]{"X","Y","Width","Height","Rotation","FontSize","Opacity","CornerRadius","Gap"},f.Item1),f.Item1,new("ui_field",e.Id,f.Item1,Operation:new UiIntent(ui.Stamp,e)),number:f.Item2,min:f.Item3,max:f.Item4,enabled:edit&&e.Id!=_uiDefinition.Root);
                 foreach(var f in new[]{("Flow",(int)e.Layout.Flow),("WidthMode",(int)e.Layout.WidthMode),("HeightMode",(int)e.Layout.HeightMode)})Add(GuiItemKind.Number,31,(ulong)(f.Item1=="Flow"?350:f.Item1=="WidthMode"?351:352),f.Item1+"：0/1/2",new("ui_field",e.Id,f.Item1,Operation:new UiIntent(ui.Stamp,e)),number:f.Item2,min:0,max:2,enabled:edit&&e.Id!=_uiDefinition.Root);
@@ -103,8 +123,11 @@ internal sealed unsafe partial class EditorPresenter
                 Field(106,"Foreground RGBA","Foreground",FormattableString.Invariant($"{e.Style.Foreground.R} {e.Style.Foreground.G} {e.Style.Foreground.B} {e.Style.Foreground.A}"),edit);
                 foreach(var token in new[]{("FillToken",e.Style.FillToken),("ForegroundToken",e.Style.ForegroundToken),("OpacityToken",e.Style.OpacityToken)})Field(110+(ulong)(token.Item1=="FillToken"?0:token.Item1=="ForegroundToken"?1:2),token.Item1,token.Item1,token.Item2==Guid.Empty?"":token.Item2.ToString("D"),edit);
                 UiButton(6,"图层前移","ui_order",(e.Id,1),writable);Line();UiButton(7,"图层后移","ui_order",(e.Id,-1),writable);
+                Note(ref label,"图层标识与删除",Visual.Heading);
+                Note(ref label,e.Id.ToString("D"),Visual.Identifier);
                 Add(GuiItemKind.Text,31,8,"确认删除 UI 子树 UUID",new("ui_delete_text",Operation:new UiIntent(ui.Stamp)),_uiDelete);
-                UiButton(9,"删除确认的 UI 子树","ui_delete",e.Id,writable&&Guid.TryParse(_uiDelete,out var id)&&id==e.Id&&e.Id!=_uiDefinition.Root);
+                AddStyled(GuiItemKind.Button,31,9,"删除确认的 UI 子树",new("ui_delete",Operation:new UiIntent(ui.Stamp,e.Id)),
+                    enabled:writable&&Guid.TryParse(_uiDelete,out var id)&&id==e.Id&&e.Id!=_uiDefinition.Root,visual:Visual.Danger);
                 void Field(ulong id,string name,string field,string value,bool enabled)=>Add(GuiItemKind.Text,31,id,name,new("ui_field",e.Id,field,Operation:new UiIntent(ui.Stamp,e)),value,enabled:enabled&&Encoding.UTF8.GetByteCount(value)<=1023);
             }
             if(selected.Length>1)BuildUiMixedInspector(writable,ref label);
@@ -115,11 +138,7 @@ internal sealed unsafe partial class EditorPresenter
         Add(GuiItemKind.Text,31,10,"项目相对 .ncmaui 路径",new("ui_path",Operation:new UiIntent(ui.Stamp)),_uiPath);
         UiButton(11,"审阅新建","ui_review_new",enabled:!_page!.State.Frozen&&!ui.HasDraft);Line();UiButton(12,"审阅打开","ui_review_open",enabled:!ui.HasDraft);
         UiButton(18,"选择新建路径…","ui_choose_new",enabled:filePicker is not null&&!ui.HasDraft);Line();UiButton(19,"选择 UI 文件…","ui_choose_open",enabled:filePicker is not null&&!ui.HasDraft);
-        if(ui.Review is {} review){Add(GuiItemKind.Label,30,label++,review.Path+"\nUUID "+review.Document+"\nSHA256 "+review.Hash);
-            foreach(var dependency in ui.ReviewDependencies.Take(64))Add(GuiItemKind.Label,30,label++,$"依赖 {dependency.Kind}: {dependency.Id}");
-            Add(GuiItemKind.Checkbox,31,13,"批准此精确文件的写入（只读打开无需勾选）",new("ui_write",Operation:new UiIntent(ui.Stamp)),number:_uiWrite?1:0,max:1,enabled:!_page!.State.Frozen);
-            Add(GuiItemKind.Text,31,14,"输入文档 UUID 确认",new("ui_confirm_text",Operation:new UiIntent(ui.Stamp)),_uiConfirm);
-            UiButton(15,"确认此文件","ui_confirm",review,Guid.TryParse(_uiConfirm,out var confirmed)&&confirmed==review.Document&&(!review.Create||_uiWrite));}
+        // File identity, write permission and cancellation are grouped in BuildUiFileReview.
         UiButton(16,"撤销文件写权限","ui_revoke");Line();UiButton(17,"保存当前草稿 / 校验已保存文件","ui_save",enabled:ui.DocumentId!=Guid.Empty&&!_uiTest);
         BuildUiPublication(ref label,writable);
         Add(GuiItemKind.Text,31,50,"字体 / 图像相对路径",new("ui_resource_path",Operation:new UiIntent(ui.Stamp)),_resourcePath);
@@ -131,12 +150,21 @@ internal sealed unsafe partial class EditorPresenter
         foreach(var row in ui.Resources.Rows.Take(64))Add(GuiItemKind.Label,30,label++,$"{row.Kind} {row.Id} {row.Source}");
         End();
         Region(205,"UI 工具 / 预览观察",_geometry.Console);
-        foreach(var tool in Enum.GetValues<UiCanvasTool>())UiButton(60+(ulong)tool,tool.ToString(),"ui_tool",tool);
-        foreach(var op in new[]{("左对齐","alignx"),("顶对齐","aligny"),("水平分布","distx"),("垂直分布","disty"),("Group","group")})UiButton(70+(ulong)Array.IndexOf(new[]{"alignx","aligny","distx","disty","group"},op.Item2),op.Item1,"ui_geometry",op.Item2,writable);
+        foreach(var (tool,title) in new[]{(UiCanvasTool.Move,"移动"),(UiCanvasTool.Resize,"调整尺寸"),(UiCanvasTool.Rotate,"旋转")}) {
+            if(tool!=UiCanvasTool.Move) Line();
+            AddStyled(GuiItemKind.Button,31,60+(ulong)tool,title,new("ui_tool",Operation:new UiIntent(ui.Stamp,tool)),
+                visual:!_uiHand&&_uiController.Tool==tool?Visual.ActiveTab:Visual.Tab);
+        }
+        ulong geometryId=70;
+        foreach(var (title,op) in new[]{("左对齐","alignx"),("顶对齐","aligny"),("水平分布","distx"),("垂直分布","disty"),("编组","group")}) {
+            if(geometryId!=70) Line();
+            UiButton(geometryId++,title,"ui_geometry",op,writable);
+        }
         UiButton(75,"适应画布","ui_fit");Line();UiButton(76,"1:1","ui_reset");Line();UiButton(77,"聚焦选择","ui_focus");
         UiButton(78,"重置隔离预览","ui_preview_reset",enabled:!ui.HasDraft&&_uiPreview is not null);
         foreach(var f in new[]{("Width",_uiWidth,64f,2048f),("Height",_uiHeight,64f,2048f),("DPI",_uiDpi,.25f,4f),("Safe",_uiSafe,0f,32f)})Add(GuiItemKind.Number,31,80+(ulong)Array.IndexOf(new[]{"Width","Height","DPI","Safe"},f.Item1),"预览 "+f.Item1,new("ui_preview_size",Field:f.Item1,Operation:new UiIntent(ui.Stamp)),number:f.Item2,min:f.Item3,max:f.Item4,enabled:!ui.HasDraft);
-        (float Width,float Height)[] presets=[(1280,720),(1920,1080),(1080,1920),(640,360)];for(int i=0;i<presets.Length;i++)UiButton((ulong)(120+i),$"预设 {presets[i].Width}×{presets[i].Height}","ui_preset",presets[i],!ui.HasDraft);
+        (float Width,float Height)[] presets=[(1280,720),(1920,1080),(1080,1920),(640,360)];
+        for(int i=0;i<presets.Length;i++){if(i>0)Line();UiButton((ulong)(120+i),$"预设 {presets[i].Width}×{presets[i].Height}","ui_preset",presets[i],!ui.HasDraft);}
         UiButton(84,"新建颜色 Token","ui_token",enabled:writable);foreach(var token in _uiDefinition?.Tokens.Take(8)??[])Add(GuiItemKind.Label,30,label++,$"{token.Name}: {token.Id}");
         foreach(var f in new[]{(500UL,"Token UUID（留空新建）","ui_token_id",_tokenId),(501UL,"Token 名称","ui_token_name",_tokenName),(502UL,"Token RGBA","ui_token_color",_tokenColor)})Add(GuiItemKind.Text,31,f.Item1,f.Item2,new(f.Item3,Operation:new UiIntent(ui.Stamp)),f.Item4);
         Add(GuiItemKind.Checkbox,31,503,"Scalar Token",new("ui_token_kind",Operation:new UiIntent(ui.Stamp)),number:_tokenIsScalar?1:0,max:1);
@@ -146,14 +174,38 @@ internal sealed unsafe partial class EditorPresenter
         foreach(var text in _uiObservations)Add(GuiItemKind.Label,30,label++,text);foreach(var text in _messages.TakeLast(4))Add(GuiItemKind.Label,30,label++,text);End();
         }
         }
-        if(!_uiFocusCanvas&&_geometry.Ai.Width>0){Region(93,"AI 工具",_geometry.Ai,AiHeaderStatus);Add(GuiItemKind.Label,30,label++,"AI可选产品通过模型工作区生成UI草稿，须精确外发和原文件写审批。没有远程任意UI写入口。MCP审批请返回场景工作区，切换不授予权限。");var authorization=_authorizationController.Capture();Add(GuiItemKind.Label,30,label++,"MCP: "+(authorization is not null?"本机端点启用":"关闭 / 默认拒绝"));if(authorization is not null){Add(GuiItemKind.Label,30,label++,authorization.Endpoint.DescriptorPath);foreach(var connection in authorization.Endpoint.Connections.Take(4))Add(GuiItemKind.Label,30,label++,$"{connection.ClientName}: paired={connection.Paired}; connected={connection.Connected}");foreach(var grant in authorization.Grants.Take(4))Add(GuiItemKind.Label,30,label++,$"Grant {grant.ConnectionId}: {grant.RemainingSeconds}s");}UiButton(85,"返回场景审批","ui_switch");End();}
-        Region(94,"状态",_geometry.Status);Add(GuiItemKind.Label,30,label++,$"UI | {(ui.HasDraft?"草稿未提交":ui.Writable?"精确文件可写":"只读")} | {(_uiTest?"隔离测试":"编辑")} | 缩放 {_uiController.Zoom:P0} | Play {_page!.Play?.State.ToString()??"未运行"}");End();WorkspaceMenu(ref label,!_page.State.Frozen&&!_page.State.EditBusy);
+        if(BeginTools())
+        {
+            Note(ref label,"UI 草稿",Visual.Heading);
+            Note(ref label,"启用 AI 模块后，可在模型工作区生成 UI 草稿。外发内容和写入原文件需要分别审批。远程请求不能直接写入 UI 文件。");
+            var authorization=_authorizationController.Capture();
+            Note(ref label,"MCP 连接",Visual.Heading);
+            Note(ref label,authorization is not null?"本机端点已启用":"关闭，默认拒绝请求");
+            if(authorization is not null)
+            {
+                Note(ref label,authorization.Endpoint.DescriptorPath,Visual.Default);
+                foreach(var connection in authorization.Endpoint.Connections.Take(4))
+                    Note(ref label,$"{connection.ClientName}  ·  {(connection.Paired?"已配对":"未配对")}  ·  {(connection.Connected?"已连接":"已断开")}");
+                foreach(var grant in authorization.Grants.Take(4))
+                    Note(ref label,$"授权 {grant.ConnectionId}  ·  剩余 {grant.RemainingSeconds} 秒");
+            }
+            Note(ref label,"请返回场景工作区审阅请求。切换工作区不会授予权限。");
+            UiButton(85,"返回场景审批","ui_switch");
+            End();
+        }
+        Region(94,"状态",_geometry.Status);
+        StatusLine(30,label++,$"UI   ·   {(ui.HasDraft?"草稿未提交":ui.Writable?"精确文件可写":"只读")}   ·   {(_uiTest?"隔离测试":"编辑")}",
+            $"缩放 {_uiController.Zoom:P0}     |     Play {_page!.Play?.State.ToString()??"未运行"}     |     F1 操作指南");
+        End();WorkspaceMenu(ref label,!_page.State.Frozen&&!_page.State.EditBusy);
         BuildWorkflows(_geometry.Status.Width,_geometry.Status.Y+28,ref label);
         BuildAiAuthoring(_geometry.Status.Width,_geometry.Status.Y+28,ref label);
         BuildExtensions(_geometry.Status.Width,_geometry.Status.Y+28,ref label);
         if (_showKeepPlay) BuildKeepPlayChanges(_geometry.Status.Width,_geometry.Status.Y+28,ref label);
         if (_showSchedule) BuildSchedule(_geometry.Status.Width,_geometry.Status.Y+28,ref label);
-        if(!_uiFocusCanvas)UiWorkspaceSplitters();BuildUiNavigationReview(ref label);_frame=new(){StructSize=(uint)Marshal.SizeOf<GuiFrame>(),Frame=frameId,ViewGeneration=_generation,DocumentGeneration=_page.Stamp.Generation,Revision=_page.Stamp.Revision,ItemCount=(uint)_items.Count,TextBytes=(uint)_text.Count};return _frame;
+        if(!_uiFocusCanvas)UiWorkspaceSplitters();
+        BuildUiNavigationReview(ref label);
+        WorkspaceDialogs(ref label);
+        _frame=new(){StructSize=(uint)Marshal.SizeOf<GuiFrame>(),Frame=frameId,ViewGeneration=_generation,DocumentGeneration=_page.Stamp.Generation,Revision=_page.Stamp.Revision,ItemCount=(uint)_items.Count,TextBytes=(uint)_text.Count};return _frame;
         int Depth(UiElement e)=>_uiDepth[e.Id];
         ulong Row(Guid id){if(!_uiRows.TryGetValue(id,out var row))_uiRows.Add(id,row=++_uiRowId);return row;}
     }
@@ -183,12 +235,22 @@ internal sealed unsafe partial class EditorPresenter
     private bool ApplyUi(ActionView action,GuiEvent e,string text)
     {
         if(ApplyUiWorkbench(action,e,text))return true;
+        if (e.Phase==3 && e.WidgetHigh==31 && e.WidgetLow is >=620 and <=623) _activeMenu=-1;
         if(action.Kind=="ui_switch") { if(e.Phase==3){CancelInteraction();_graphMode=false;_uiMode=!_uiMode;_activeMenu=-1;if(_uiTest){_uiTest=false;_uiPreview?.ResetRuntime();}SynchronizeUi();}return true; }
         if(!action.Kind.StartsWith("ui_",StringComparison.Ordinal))return false;
         var ui=_ui??throw new InvalidOperationException("Project UI authoring unavailable.");var intent=(UiIntent)action.Operation!;
         var current=ui.Stamp;
         bool ownDraft=ui.HasDraft&&e.Phase!=1&&_uiActiveInput==(e.WidgetHigh,e.WidgetLow)&&intent.Stamp.Edit==current.Edit&&intent.Stamp.Document==current.Document&&intent.Stamp.Resources==current.Resources;
         if(intent.Stamp!=current&&!ownDraft)throw new InvalidOperationException("Stale UI content/resource view.");
+        if (action.Kind is "ui_confirm_text" or "ui_delete_text")
+        {
+            if (e.Phase!=1)
+            {
+                if (action.Kind=="ui_confirm_text") _uiConfirm=text;
+                else _uiDelete=text;
+            }
+            return true;
+        }
         if(action.Kind=="ui_canvas"){CanvasEvent(e,text);return true;}
         if(action.Kind=="ui_text_page"){
             if(e.Phase==1){BeginUiInput(e,intent.Stamp);_uiTextEdit=(UiTextPage)intent.Payload!;_uiActiveInput=(e.WidgetHigh,e.WidgetLow);return true;}
@@ -203,15 +265,25 @@ internal sealed unsafe partial class EditorPresenter
         if(e.Phase!=3)return true;
         if(ApplyUiPublication(action.Kind,intent,text)){_generation++;return true;}
         switch(action.Kind){
-            case "ui_files":_uiOffset=0;_uiShelf=true;break;
+            case "ui_files":_uiOffset=0;_uiShelf=true;_uiFocusCanvas=false;break;
             case "ui_path":_uiPath=text;break;
-            case "ui_choose_new":case "ui_choose_open":CancelUi();string? path=filePicker?.Invoke(action.Kind=="ui_choose_new"?Ncma.Platform.LocalFileKind.SaveUi:Ncma.Platform.LocalFileKind.OpenUi);if(path is not null){_uiPath=UiAuthoringSource.ValidatePath(Path.GetRelativePath(projectRoot!,path).Replace('\\','/'));ui.ReviewFile(workspace.Stamp,_uiPath,action.Kind=="ui_choose_new");_uiWrite=false;_uiConfirm="";}break;
-            case "ui_review_new":case "ui_review_open":CancelUi();ui.ReviewFile(workspace.Stamp,_uiPath,action.Kind=="ui_review_new");_uiConfirm="";_uiWrite=false;break;
-            case "ui_write":_uiWrite=e.Value!=0;break;
-            case "ui_confirm_text":_uiConfirm=text;break;
-            case "ui_confirm":var review=(UiFileReview)intent.Payload!;ui.ConfirmFile(review.Review,Guid.Parse(_uiConfirm),_uiWrite);_uiDelete="";break;
+            case "ui_choose_new":case "ui_choose_open":RequestUiFile(action.Kind=="ui_choose_new",true);break;
+            case "ui_review_new":case "ui_review_open":RequestUiFile(action.Kind=="ui_review_new",false);break;
+            case "ui_write":
+                if (e.Value is not (0 or 1)) throw new ArgumentException("Invalid UI file permission.");
+                _uiWrite=e.Value!=0;
+                break;
+            case "ui_confirm":
+                var review=(UiFileReview)intent.Payload!;
+                ui.ConfirmFile(review.Review,Guid.Parse(_uiConfirm),_uiWrite);
+                _uiDelete=_uiConfirm=_uiSearch="";
+                _uiOffset=0;
+                _uiWrite=false;
+                _generation=checked(_generation+1);
+                Feedback(ui.Writable?"UI 文件已打开，可编辑":"UI 文件已只读打开");
+                break;
             case "ui_revoke":CancelUi();ui.Revoke();break;
-            case "ui_save":if(ui.HasDraft){_uiPreview?.Prepare(ui,UiPreviewViewport);ui.Confirm();}else ui.ValidateFile();break;
+            case "ui_save":SaveOrValidateUi();break;
             case "ui_text_previous":_uiTextPage=Math.Max(0,_uiTextPage-1);break;case "ui_text_next":_uiTextPage++;break;
             case "ui_focus_workspace":CancelUi();_uiFocusCanvas=!_uiFocusCanvas;break;
             case "ui_select":CancelUi();_uiTextPage=0;Guid selected=(Guid)intent.Payload!;if(e.Value!=Math.Floor(e.Value)||e.Value is <0 or >3)throw new ArgumentException("UI selection modifiers.");int modifiers=(int)e.Value;
@@ -232,7 +304,7 @@ internal sealed unsafe partial class EditorPresenter
                 if(kind==UiKind.Image)added=added with{Image=ui.Resources.Images.Keys.First()};
                 CommitUi([new(UiEditKind.Add,id,added)]);break;
             case "ui_order":var order=((Guid Id,int Delta))intent.Payload!;CommitUi(_uiController.Order(order.Id,order.Delta));break;
-            case "ui_delete_text":_uiDelete=text;break;case "ui_delete":CommitUi(_uiController.Delete(Guid.Parse(_uiDelete)));_uiDelete="";break;
+            case "ui_delete":CommitUi(_uiController.Delete(Guid.Parse(_uiDelete)));_uiDelete="";break;
             case "ui_geometry":string geometry=(string)intent.Payload!;CommitUi(geometry=="group"?_uiController.Group():_uiController.Align(geometry.EndsWith('x'),geometry.StartsWith("dist",StringComparison.Ordinal)));break;
             case "ui_token":Guid token=Guid.NewGuid();CommitUi([new(UiEditKind.SetToken,token,Token:new(token,"Color",UiTokenKind.Color,new(.1f,.4f,.8f,1),0))]);break;
             case "ui_token_id":_tokenId=text;break;case "ui_token_name":_tokenName=text;break;case "ui_token_color":_tokenColor=text;break;case "ui_token_kind":_tokenIsScalar=e.Value!=0;break;case "ui_token_scalar":_tokenScalar=(float)e.Value;break;
@@ -264,6 +336,8 @@ internal sealed unsafe partial class EditorPresenter
     }
     private static UiColor ParseColor(string text){var parts=text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Select(s=>float.Parse(s,CultureInfo.InvariantCulture)).ToArray();if(parts.Length!=4)throw new ArgumentException("Four RGBA channels required.");return new(parts[0],parts[1],parts[2],parts[3]);}
     public bool UiKeyboard(uint key,string text,bool reverse,bool captured){
+        if (_activeMenu>=0) return key==0;
+        if(WorkspaceDialogOpen) return !(_showGuide && key==290);
         if(_uiNavigation is not null||_showKeepPlay||AiAuthoringModal||_showExtensions)return true; // Consume before Program can route input to another workspace.
         if(!_uiMode||!_uiTest||captured||_uiPreview?.Prepared!=true||_uiPreview.Runtime is not {} runtime)return false;
         UiInputKind? kind=text.Length>0?UiInputKind.Text:key switch{258=>UiInputKind.Tab,257 or 32=>UiInputKind.Activate,259=>UiInputKind.Backspace,263=>UiInputKind.Left,262=>UiInputKind.Right,_=>null};

@@ -5,4 +5,8 @@
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="ExtensionPlan.cs" />
+    <ProjectReference Include="../Ncma.PluginContracts/Ncma.PluginContracts.csproj" />
+  </ItemGroup>
 </Project>

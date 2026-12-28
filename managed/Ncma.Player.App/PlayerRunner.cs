@@ -22,22 +22,44 @@ public sealed partial class PlayerRunner
         Action<PlaySession,ulong>? trustedInput=null,Ncma.Rendering.Scene.PostProcessModules? postModules=null,
         Func<float,float,bool,RenderPipeline>? pipelineFactory=null, SceneUiActions? uiActions=null,
         Func<PlayerGraphicsRecoveryRequest,bool>? confirmGraphicsRecovery=null)=>RunCore(options,null,pluginRoot,false,trustedInput,capture,postModules,pipelineFactory,uiActions,confirmGraphicsRecovery);
+#if !NCMA_SHIPPING
+    // Test-host-only replay of the just-built fixture. Never a shipping command,
+    // script API, game option or externally selectable input source.
+    internal delegate bool ReplayInput(PlaySession play, PlayerPresentation player, Ncma.Platform.WindowState state);
+    private ReplayInput? _replay;
+    internal PlayerReport VerifyGame(GameLaunch game, ReplayInput input, Action<byte[], uint, uint> capture)
+    {
+        if (_runActive || _replay is not null) throw new InvalidOperationException("game_probe_busy");
+        _replay = input;
+        try
+        {
+            return RunCore(game.Options with { Ticks = 155, MaxRuntimeSeconds = 30 }, null,
+                Path.Combine(game.Source.Root, "plugins"), false, null, capture, game: game);
+        }
+        finally { _replay = null; }
+    }
+#endif
+
+    internal PlayerReport RunShipping(GameLaunch game)
+        => RunCore(game.Options, null, null, true, null, null, game: game);
     private PlayerReport RunCore(PlayerOptions options,Func<bool>? cancelled,string? pluginRoot,bool visible,
         Action<PlaySession,ulong>? trustedInput,Action<byte[],uint,uint>? capture,Ncma.Rendering.Scene.PostProcessModules? postModules=null,
-        Func<float,float,bool,RenderPipeline>? pipelineFactory=null, SceneUiActions? uiActions=null,Func<PlayerGraphicsRecoveryRequest,bool>? confirmGraphicsRecovery=null)
+        Func<float,float,bool,RenderPipeline>? pipelineFactory=null, SceneUiActions? uiActions=null,Func<PlayerGraphicsRecoveryRequest,bool>? confirmGraphicsRecovery=null, GameLaunch? game=null)
     {
         ArgumentNullException.ThrowIfNull(options);BeginRun();
-        try { return ExecuteCore(options,cancelled,pluginRoot,visible,trustedInput,capture,postModules,pipelineFactory,uiActions,confirmGraphicsRecovery); }
+        try { return ExecuteCore(options,cancelled,pluginRoot,visible,trustedInput,capture,postModules,pipelineFactory,uiActions,confirmGraphicsRecovery,game); }
         finally { try{if(_phase==PlayerRunnerPhase.Running)TryShutdown();}finally{_runActive=false;} }
     }
     private PlayerReport ExecuteCore(PlayerOptions options,Func<bool>? cancelled,string? pluginRoot,bool visible,
         Action<PlaySession,ulong>? trustedInput,Action<byte[],uint,uint>? capture,Ncma.Rendering.Scene.PostProcessModules? postModules,
-        Func<float,float,bool,RenderPipeline>? pipelineFactory,SceneUiActions? uiActions,Func<PlayerGraphicsRecoveryRequest,bool>? confirmGraphicsRecovery)
+        Func<float,float,bool,RenderPipeline>? pipelineFactory,SceneUiActions? uiActions,Func<PlayerGraphicsRecoveryRequest,bool>? confirmGraphicsRecovery, GameLaunch? game)
     {
-        var clock=Stopwatch.StartNew();ProjectContext? project=null;PlayStatus? status=null;
+        var clock=Stopwatch.StartNew();PlayerSource? project=null;PlayStatus? status=null;
         postModules??=Ncma.Rendering.Scene.PostProcessModules.Official();
         int exit = 0, count = 0; string reason = "completed", renderer = options.Headless ? "null" : "unknown";
         string? digest = null; string phase = "configuration"; var errors = new List<string>(); PlayerModule[] modules = [];
+        string checkpoint = "startup";
+        string? gameFailure = null, gameSite = null;
         PresentationCostReport? costs=null;
         Ncma.Characters.SceneSimulationCostReport? simulationCosts=null;
         LoopCostCapture? loopCosts=null;
@@ -50,38 +72,40 @@ public sealed partial class PlayerRunner
         ulong rendered = 0, validationErrors = 0, validationWarnings = 0; bool running = false;
         try
         {
-            options.ValidateRun(); PlayerReports.ValidateTarget(options.Report);
+            if (game is null) options.ValidateRun();
+            PlayerReports.ValidateTarget(options.Report);
             if(options.MemoryCheckpoints) {memory=new();memory.Observe(MemoryCheckpoint.BeforeStartup);resourceMemory=new();resourceMemory.Observe(RendererMemoryCheckpoint.BeforeStartup,null);}
             if(options.LoopStream is not null)loopStream=LoopCostStream.Open(options.LoopStream,options.FrameRateLimit);
             if(options.LoopCosts)loopCosts=new(frameRateLimit:options.FrameRateLimit,stream:loopStream);
             if(options.PresentationStages)stages=new();
             FramePacer? pacer=null;
-            project = ProjectContext.Load(options.Project ?? throw new ArgumentException("project_required"));
-            renderer = options.EffectiveRenderer(project);
+            var development = game is null
+                ? ProjectContext.Load(options.Project ?? throw new ArgumentException("project_required")) : null;
+            project = game?.Source ?? new PlayerSource(development!.Root, development.Configuration, development.GameplayAssemblyPath);
+            renderer = game is null ? options.EffectiveRenderer(development!) : "d3d11";
             if (renderer == "vulkan" || !options.Headless && renderer == "null") { exit = 7; reason = "renderer_unimplemented"; }
             else
             {
                 if (project.Configuration.Plugins.Length != 0) throw new NotSupportedException("project_plugin_overrides_unimplemented");
-                var baked = LoadRuntimeScene(project);
+                var baked = game?.Baked ?? LoadRuntimeScene(development!);
                 var startup = baked.Image.CopySnapshot();
                 var assetPolicy = options.Headless ? Ncma.Scene.Rendering.SceneAssetPolicy.Simulation :
                     Ncma.Scene.Rendering.SceneAssetPolicy.PresentationAndSimulation;
                 if (Ncma.Scene.Rendering.SceneUiState.Resolve(startup,project.Configuration.UiPackage) is { } uiSelection) {
                     phase = "dependencies";
+                    checkpoint = "ui";
                     uiPackage = Ncma.Ui.Rendering.RuntimeUiPackage.Open(project.Root, project.Configuration.ProjectId, uiSelection);
+                    if (game is not null) uiActions = GameLaunch.Actions(uiPackage.Capture());
                     Ncma.Ui.Rendering.SceneUiPresentation.Validate(uiPackage, uiActions is not null);
                     uiActions?.Validate(uiPackage.Capture());
                 }
                 Ncma.Rendering.Scene.ScenePostProcessPreflight.ValidateValues(startup,postModules);
                 bool hasPhysics = Ncma.Characters.CharacterComponents.HasPhysics(startup);
                 if(hasPhysics && !project.Configuration.PhysicsEnabled)throw new ArgumentException("physics_bindings_require_enabled_project");
-                if (options.Headless && Ncma.Scene.Rendering.SceneAssetPreparation.References(startup, assetPolicy).Length != 0) {
-                    phase = "dependencies";
-                    renderAssets = Ncma.Scene.Rendering.SceneAssetPreparation.Prepare(project.Root, project.Configuration.ProjectId, startup, true, project.Configuration.AssetPackage, assetPolicy);
-                }
                 if (!options.Headless)
                 {
                     phase = "dependencies";
+                    checkpoint = "shaders";
                     shaderFiles = RuntimeShaderFileSet.ForHost(AppContext.BaseDirectory,project.Root,project.Configuration.ShaderPackages);
                     if (uiPackage is not null && shaderFiles is not null) _ = shaderFiles.Get(ShaderProfile.Flat2D,false,false);
                     Ncma.Rendering.Scene.SceneEnvironmentPreflight.RequireShaderClosure(shaderFiles,startup);
@@ -91,41 +115,83 @@ public sealed partial class PlayerRunner
                         postLibrary=RuntimePostProcessLibrary.ForHost(AppContext.BaseDirectory,project.Root,project.Configuration.PostProcessLibrary);
                         Ncma.Rendering.Scene.ScenePostProcessPreflight.ValidateFiles(startup,postLibrary);
                     }
-                    renderAssets = Ncma.Scene.Rendering.SceneAssetPreparation.Prepare(project.Root, project.Configuration.ProjectId, startup, true, project.Configuration.AssetPackage, assetPolicy);
-                    if (Ncma.Scene.Rendering.SceneAssetPreparation.References(startup).Length != 0)
-                    {
-                        phase = "configuration";
-                        if (project.Configuration.SceneCamera is not { } camera ||
-                            !startup.Objects.Any(o => o.Id == camera && o.Components.Any(c => c.TypeId == Ncma.Scene.Rendering.CameraData.TypeId)))
-                            throw new ArgumentException("scene_camera_selection_required");
-                    }
                 }
                 phase = "dependencies";
+                checkpoint = "assets";
+                // Shipping always opens the cooked package index, even for empty scenes.
+                // Only the development host can load a project asset database.
+                if (game is not null) renderAssets = game.Prepare();
+                else if (!options.Headless || Ncma.Scene.Rendering.SceneAssetPreparation.References(startup, assetPolicy).Length != 0)
+                    renderAssets = Ncma.Scene.Rendering.SceneAssetPreparation.Prepare(project.Root,
+                        project.Configuration.ProjectId, startup, true, project.Configuration.AssetPackage, assetPolicy);
+                // Missing/corrupt resources are dependency failures even when a
+                // camera is also missing. Preflight them before camera selection.
+                checkpoint = "camera";
+                bool requireCamera = !options.Headless && (game is not null
+                    ? Ncma.Rendering.Scene.ScenePostProcessPreflight.HasGeometry(startup)
+                    : Ncma.Scene.Rendering.SceneAssetPreparation.References(startup).Length != 0);
+                if (requireCamera)
+                {
+                    phase = "configuration";
+                    if (project.Configuration.SceneCamera is not { } camera ||
+                        !startup.Objects.Any(o => o.Id == camera && o.Components.Any(c => c.TypeId == Ncma.Scene.Rendering.CameraData.TypeId)))
+                        throw new ArgumentException("scene_camera_selection_required");
+                }
+                phase = "dependencies";
+                checkpoint = "assets";
                 var assetClosure = Ncma.Scene.Rendering.SceneAssetPreparation.ResolveDependencies(startup, renderAssets, assetPolicy);
+                checkpoint = "scripts";
                 owner = new();
-                owner.LoadGameplay(project.GameplayAssemblyPath, startup);
+                if (game is null) owner.LoadGameplay(project.GameplayAssemblyPath, startup);
+                else game.Link(owner.Catalog);
                 var scriptClosure = owner.Catalog.ResolveBindings(baked.Image);
                 // No live ECS is constructed until the explicit cold scene dependencies resolve.
+                checkpoint = "scene";
                 var runtimeScene = baked.Image.Instantiate(baked.Components);
                 string plugins = Path.GetFullPath(pluginRoot ?? Path.Combine(AppContext.BaseDirectory, "plugins"));
-                phase = "dependencies"; physics = new(plugins, project.Configuration.PhysicsEnabled,characterSupport:hasPhysics);
+                checkpoint = "physics";
+                physics = game is null ? new(plugins, project.Configuration.PhysicsEnabled, characterSupport:hasPhysics) :
+                    new(plugins, (game.Content.Box2D ? PhysicsSolvers.Box2D : PhysicsSolvers.None) |
+                        (game.Content.Jolt ? PhysicsSolvers.Jolt : PhysicsSolvers.None), characterSupport:hasPhysics);
                 if (physics.Inspect() is { Enabled: true } inspected) modules = [new("ncma.physics", inspected.AbiMajor, inspected.AbiMinor, (ulong)inspected.Capabilities)];
                 if (!options.Headless)
                 {
-                    presentation = new(plugins, visible, pipelineFactory,options.PresentationCosts,loopCosts,options.FrameRateLimit,stages,options.WindowSize,options.WindowMode??Ncma.Platform.WindowMode.Windowed,resourceMemory); presentation.Start(shaderFiles,postLibrary,postModules,shadowLibrary);
+                    checkpoint = "renderer";
+                    presentation = new(plugins, visible, pipelineFactory,options.PresentationCosts,loopCosts,options.FrameRateLimit,stages,options.WindowSize,options.WindowMode??Ncma.Platform.WindowMode.Windowed,resourceMemory,
+                        game?.Content.Identity.DisplayName, game?.Content.Display.Icon, game?.Content.Display.View == "Flat2D");
+                    presentation.Start(shaderFiles,postLibrary,postModules,shadowLibrary);
                     pacer=presentation.Pacer;
+                    checkpoint = "presentation";
                     presentation.PrepareBeforeGameplay(runtimeScene,renderAssets!,uiPackage,uiActions);
                     CheckRun();modules = modules.Concat(presentation.Modules).ToArray();
                 }
                 Ncma.Characters.ScenePlayRuntime? sceneRuntime=null;
                 owner.Catalog.RequireCurrent(scriptClosure); assetClosure.RequireCurrent(renderAssets);
+                checkpoint = "play";
                 phase = "initialize"; var play = owner.StartPlay(runtimeScene, factory: d => new PlaySession(d,
                     options.Headless ? FrameTimePolicy.Strict : FrameTimePolicy.Interactive, options.FixedDelta,
-                    advanceMode: options.Headless ? PlayAdvanceMode.FixedSteps : PlayAdvanceMode.Frames),
-                    compose:p=>{ if (uiPackage is not null) uiActions?.Install(p); return sceneRuntime=Ncma.Characters.ScenePlayRuntime.Compose(p,physics,renderAssets,profile:options.SimulationCosts); });
+                    advanceMode: options.Headless ? PlayAdvanceMode.FixedSteps : PlayAdvanceMode.Frames) { Services = game?.Services },
+                    compose: p =>
+                    {
+                        if (uiPackage is not null) uiActions?.Install(p);
+                        if (game?.Content.Box2D == true)
+                        {
+                            game.Services.Plane = new GamePlane(physics);
+                            p.AddCommittedObserver(game.Services.Plane);
+                        }
+                        return sceneRuntime = Ncma.Characters.ScenePlayRuntime.Compose(p, physics, renderAssets, profile: options.SimulationCosts);
+                    });
+                if (game is not null)
+                {
+                    var solvers = physics.Inspect();
+                    game.AllowedSolvers = (uint)solvers.AllowedSolvers;
+                    game.ActiveSolvers = (uint)solvers.ActiveSolvers;
+                }
+                checkpoint = "bind";
                 if (presentation is not null) presentation.BindScene(play, renderAssets!, project.Configuration.SceneCamera,sceneRuntime?.Characters,sceneRuntime?.Animators);
                 CheckRun();memory?.Observe(MemoryCheckpoint.RuntimeReady);
                 if(presentation is not null)presentation.ObserveResourceMemory(RendererMemoryCheckpoint.RuntimeReady);else resourceMemory?.Observe(RendererMemoryCheckpoint.RuntimeReady,null);
+                checkpoint = "running";
                 running = true; double previous = clock.Elapsed.TotalSeconds;
                 while (options.Ticks is null || play.Tick < options.Ticks)
                 {
@@ -143,7 +209,19 @@ public sealed partial class PlayerRunner
                         if(clock.Elapsed.TotalSeconds>=options.MaxRuntimeSeconds){exit=8;reason="time_budget";loopOutcome=LoopCostOutcome.Stopped;break;}
                     }
                     loopCosts?.Phase(LoopCostPhase.Platform);
+                    var frameCapture = capture;
+#if !NCMA_SHIPPING
+                    if (_replay is not null && presentation is not null)
+                    {
+                        var state = presentation.PollForVerification();
+                        if (state.CloseRequested != 0) throw new InvalidOperationException("game_probe_closed");
+                        if (!_replay(play, presentation, state)) frameCapture = null;
+                    }
+                    else
+#endif
                     if (presentation is not null && !presentation.Pump(play)) { reason = "window_closed"; loopOutcome=LoopCostOutcome.Stopped; break; }
+                    if (game is not null)
+                        game.Services.Control(play, presentation!.PauseKey, presentation.Suspended, presentation.MuteKey);
                     loopCosts?.Phase(LoopCostPhase.Input);
                     trustedInput?.Invoke(play, play.Tick + 1);CheckRun();
                     loopCosts?.Phase(LoopCostPhase.Simulation);
@@ -157,7 +235,7 @@ public sealed partial class PlayerRunner
                         status = play.AdvanceFrame(now - previous); previous = now;
                         if (options.SimulationCosts) simulationCosts=sceneRuntime?.ReadSimulationCosts();
                         loopCosts?.Phase(LoopCostPhase.Presentation);
-                        try{presentation!.Present(play,capture);}
+                        try{presentation!.Present(play,frameCapture);}
                         catch when(confirmGraphicsRecovery is not null&&play.State is PlayState.Running or PlayState.Paused){
                             loopCosts?.Phase(LoopCostPhase.Recovery);
                             // Only presentation failures enter this path. Never replay input or the
@@ -176,6 +254,8 @@ public sealed partial class PlayerRunner
                         CheckRun();
                     }
                     if (status.State == PlayState.Faulted) { exit = 5; reason = "gameplay_fault"; break; }
+                    game?.Services.Commit();
+                    game?.ObserveFrame(status, presentation!);
                     if(loopOutcome!=LoopCostOutcome.Recovered)loopOutcome=LoopCostOutcome.Completed;
                     } finally { loopCosts?.End(status?.FrameCount??0,loopOutcome); }
                 }
@@ -191,6 +271,12 @@ public sealed partial class PlayerRunner
         }
         catch (Exception e)
         {
+            // These fixed labels cannot expose paths, script messages or stack traces.
+            if (game is not null)
+            {
+                gameFailure = checkpoint;
+                gameSite = GameLaunch.FailureSite(e);
+            }
             Exception? diagnosticError=e;
             for(int diagnosticDepth=0;diagnosticError is not null&&diagnosticDepth<8;diagnosticDepth++,diagnosticError=diagnosticError.InnerException){
                 if(diagnosticError is PluginException{NativeDiagnostic:{} diagnostic}){LastNativeFailureDiagnostic??=diagnostic;break;}
@@ -224,6 +310,10 @@ public sealed partial class PlayerRunner
             status?.SessionId ?? Guid.Empty, status?.WorldId ?? Guid.Empty, options.Ticks, status?.Tick ?? 0, options.FixedDelta,
             status?.State ?? PlayState.Stopped, exit, reason, fault, errors.ToArray(), null, digest, count,
             clock.Elapsed.TotalSeconds, modules, rendered, validationErrors, validationWarnings) { PresentationCosts=costs, SimulationCosts=simulationCosts, LoopCosts=loopCosts?.Capture(), FrameRateLimit=options.FrameRateLimit, PresentationStages=stages?.Capture(), Output=output, MemoryCheckpoints=memory?.Capture(), ResourceMemory=resourceMemory?.Capture() };
+        if (game is not null) report = report with { Game = new(game.Content.Identity.PlanHash,
+            game.Services.CuesPlayed, game.Services.CuesDropped, game.Services.SavesCommitted,
+            game.Modules, game.Native, game.Types, game.AllowedSolvers, game.ActiveSolvers, game.Services.Plane?.Steps ?? 0,
+            game.Services.Plane?.Bodies ?? 0, game.Services.LandedHits, game.Cadence(), gameFailure, gameSite) };
         try { PlayerReports.Write(options.Report, report); }
         catch { report = report with { ReportError = "report_write_failed", ExitCode = exit == 0 ? 9 : exit,
             Reason = exit == 0 ? "report_write_failed" : reason }; }

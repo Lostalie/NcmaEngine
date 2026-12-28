@@ -31,6 +31,10 @@ internal sealed unsafe partial class EditorPresenter
     private bool ApplyExtensions(ActionView action,double value,string text)
     {
         if (!action.Kind.StartsWith("extensions_",StringComparison.Ordinal)) return false;
+        if (action.Kind.StartsWith("extensions_export_", StringComparison.Ordinal)) return ApplyGameExport(action, text);
+        if (_exportOpen) return true;
+        if (action.Kind.StartsWith("extensions_plugins_", StringComparison.Ordinal))
+            return ApplyPluginManager(action, value);
 #if NCMA_EXTENSIONS
         if(ApplyExtensionSources(action,value,text))return true;
         if(action.Operation is ExtensionReviewView expected &&
@@ -80,6 +84,8 @@ internal sealed unsafe partial class EditorPresenter
     private void BuildExtensions(float width,float height,ref ulong label)
     {
         if (!_showExtensions) return;
+        if (_exportOpen) { BuildGameExport(width, height, ref label); return; }
+        if (_pluginManagerOpen) { BuildPluginManager(width, height, ref label); return; }
         Panel(430,"可信托管扩展 / 本地状态与命令审阅",width*.12f,height*.12f,width*.76f,height*.76f);
         var panel=_items[^1];panel.Value=2;_items[^1]=panel;
         Add(GuiItemKind.Button,84,1,"关闭",new("extensions_close"));

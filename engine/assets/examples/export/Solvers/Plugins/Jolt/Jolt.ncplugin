@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 2,
+  "id": "ncma.physics.jolt",
+  "displayName": "Jolt",
+  "version": "1.0.0",
+  "minimumHostApi": "1.0.0",
+  "modules": [
+    {
+      "id": "ncma.physics.jolt",
+      "scope": "Runtime",
+      "buildUnit": "ncma.physics",
+      "nativeAbi": 1,
+      "contributions": [
+        "physics.3d"
+      ]
+    }
+  ],
+  "provides": [
+    "physics.3d"
+  ],
+  "platforms": [
+    "Windows"
+  ],
+  "license": "MIT"
+}

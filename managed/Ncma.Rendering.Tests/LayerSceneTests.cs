@@ -16,7 +16,7 @@ using Ncma.Scene.Rendering;
 
 internal static unsafe partial class Program
 {
-    private static void TestLayerScenes(RendererSession renderer,ref ulong frame,string native,string output)
+    private static void TestLayerScenes(RendererSession renderer,ref ulong frame,string repository,string native,string output)
     {
         var f=new SkinFixture(output);var m=f.Manifest;var source=f.Source;
         using var raw=RuntimeAssetLoader.Prepare(f.Root,f.Project,[new(new(m.Skeleton!.Value),AssetKind.Skeleton)]);using var pinned=raw.AcquireLease();
@@ -68,7 +68,7 @@ internal static unsafe partial class Program
         var joint=original with{Parameters=[flag],InterruptTransitions=true,EntryState=a.Id,Nodes=[..original.Nodes,machine],States=[a,b],Transitions=[new(Guid.NewGuid(),a.Id,b.Id,0,1,null,[new(flag.Id,AnimationComparison.Equal,0,0,false)]),new(Guid.NewGuid(),b.Id,a.Id,0,1,null,[new(flag.Id,AnimationComparison.Equal,0,0,false)])],Links=original.Links.Select(l=>l.To==outNode.Id?l with{From=machine.Id}:l).ToArray(),Events=original.Events.Where(e=>e.ClipId==original.Nodes.Single(n=>n.Name=="Base right").ClipId).ToArray()};
         SceneDocument Many(int count,bool root){var d=lastDocument!.CreateIsolatedCopy();Guid template=d.GetObjectIds().Single(o=>d.HasComponent<AnimatorData>(o));var skin=d.GetComponent<SkinnedMeshData>(template);d.DeleteObject(template);if(!root)foreach(Guid floor in d.GetObjectIds().Where(o=>d.HasComponent<BoxColliderData>(o)).ToArray())d.DeleteObject(floor);
             for(int i=0;i<count;i++){Guid actor=d.CreateObject("Layer actor");d.SetComponent(actor, TransformData.Identity);d.SetComponent(actor, skin);d.SetComponent(actor, new AnimatorData(joint.AssetId,joint.SkeletonId));if(root){d.SetComponent(actor, new RootMotionData(0));d.SetComponent(actor, CharacterData.Default with{Controlled=false});}}return d;}
-        TestAnimatorJointAcceptance(renderer,ref frame,native,output,f,joint,Many,physics,kernel,"m6-7-b","M6.7-B");
+        TestAnimatorJointAcceptance(renderer,ref frame,repository,native,output,f,joint,Many,physics,kernel,"m6-7-b","M6.7-B");
         Check(renderer.Stats.ValidationErrors==0&&renderer.Stats.ValidationWarnings==0,"Layer API validation");File.WriteAllText(Path.Combine(output,"m6-7-b-layer-results.json"),JsonSerializer.Serialize(new{schema=1,graphVersion=AnimationGraphCodec.CurrentVersion,realNca=true,rows=evidence,maxGpuVertexError=maxError,reimportHashMismatchRejected=true,failedCandidate=true,joint=true,manualAccepted=false}));
         Console.WriteLine("PASS M6.7-B actual pinned NCA masked override/additive/cached sample-once/base events-root/512quanta/CPU-GPU oracle/reload/NCP1");
     }

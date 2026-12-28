@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 2,
+  "id": "game.combat",
+  "displayName": "战斗",
+  "version": "1.0.0",
+  "minimumHostApi": "1.0.0",
+  "modules": [
+    {
+      "id": "combat.runtime",
+      "scope": "Runtime",
+      "buildUnit": "game.combat.runtime",
+      "contributions": [
+        "combat.damage"
+      ]
+    },
+    {
+      "id": "combat.editor",
+      "scope": "Editor",
+      "buildUnit": "game.combat.editor",
+      "dependencies": [
+        "combat.runtime"
+      ]
+    }
+  ],
+  "provides": [
+    "combat.damage"
+  ],
+  "optional": [
+    {
+      "id": "game.effects",
+      "minimum": "1.0.0",
+      "maximum": "1.3.0",
+      "fallback": "combat.runtime"
+    }
+  ],
+  "platforms": [
+    "Windows"
+  ],
+  "license": "Project"
+}

@@ -47,7 +47,7 @@ internal static unsafe partial class Program
         BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(8),index.Length);BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(12),offset);
         index.CopyTo(result,16);int at=16+index.Length;foreach(byte[] block in blocks){block.CopyTo(result,at);at+=block.Length;}return result;
     }
-    private static void TestM6FinalAcceptance(RendererSession renderer,ref ulong frame,string native,string output,
+    private static void TestM6FinalAcceptance(RendererSession renderer,ref ulong frame,string repository,string native,string output,
         SkinFixture fixture,AnimationGraphDefinition original,Func<int,bool,SceneDocument> create,PoseKernel kernel,RenderingApphostPartition? partition=null)
     {
         string evidence=Path.Combine(output,"m6-10",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(evidence);
@@ -100,7 +100,6 @@ internal static unsafe partial class Program
             ("editor_coordinates",RewriteM6Package(package,target:graph.AssetId,payload:_=>AnimationGraphCodec.Encode(graph)))
         };
         negatives[1].Bytes[4]=2;negatives[2].Bytes[^1]^=1;
-        string repository=Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(native)))!;
         SceneDocumentFiles.Save(startup,Path.Combine(moved,"start.ncmascene"));File.Copy(Path.Combine(repository,"out/managed/Ncma.Gameplay.Sample.dll"),Path.Combine(moved,"gameplay.dll"));
         var configuration=new Ncma.Application.ProjectConfiguration(1,fixture.Project,"M6 final package","start.ncmascene","gameplay.dll","Direct3D11",[],true,camera,AssetPackage:"assets/game.ncpak");
         string project=Path.Combine(moved,"game.ncmaproject");File.WriteAllBytes(project,JsonSerializer.SerializeToUtf8Bytes(configuration,new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.CamelCase}));
@@ -224,9 +223,9 @@ internal static unsafe partial class Program
             Check(physics.Inspect().Worlds==0&&kernel.Statistics.Rigs==0&&kernel.Statistics.Clips==0&&cache.Count==0&&renderer.SkinStats.Meshes==0,"M6 workload drain");
             workloads.Add(new{characters=count,warmup=8,samples=16,packageHash=Convert.ToHexString(SHA256.HashData(bytes)),measurements=measured});
         }
-        TestAnimatorJointAcceptance(renderer,ref frame,native,output,fixture,graph,Document,physics,kernel,"m6-10","M6.10");
+        TestAnimatorJointAcceptance(renderer,ref frame,repository,native,output,fixture,graph,Document,physics,kernel,"m6-10","M6.10");
         // Run the actual relocated production apphost, not the test executable with resident Editor/import dependencies.
-        string build=native.Contains("windows-ninja-release",StringComparison.OrdinalIgnoreCase)?"Release":"Debug";
+        string build=VerificationWorkspace.CompiledConfiguration;
         string binaries=Path.Combine(repository,"managed/Ncma.Player.App/bin",build,"net8.0");
         foreach(string file in Directory.GetFiles(binaries).Where(p=>Path.GetExtension(p) is ".dll" or ".json" or ".exe" or ".ico"))File.Copy(file,Path.Combine(moved,Path.GetFileName(file)));
         Directory.CreateDirectory(Path.Combine(moved,"plugins"));foreach(string name in new[]{"NcmaPlatform.dll","NcmaRenderer.dll","NcmaPhysics.dll","NcmaAnimationKernel.dll","glfw3.dll"})File.Copy(Path.Combine(plugins,name),Path.Combine(moved,"plugins",name));
@@ -265,7 +264,7 @@ internal static unsafe partial class Program
         }
         Check(renderer.Stats.ValidationErrors==0&&renderer.Stats.ValidationWarnings==0,"M6 final API0/0");
         using var report=new FileStream(Path.Combine(evidence,"acceptance.json"),FileMode.CreateNew,FileAccess.Write,FileShare.None);
-        JsonSerializer.Serialize(report,new{schema=1,configuration=native.Contains("windows-ninja-release",StringComparison.OrdinalIgnoreCase)?"Release":"Debug",graphVersion=graph.Version,
+        JsonSerializer.Serialize(report,new{schema=1,configuration=build,graphVersion=graph.Version,
             authorGraphHash=Convert.ToHexString(SHA256.HashData(AnimationGraphCodec.Encode(graph))),runtimeGraphHash=Convert.ToHexString(SHA256.HashData(AnimationGraphCodec.Encode(semantic))),layoutIndependent=true,packageHash=Convert.ToHexString(SHA256.HashData(package)),runtime=System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
             os=Environment.OSVersion.ToString(),width=256,height=256,fixedSeconds=1d/60,cycles=128,reloads=32,postSolverFailures=32,draws=costs.Count,
             negativePackages=negatives.Select(n=>n.Name),schedules,workloads,costs,apphosts,apphostStatus=partition is null?"executed":"deferred(user)",plugins=Directory.GetFiles(plugins,"*.dll").Order().Select(p=>new{name=Path.GetFileName(p),sha256=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(p)))}),

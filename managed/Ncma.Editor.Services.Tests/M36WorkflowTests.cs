@@ -42,7 +42,7 @@ internal static class M36WorkflowTests
         string projectRoot=Path.Combine(output,"m3-6-project");Directory.CreateDirectory(Path.Combine(projectRoot,"assets"));
         File.Copy(Path.Combine(repository,"tests/assets/fbx/ncma_static_asymmetric_7400_ascii.fbx"),Path.Combine(projectRoot,"assets/Static.fbx"));
         File.Copy(Path.Combine(repository,"tests/assets/fbx/blender_279_sausage_7400_binary.fbx"),Path.Combine(projectRoot,"assets/Hero.fbx"));
-        string configuration=plugins.Contains("windows-ninja-release",StringComparison.OrdinalIgnoreCase)?"Release":"Debug";
+        string configuration=VerificationWorkspace.CompiledConfiguration;
         string worker=Path.Combine(repository,"managed/Ncma.Asset.ImportWorker/bin",configuration,"net8.0/Ncma.Asset.ImportWorker.dll");
         string kernel=Path.GetFullPath(Path.Combine(plugins,"../../NcmaImportKernel.dll"));
         string dotnet=Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(),"../../../dotnet.exe"));

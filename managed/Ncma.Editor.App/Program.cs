@@ -203,6 +203,7 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
     private WindowsFilePicker? _filePicker;
     private NativeDiagnosticsReader? _nativeDiagnostics;
     private GuiCapture _capture;
+    private bool _handledCancellation, _closeAfterIntents;
     private readonly ulong[] _held = new ulong[8], _pressed = new ulong[8], _released = new ulong[8];
     private double _previousPointerX, _previousPointerY;
     private bool _pointerWasFocused;
@@ -247,9 +248,9 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
         _userDataRoot = EditorUserDataPaths.ForHost(project?.Root, smoke || preview || SceneMeasurementMode, _correlation);
         _log = EditorUserDataStartupException.OpenLog(_userDataRoot);
         _loader.Load(plugins, [
-            new("ncma.platform", ModuleKind.Platform, "NcmaPlatform.dll", "NcmaPlatform.dll", 1, 3, []),
+            new("ncma.platform", ModuleKind.Platform, "NcmaPlatform.dll", "NcmaPlatform.dll", 1, 4, []),
             new("ncma.renderer", ModuleKind.Renderer, "NcmaRenderer.dll", "NcmaRenderer.dll", 1, 2, ["ncma.platform"]),
-            new("ncma.gui", ModuleKind.Gui, "NcmaGui.dll", "NcmaGui.dll", 1, 8, ["ncma.platform", "ncma.renderer"]) ]);
+            new("ncma.gui", ModuleKind.Gui, "NcmaGui.dll", "NcmaGui.dll", 1, 9, ["ncma.platform", "ncma.renderer"]) ]);
         startup?.Phase(StartupStage.PacingAndPhysics);
         if(frameRateLimit is int fps) {
             FramePacer.ValidateRate(fps);
@@ -262,7 +263,10 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
         if (physics.Enabled)
             _log.Write("info", "physics.module_ready", $"Physics service ABI {physics.AbiMajor}.{physics.AbiMinor}; capabilities={physics.Capabilities}; explicit Play bindings only.", _correlation);
         startup?.Phase(StartupStage.Window);
-        _window = new(_loader.Modules.Single(m => m.Kind == ModuleKind.Platform), EditorPresenter.WindowTitle(project?.Configuration.Name), 1280, 720, !smoke);
+        // Keep the normal restore size and leave fixed-size diagnostics alone.
+        var initialMode = smoke || preview || SceneMeasurementMode ? WindowMode.Windowed : WindowMode.Maximized;
+        _window = new(_loader.Modules.Single(m => m.Kind == ModuleKind.Platform),
+            EditorPresenter.WindowTitle(project?.Configuration.Name), 1280, 720, visible: !smoke, mode: initialMode);
         _window.SetIcon(Path.Combine(AppContext.BaseDirectory,"NcmaEngine.ico"));
         startup?.Phase(StartupStage.Preferences);
         string font=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts),"msyh.ttc");
@@ -271,7 +275,9 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
         _gui = new(_loader.Modules.Single(m => m.Kind == ModuleKind.Gui), _window, _preferences?.Current.FontPath??font,fontSize:_preferences?.Current.FontSize??18);
         startup?.Phase(StartupStage.Renderer);
         if (!cpuOnly) {
-            _renderer = new(_loader.Modules.Single(m => m.Kind == ModuleKind.Renderer), _window, 1280, 720);
+            var initial = _window.State;
+            _renderer = new(_loader.Modules.Single(m => m.Kind == ModuleKind.Renderer), _window,
+                Math.Clamp(initial.FramebufferWidth,1,8192), Math.Clamp(initial.FramebufferHeight,1,8192));
             _windowSurface=new(_renderer);
             _shaderFiles?.InstallSelection(_renderer,()=>!_closed);
             _renderService = new(_renderer); _sceneCache=new(_renderer); _gui.AttachRenderer(_renderer);
@@ -341,6 +347,7 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
             _animationPreview = new(Path.Combine(plugins,"NcmaNative.dll"));
             _filePicker=new();
             _presenter = new(new EditorWorkspace(_editor), project?.GameplayAssemblyPath, project?.Root, _fbxPreview, _animationPreview,_preferences,SceneMeasurementMode ? null : _filePicker.Choose,_log,_assetWorkflow,workspaceStyle:true,projectName:project?.Configuration.Name,transientSceneMeasurement:SceneMeasurementMode);
+            if (!SceneMeasurementMode) EditorProjectLauncher.Attach(_presenter,project?.Root);
             _presenter.AttachCharacters(characters);
             _presenter.AttachAnimationRuntime(graphRuntime);
             _presenter.AttachRuntimeInspection(runtimeInspection);
@@ -392,10 +399,13 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
         _verificationWindowEvents=null;
         _state = _window!.Poll(); _input.Update(_state, _window.Events);
         if (_state.Minimized != 0 || _state.FramebufferWidth == 0 || _state.FramebufferHeight == 0) _window.Wait(0.02);
-        if(_presenter?.UiCloseReady==true)return false;
-        if (_state.CloseRequested != 0) {
-            if(_presenter?.UiCloseReviewRequired==true){_window.CancelClose();_presenter.ReviewUiClose();}
-            else return false;
+        if (_state.CloseRequested != 0 || _closeAfterIntents || _presenter is { UiCloseReady:true } or { SceneCloseReady:true }) {
+            if (_presenter is null) return false;
+            // Apply the previous frame's pending edits before evaluating dirty state.
+            bool pending = !_closeAfterIntents && _state.CloseRequested != 0 && !_gui!.Events.IsEmpty;
+            _closeAfterIntents = pending;
+            if (!pending && _presenter.RequestEditorClose()) return false;
+            if (_state.CloseRequested != 0) _window.CancelClose();
         }
         return true;
     }
@@ -404,6 +414,7 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
         if (_presenter is not null) {
             bool escape = false;
             foreach (var input in WindowEvents) if (input.Kind == 1 && input.Key == 256 && input.Action == 1) escape = true;
+            _handledCancellation = _input.CancelInteraction || escape;
             if (_input.CancelInteraction) _presenter.CancelInteraction();
             else if (escape) _presenter.EscapeInteraction();
             else _presenter.Apply(_gui!.Events, _gui.OutputText);
@@ -489,7 +500,10 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
             _capture = _gui!.Begin(_state, frame.DeltaSeconds);
             stages?.Phase(PresentationStage.Control);
             _graphicsFrameOpen=true;
-            if (_capture.CancelInteraction != 0) _presenter?.CancelInteraction();
+            // Escape was routed to the topmost review in ApplyEditorIntents. A second
+            // cancellation here would discard the UI draft that "stay" protects.
+            if (_capture.CancelInteraction != 0 && !_handledCancellation) _presenter?.CancelInteraction();
+            _handledCancellation = false;
             completed=true;
         }catch(Exception error){_graphicsFrameOpen=false;_windowSurface?.RecordFailure(error);RememberGraphicsNativeFailure(error);throw;}
         finally{stages?.End(completed);}
@@ -499,6 +513,8 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
         bool suspended=!RendererWindowSurface.CanPresent(_state);
         if(suspended)_presenter?.CancelInteraction();
         var hudCapture=ProcessSceneHudInput(_state,WindowEvents);
+        bool workspacePointer=!suspended && _input.Focused && !_input.CancelInteraction && _capture.CancelInteraction==0 &&
+            _presenter?.WorkspacePointer(WindowEvents,_input.PointerX,_input.PointerY,hudCapture.CapturePointer || _capture.Keyboard!=0)==true;
         if(_presenter is not null && !suspended && _input.Focused && !_input.CancelInteraction && !hudCapture.CaptureKeyboard) {
             bool Held(int key) => (_state.Held[key/64]&(1UL<<(key%64)))!=0;
             foreach(var input in WindowEvents){
@@ -506,7 +522,7 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
                 if(input.Kind==1 && input.Action==1&&!_presenter.UiKeyboard(input.Key,"",Held(340)||Held(344),_capture.Keyboard!=0))_presenter.Shortcut(input.Key,Held(341)||Held(345),Held(340)||Held(344),_capture.Keyboard!=0,_input.Focused);
             }
         }
-        bool editorOwnsInput=_presenter is { SceneHudInputAllowed: false };
+        bool editorOwnsInput=workspacePointer || _presenter is { SceneHudInputAllowed: false };
         bool focused = !suspended && !editorOwnsInput && _input.Focused && _capture.Mouse == 0 && !hudCapture.CapturePointer;
         double x = focused && _pointerWasFocused ? _input.PointerX - _previousPointerX : 0;
         double y = focused && _pointerWasFocused ? _input.PointerY - _previousPointerY : 0;
@@ -590,6 +606,7 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
         }
         stages?.Phase(PresentationStage.SceneSubmission);
         if (_renderer is not null && drawable) {
+            Ncma.Scene.Rendering.SceneCameraView? viewportCamera=null;
             var logical = _presenter?.Viewport ?? (320f,40f,Math.Max(1,_state.Width-320f),Math.Max(1,_state.Height-40f));
             uint x=Math.Min(_state.FramebufferWidth-1,(uint)Math.Ceiling(logical.Item1*_state.FramebufferWidth/Math.Max(_state.Width,1)));
             uint y=Math.Min(_state.FramebufferHeight-1,(uint)Math.Ceiling(logical.Item2*_state.FramebufferHeight/Math.Max(_state.Height,1)));
@@ -624,7 +641,7 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
                     browser=_presenter?.BrowserCamera(width,height)??new EditorOrbitCamera().View(width,height);
                 }
                 if(scene is not null&&!PrepareSceneEnvironmentView(scene,width,height,camera,browser,_configuration))scene=null;
-                SubmitSceneViewport(frame,scene,width,height,x,y,camera,browser);
+                viewportCamera=SubmitSceneViewport(frame,scene,width,height,x,y,camera,browser);
                 _presenter?.ShowRenderDiagnostics(scene?.Diagnostics);
                 var environmentWorld = _editor.Play?.Scene.World ?? _editProjection?.Scene.World;
                 var authoringSource = _editor.Play is null ? _editProjection?.Source : null;
@@ -657,7 +674,16 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
             _renderService.Submit(frame.FrameId,x,y,hasModel ? model : default);
             }
             stages?.Phase(PresentationStage.DiagnosticCapture);CaptureVerificationViewport();
-            stages?.Phase(PresentationStage.GuiGpu);_gui.RenderGpu();
+            stages?.Phase(PresentationStage.GuiGpu);
+            if (_presenter?.ShowSceneGrid == true && _viewportTarget is not null && viewportCamera is { } gridCamera)
+            {
+                var data=gridCamera.Data;
+                System.Numerics.Vector4? region=null;
+                if (data.ViewportWidth!=1 || data.ViewportHeight!=1)
+                    region=new(data.ViewportX,data.ViewportY,data.ViewportWidth,data.ViewportHeight);
+                _gui.RenderSceneGrid(frame.FrameId, _viewportTarget.ImageToken, gridCamera.ViewProjection, gridCamera.Position, region);
+            }
+            else _gui.RenderGpu();
             stages?.Phase(PresentationStage.DiagnosticCapture);CaptureVerificationComposite();
             stages?.Phase(PresentationStage.NativePresent);_renderer.Present();loopCosts?.PresentReturned();
             stages?.Phase(PresentationStage.Cleanup);
@@ -697,6 +723,8 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
         // Terminal close intent precedes AI drain. Retain resources, but never resume frames
         // or graphics recovery while an uncooperative request is still owned by this host.
         _graphicsShutdown=true;_graphicsReview=null;
+        _presenter?.DrainGameExport();
+        _presenter?.DrainPluginCompilation();
 #if NCMA_EXTENSIONS
         // Revoke extension access before any underlying editor dependency or AI drain.
         // Failed close retains the group and all downstream owners for explicit recovery.

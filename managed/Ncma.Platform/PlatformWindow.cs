@@ -26,7 +26,7 @@ internal unsafe struct WindowDescription
     public byte* Title;
     public uint TitleLength, Reserved;
 }
-public enum WindowMode { Windowed = 0, BorderlessPixels = 1 }
+public enum WindowMode { Windowed = 0, BorderlessPixels = 1, Maximized = 2 }
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct PixelWindowDescription
 {
@@ -71,13 +71,16 @@ public sealed unsafe class PlatformWindow : IDisposable
     internal ulong Handle { get { Verify(); return _handle; } }
     public PlatformWindow(PluginModule module, string title, uint width = 1280, uint height = 720, bool visible = true, WindowMode mode = WindowMode.Windowed)
     {
-        if(mode is not (WindowMode.Windowed or WindowMode.BorderlessPixels))throw new ArgumentOutOfRangeException(nameof(mode));
+        if(mode is not (WindowMode.Windowed or WindowMode.BorderlessPixels or WindowMode.Maximized))throw new ArgumentOutOfRangeException(nameof(mode));
         if (module.Kind != ModuleKind.Platform) throw new ArgumentException("Platform module required.");
-        if(mode==WindowMode.BorderlessPixels && (module.AbiMajor!=1||module.AbiMinor is not (2 or 3)))
-            throw new ArgumentException("Explicit Platform 1.2 or 1.3 required for borderless pixels.",nameof(module));
+        if(mode==WindowMode.BorderlessPixels && (module.AbiMajor!=1||module.AbiMinor is <2 or >4))
+            throw new ArgumentException("Explicit Platform 1.2 through 1.4 required for borderless pixels.",nameof(module));
+        if(mode==WindowMode.Maximized && (module.AbiMajor!=1||module.AbiMinor!=4))
+            throw new ArgumentException("Explicit Platform 1.4 required for a maximized window.",nameof(module));
         _lease = module.AcquireLease();
         try {
-            _create = module.ReadFunction<CreateWindow>(56); _destroy = module.ReadFunction<DestroyWindow>(64);
+            _create = module.ReadFunction<CreateWindow>(mode==WindowMode.Maximized ? 160 : 56);
+            _destroy = module.ReadFunction<DestroyWindow>(64);
             _poll = module.ReadFunction<PollEvents>(72); _state = module.ReadFunction<GetWindowState>(80);
             _title = module.ReadFunction<SetWindowText>(88); _icon = module.ReadFunction<SetWindowText>(96);
             _close = module.ReadFunction<RequestClose>(104); _wait = module.ReadFunction<WaitEvents>(112);
@@ -92,7 +95,8 @@ public sealed unsafe class PlatformWindow : IDisposable
                     PixelWindowDescription pixels=new(){Window=description,Mode=(uint)mode};
                     PluginModule.Check(module.Id,"create_pixel_window",createPixels(module.Context,&pixels,&handle,&error),error);
                 } else
-                    PluginModule.Check(module.Id, "create_window", _create(module.Context, &description, &handle, &error), error);
+                    PluginModule.Check(module.Id, mode==WindowMode.Maximized ? "create_maximized_window" : "create_window",
+                        _create(module.Context, &description, &handle, &error), error);
                 _handle = handle;
             }
         } catch { _lease.Dispose(); throw; }
@@ -126,7 +130,7 @@ public sealed unsafe class PlatformWindow : IDisposable
     public void CancelClose()
     {
         Verify();
-        if(Module.AbiMajor!=1||Module.AbiMinor!=3)throw new InvalidOperationException("Platform 1.3 close acknowledgement required.");
+        if(Module.AbiMajor!=1||Module.AbiMinor is not (3 or 4))throw new InvalidOperationException("Platform 1.3 or 1.4 close acknowledgement required.");
         var cancel=Module.ReadFunction<RequestClose>(152);PluginError error=default;
         PluginModule.Check(Module.Id,"cancel_close",cancel(Module.Context,_handle,&error),error);
     }

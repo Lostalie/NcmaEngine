@@ -19,8 +19,10 @@
 #include <charconv>
 #include <wrl/client.h>
 #include <d3d11.h>
-#include "ToolbarPresentation.h"
+#include "WorkspacePresentation.h"
+#include "InspectorPresentation.h"
 #include "WindowChrome.h"
+#include "SceneGridPass.h"
 namespace {
 const auto loadingThread = std::this_thread::get_id();
 uint64_t module = 0;
@@ -45,6 +47,8 @@ struct Gui {
     std::vector<uint8_t> toolbarPixels;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> toolbarIcon;
     Microsoft::WRL::ComPtr<ID3D11BlendState> cachedImageBlend;
+    SceneGridPass grid;
+    NcmaGpuResourceV3 gridImage{};
     std::unordered_map<Id, std::array<char, 1024>, Hash> textDrafts;
     std::unordered_map<Id, double, Hash> numberDrafts;
     std::unordered_set<Id, Hash> textPending;
@@ -196,7 +200,9 @@ uint32_t NCMA_CALL Create(uint64_t context, const NcmaGuiDescriptionV1* desc, ui
                       signature == std::array<char, 4>{'O', 'T', 'T', 'O'}))
                     throw std::runtime_error("GUI font is missing or not a trusted TTF/TTC/OTF.");
                 ImFontGlyphRangesBuilder ranges;ranges.AddRanges(io.Fonts->GetGlyphRangesChineseSimplifiedCommon());
-                ranges.AddText(reinterpret_cast<const char*>(u8"编辑资源浏览器属性检查场景对象未命名项目动作测试启用本机暂停继续固定步运行删除确认类型上一页下一页控制台菜单偏好变换脚本窗口帮助▾…"));ranges.BuildRanges(&candidate->fontRanges);
+                // Characters used by the editor outside ImGui's common CJK set.
+                ranges.AddText(reinterpret_cast<const char*>(u8"…·→“”帧戳拟拽曝浏渲诺账轴辑逻钮锚骼"));
+                ranges.BuildRanges(&candidate->fontRanges);
                 if (!io.Fonts->AddFontFromFileTTF(candidate->fontPath.c_str(), candidate->fontSize, nullptr, candidate->fontRanges.Data))
                     throw std::runtime_error("Requested GUI font could not be loaded.");
             } else { ImFontConfig config; config.SizePixels = candidate->fontSize; io.Fonts->AddFontDefault(&config); } // Latin-only fallback.
@@ -285,9 +291,11 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
         std::vector<std::string> labels, values; labels.reserve(frame->item_count); values.reserve(frame->item_count);
         std::unordered_set<Id, Hash> ids;
         int panels = 0, canvases = 0, toolbar = 0; uint64_t expandedText = 0;
+        bool dialogOpen=false, popoverOpen=false;
         std::array<float,4> toolbarBounds{};
         std::vector<std::vector<float>> lines(frame->item_count);
         std::vector<ID3D11ShaderResourceView*> imageViews(frame->item_count,nullptr);
+        NcmaGpuResourceV3 gridImage{};
         uint32_t imageCount=0;
         uint32_t segments = 0;
         for (uint32_t i = 0; i < frame->item_count; i++) {
@@ -320,6 +328,11 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
             if (item.kind == NCMA_GUI_PANEL_BEGIN || item.kind==NCMA_GUI_TOOLBAR_BEGIN) {
                 if (panels || item.rect[2] <= 0 || item.rect[3] <= 0 || item.rect[2] > 16384 || item.rect[3] > 16384) return NcmaPlugin::Error(error, NCMA_INVALID_ARGUMENT);
                 panels++;
+                if (item.kind==NCMA_GUI_PANEL_BEGIN && item.value==2) {
+                    const auto hint=NcmaWorkspace::Hint(item);
+                    dialogOpen |= hint==NcmaWorkspace::Visual::Dialog;
+                    popoverOpen |= hint==NcmaWorkspace::Visual::Popover;
+                }
                 if(item.kind==NCMA_GUI_TOOLBAR_BEGIN){if(item.rect[3]<40||item.rect[3]>96)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);toolbar=1;std::copy_n(item.rect,4,toolbarBounds.begin());}
             } else if(item.kind==NCMA_GUI_TOOLBAR_END) {
                 if(!toolbar||!panels||canvases)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);panels--;toolbar=0;
@@ -358,6 +371,10 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
                     return NcmaPlugin::Error(error, NCMA_INVALID_ARGUMENT);
             } else if (canvases && !(canvases==2&&item.kind==NCMA_GUI_CACHED_IMAGE) && item.kind!=NCMA_GUI_CANVAS_RECT && item.kind!=NCMA_GUI_CANVAS_TEXT && item.kind!=NCMA_GUI_CANVAS_INPUT) return NcmaPlugin::Error(error, NCMA_INVALID_ARGUMENT);
             if(item.kind==NCMA_GUI_IMAGE||item.kind==NCMA_GUI_CACHED_IMAGE) {
+                if(item.kind==NCMA_GUI_IMAGE && item.value==1) {
+                    if(gridImage.value)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT,"Only one scene grid per GUI frame.");
+                    gridImage=ImageToken(item);
+                }
                 if(++imageCount>64||item.rect[2]<=0||item.rect[3]<=0||item.rect[2]>16384||item.rect[3]>16384||!label.empty()||!value.empty()||!gui->rendererHandle)
                     return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
                 valid=item.kind==NCMA_GUI_CACHED_IMAGE?ncma_renderer_gui_cached_image_v1(gui->rendererModule,gui->rendererHandle,ImageToken(item),frame->frame,0,&imageViews[i],error):ncma_renderer_gui_image_v1(gui->rendererModule,gui->rendererHandle,ImageToken(item),0,0,&imageViews[i],error);if(valid)return valid;
@@ -383,6 +400,7 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
         if (gui->generation != frame->document_generation || gui->viewGeneration != frame->view_generation) {
             ClearSecretDraft(*gui); ImGui::ClearActiveID(); gui->textDrafts.clear(); gui->numberDrafts.clear(); gui->textPending.clear(); gui->cancel = true;
         }
+        gui->gridImage=gridImage;
         gui->generation = frame->document_generation; gui->revision = frame->revision; gui->viewGeneration = frame->view_generation;
         uint32_t written = 0, textWritten = 0; bool overflow = false, panelVisible = false;
         auto emit = [&](const NcmaGuiItemV1& item, uint32_t phase, double value, const char* input = nullptr) {
@@ -396,6 +414,8 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
         };
         ImVec2 canvasOrigin{}, canvasSize{};bool overlayCanvas=false;
         bool splitterPanel=false;
+        NcmaWorkspace::VectorFields vectors;
+        NcmaWorkspace::InspectorRow inspector;
         for (uint32_t i = 0; i < frame->item_count; i++) {
             const auto& item = items[i];
             if(item.kind==NCMA_GUI_TOOLBAR_BEGIN) {
@@ -404,7 +424,8 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,0);
                 ImGui::SetNextWindowPos({item.rect[0],item.rect[1]},ImGuiCond_Always);ImGui::SetNextWindowSize({item.rect[2],item.rect[3]},ImGuiCond_Always);
                 std::string name="###toolbar:"+std::to_string(item.widget_high)+":"+std::to_string(item.widget_low);
-                panelVisible=ImGui::Begin(name.c_str(),nullptr,ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse|ImGuiWindowFlags_NoSavedSettings);
+                panelVisible=ImGui::Begin(name.c_str(),nullptr,ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse|ImGuiWindowFlags_NoSavedSettings|
+                    (gui->theme==3 && (dialogOpen || (popoverOpen && item.rect[1]>0)) ? ImGuiWindowFlags_NoInputs : ImGuiWindowFlags_None));
                 ImGui::GetWindowDrawList()->AddLine({item.rect[0],item.rect[1]+item.rect[3]-1},{item.rect[0]+item.rect[2],item.rect[1]+item.rect[3]-1},IM_COL32(40,61,81,255));continue;
             }
             if(item.kind==NCMA_GUI_TOOLBAR_END){ImGui::End();ImGui::PopStyleVar(3);ImGui::PopStyleColor();continue;}
@@ -412,23 +433,39 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
                 splitterPanel=item.value==3;if(splitterPanel)ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0,0});
                 ImGui::SetNextWindowPos(ImVec2(item.rect[0], item.rect[1]), ImGuiCond_Always);
                 ImGui::SetNextWindowSize(ImVec2(item.rect[2], item.rect[3]), ImGuiCond_Always);
-                std::string name = labels[i] + "###" + std::to_string(item.widget_high) + ":" + std::to_string(item.widget_low);
-                const auto flags=ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | (item.value==4?ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse:ImGuiWindowFlags_HorizontalScrollbar) |
-                    (gui->theme==3&&item.value!=2?ImGuiWindowFlags_NoBringToFrontOnFocus:0);
-                if(gui->theme==3&&item.value==2)ImGui::SetNextWindowFocus();
-                panelVisible = ImGui::Begin(name.c_str(), nullptr, flags | (splitterPanel?ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_NoBackground|ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse:gui->theme==3&&item.value==1?ImGuiWindowFlags_NoTitleBar:0));
-                if(gui->theme==3&&item.value!=1&&!values[i].empty()) {
-                    const auto position=ImGui::GetWindowPos();const float width=ImGui::GetWindowSize().x,height=ImGui::GetFrameHeight();
-                    const float titleRight=position.x+8+ImGui::CalcTextSize(labels[i].c_str()).x+12;
-                    const float right=position.x+width-8;
-                    if(titleRight<right) {
-                        constexpr float fontSize=12;
-                        const float textWidth=ImGui::GetFont()->CalcTextSizeA(fontSize,FLT_MAX,0,values[i].c_str()).x;
-                        auto* draw=ImGui::GetWindowDrawList();
-                        draw->PushClipRect({titleRight,position.y},{right,position.y+height},false);
-                        draw->AddText(ImGui::GetFont(),fontSize,{right-textWidth,position.y+(height-fontSize)*.5f},IM_COL32(147,167,189,255),values[i].c_str());
-                        draw->PopClipRect();
-                    }
+                const bool workspace=gui->theme==3;
+                const bool status=workspace && item.value==1;
+                const bool titled=workspace && !splitterPanel && !status;
+                std::string name=(workspace?"":labels[i])+"###"+std::to_string(item.widget_high)+":"+std::to_string(item.widget_low);
+                ImGuiWindowFlags flags=ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse;
+                if (item.value==4 || splitterPanel || status || (titled && NcmaWorkspace::Hint(item)==NcmaWorkspace::Visual::Viewport))
+                    flags|=ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse;
+                else if (!workspace) flags|=ImGuiWindowFlags_HorizontalScrollbar;
+                if (workspace && item.value!=2) flags|=ImGuiWindowFlags_NoBringToFrontOnFocus;
+                const bool dialog=workspace && item.value==2 && NcmaWorkspace::Hint(item)==NcmaWorkspace::Visual::Dialog;
+                if (workspace && ((dialogOpen && !dialog) || (popoverOpen && !dialogOpen && NcmaWorkspace::Hint(item)!=NcmaWorkspace::Visual::Popover)))
+                    flags|=ImGuiWindowFlags_NoInputs;
+                else if (workspace && item.value==2) ImGui::SetNextWindowFocus();
+                if (splitterPanel || status) flags|=ImGuiWindowFlags_NoTitleBar;
+                if (splitterPanel) flags|=ImGuiWindowFlags_NoBackground;
+                if (titled) ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{8,std::clamp((34.f-ImGui::GetFontSize())*.5f,0.f,7.f)});
+                if (status) {
+                    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0,0});
+                    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,0);
+                    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,0);
+                    ImGui::PushStyleColor(ImGuiCol_WindowBg,IM_COL32(12,23,36,255));
+                }
+                if (dialog) ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{16,14});
+                panelVisible=ImGui::Begin(name.c_str(),nullptr,flags);
+                if (dialog) {
+                    ImGui::PopStyleVar();
+                    if (panelVisible) NcmaWorkspace::DialogBackdrop();
+                }
+                if (status) { ImGui::PopStyleColor(); ImGui::PopStyleVar(3); }
+                if (titled) {
+                    ImGui::PopStyleVar();
+                    if (panelVisible) NcmaWorkspace::Header(item,labels[i],values[i],
+                        i+1<frame->item_count && NcmaWorkspace::IsGridToggle(items[i+1]));
                 }
                 continue;
             }
@@ -447,7 +484,11 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
                 }
                 continue;
             }
-            if (item.kind == NCMA_GUI_SAME_LINE) { ImGui::SameLine(); continue; }
+            if (item.kind == NCMA_GUI_SAME_LINE) {
+                if (gui->theme==3 && i+1<frame->item_count) NcmaWorkspace::ContinueLine(items[i+1],labels[i+1]);
+                else ImGui::SameLine();
+                continue;
+            }
             if(item.kind==NCMA_GUI_OVERLAY_BEGIN){
                 canvasOrigin={item.rect[0],item.rect[1]};canvasSize={item.rect[2],item.rect[3]};
                 overlayCanvas=true;ImGui::PushClipRect(canvasOrigin,{canvasOrigin.x+canvasSize.x,canvasOrigin.y+canvasSize.y},true);continue;
@@ -480,14 +521,31 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
             double value = item.value;
             if (auto draft = gui->numberDrafts.find(widget); draft != gui->numberDrafts.end()) value = draft->second;
             const char* input = nullptr; bool changed = false;
-            if(gui->theme==3&&(item.kind==NCMA_GUI_NUMBER||item.kind==NCMA_GUI_TEXT)){
-                ImGui::PushTextWrapPos(0);ImGui::TextUnformatted(labels[i].c_str());ImGui::PopTextWrapPos();
-                label="###value";ImGui::SetNextItemWidth(-1);
+            const bool workspace=gui->theme==3;
+            const auto field=workspace && item.kind==NCMA_GUI_TEXT ? NcmaWorkspace::Hint(item) : NcmaWorkspace::Visual::Default;
+            const bool search=field==NcmaWorkspace::Visual::Search || field==NcmaWorkspace::Visual::FocusSearch;
+            const bool focus=item.enabled && !dialogOpen &&
+                (field==NcmaWorkspace::Visual::FocusSearch || field==NcmaWorkspace::Visual::FocusText);
+            const bool number=workspace && item.kind==NCMA_GUI_NUMBER;
+            const bool transform=number && inspector.Begin(i,items,values);
+            const bool axis=transform || (number && vectors.Begin(i,items,values));
+            const bool compactRow=transform || inspector.Accessory(i);
+            if (compactRow) {
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{4,3});
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{ImGui::GetStyle().ItemSpacing.x,2});
+            }
+            if(workspace&&(item.kind==NCMA_GUI_NUMBER||item.kind==NCMA_GUI_TEXT||item.kind==NCMA_GUI_CHOICE)){
+                if (!axis) NcmaWorkspace::Field(labels[i],search);
+                label="###value";
             }
             switch (item.kind) {
                 case NCMA_GUI_SPLITTER: {
                     ImGui::SetCursorScreenPos({item.rect[0],item.rect[1]});ImGui::InvisibleButton("##splitter",{item.rect[2],item.rect[3]});
-                    if(ImGui::IsItemHovered()||ImGui::IsItemActive())ImGui::SetMouseCursor(item.value==0?ImGuiMouseCursor_ResizeEW:ImGuiMouseCursor_ResizeNS);
+                    if(ImGui::IsItemHovered()||ImGui::IsItemActive()) {
+                        ImGui::SetMouseCursor(item.value==0?ImGuiMouseCursor_ResizeEW:ImGuiMouseCursor_ResizeNS);
+                        if(workspace) ImGui::GetWindowDrawList()->AddRectFilled(ImGui::GetItemRectMin(),ImGui::GetItemRectMax(),
+                            ImGui::IsItemActive()?NcmaWorkspace::Focus:IM_COL32(68,114,157,255),2);
+                    }
                     if(item.enabled){const auto& pointer=ImGui::GetIO().MousePos;double position=std::clamp(static_cast<double>(item.value==0?pointer.x:pointer.y),item.minimum,item.maximum);
                         if(ImGui::IsItemActivated())emit(item,1,position);else if(ImGui::IsItemDeactivated())emit(item,3,position);else if(ImGui::IsItemActive())emit(item,2,position);}
                     break;
@@ -548,7 +606,13 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
                 }
                 case NCMA_GUI_IMAGE: {
                     ImGui::SetCursorScreenPos({item.rect[0],item.rect[1]});
+                    auto* draw=ImGui::GetWindowDrawList();
+                    if(item.value==1)draw->AddCallback(SceneGridPass::Bind,&gui->grid);
                     ImGui::Image(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(imageViews[i])),{item.rect[2],item.rect[3]});
+                    if(item.value==1) {
+                        draw->AddCallback(SceneGridPass::Unbind,&gui->grid);
+                        draw->AddCallback(ImDrawCallback_ResetRenderState,nullptr);
+                    }
                     if(item.enabled&&ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
                         const auto pointer=ImGui::GetIO().MousePos;
                         std::array<char,96> coordinates{};
@@ -562,24 +626,45 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
                     break;
                 }
                 case NCMA_GUI_LABEL:
-                    if(gui->theme==3){ImGui::PushTextWrapPos(0);ImGui::TextUnformatted(labels[i].c_str());ImGui::PopTextWrapPos();}
+                    if(workspace) NcmaWorkspace::Label(item,labels[i],values[i]);
                     else ImGui::TextUnformatted(labels[i].c_str());break;
                 case NCMA_GUI_BUTTON:
-                    if (ImGui::Button(label.c_str())) emit(item, 3, value);
-                    break;
                 case NCMA_GUI_SELECTION_BUTTON:
-                    if(ImGui::Button(label.c_str()))emit(item,3,(ImGui::GetIO().KeyCtrl?1:0)|(ImGui::GetIO().KeyShift?2:0));
-                    break;
                 case NCMA_GUI_ASSET_BUTTON:
-                    if(ImGui::Button(label.c_str()))emit(item,3,value);
-                    if(item.enabled&&ImGui::BeginDragDropSource()) {
+                    if (workspace && inspector.Accessory(i)) {
+                        if (inspector.Button(item,labels[i],values[i])) emit(item,3,value);
+                        break;
+                    }
+                    if (workspace && (NcmaWorkspace::Hint(item)==NcmaWorkspace::Visual::ComponentOpen ||
+                        NcmaWorkspace::Hint(item)==NcmaWorkspace::Visual::ComponentClosed)) {
+                        if (NcmaWorkspace::ComponentTitle(item,labels[i],values[i])) emit(item,3,value);
+                        break;
+                    }
+                    if(workspace?NcmaWorkspace::DrawButton(item,labels[i],values[i]):ImGui::Button(label.c_str())) {
+                        if (item.kind==NCMA_GUI_SELECTION_BUTTON) emit(item,3,(ImGui::GetIO().KeyCtrl?1:0)|(ImGui::GetIO().KeyShift?2:0));
+                        else emit(item,3,value);
+                    }
+                    if(item.kind==NCMA_GUI_ASSET_BUTTON&&item.enabled&&ImGui::BeginDragDropSource()) {
                         ImGui::SetDragDropPayload("NCMA_MODEL_UUID_V1",values[i].c_str(),37);ImGui::TextUnformatted(labels[i].c_str());ImGui::EndDragDropSource();
                     }
                     break;
                 case NCMA_GUI_NUMBER:
-                    changed = ImGui::SliderScalar(label.c_str(), ImGuiDataType_Double, &value, &item.minimum, &item.maximum);
+                    if (axis) {
+                        const float speed=item.maximum-item.minimum<=2?.001f:.01f;
+                        const bool typing=ImGui::TempInputIsActive(ImGui::GetID(label.c_str())) ||
+                            ImGui::GetIO().KeyCtrl || ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+                        changed=ImGui::DragScalar(label.c_str(),ImGuiDataType_Double,&value,speed,&item.minimum,&item.maximum,
+                            typing?"%.9g":transform?inspector.Format(value):"%.4g",ImGuiSliderFlags_NoRoundToFormat);
+                        if (ImGui::IsItemHovered() && !ImGui::IsItemActive())
+                            ImGui::SetTooltip("%s    %.9g",labels[i].c_str(),value);
+                    } else {
+                        changed=ImGui::SliderScalar(label.c_str(), ImGuiDataType_Double, &value, &item.minimum, &item.maximum,
+                            workspace?"%.6g":nullptr,workspace?ImGuiSliderFlags_NoRoundToFormat:0);
+                    }
+                    if (workspace) NcmaWorkspace::FieldOutline({});
                     break;
                 case NCMA_GUI_CHECKBOX: {
+                    if (workspace) label=NcmaWorkspace::CheckboxLabel(labels[i]);
                     bool flag = value != 0; changed = ImGui::Checkbox(label.c_str(), &flag); value = flag ? 1 : 0; break;
                 }
                 case NCMA_GUI_SECRET_TEXT: {
@@ -606,7 +691,12 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
                     if (inserted || (!gui->textPending.contains(widget) && ImGui::GetActiveID() != ImGui::GetID(label.c_str()))) {
                         draft.fill(0); std::memcpy(draft.data(), values[i].data(), values[i].size());
                     }
-                    changed = ImGui::InputText(label.c_str(), draft.data(), draft.size()); input = draft.data(); break;
+                    if (focus) { ImGui::SetWindowFocus(); ImGui::SetKeyboardFocusHere(); }
+                    changed = ImGui::InputText(label.c_str(), draft.data(), draft.size(), focus ? ImGuiInputTextFlags_AutoSelectAll : ImGuiInputTextFlags_None);
+                    input = draft.data();
+                    if (focus) ImGui::SetScrollHereY(.5f);
+                    if (workspace) NcmaWorkspace::FieldOutline(search && !draft[0] ? labels[i] : std::string{});
+                    break;
                 }
                 default: break;
             }
@@ -618,6 +708,7 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
                 if (ImGui::IsItemDeactivated()) { emit(item, 3, value, input); gui->numberDrafts.erase(widget); gui->textPending.erase(widget); }
                 if (!ImGui::IsItemActive() && !changed) gui->numberDrafts.erase(widget);
             }
+            if (compactRow) ImGui::PopStyleVar(2);
             ImGui::EndDisabled(); ImGui::PopID();
         }
         std::erase_if(gui->textPending, [&](const auto& key) { return !ids.contains(key); });
@@ -654,6 +745,7 @@ uint32_t NCMA_CALL AttachRenderer(uint64_t context,uint64_t handle,uint64_t rend
             return NcmaPlugin::Error(error,NCMA_INTERNAL_ERROR,"GUI DX11 initialization failed.");
         }
         gui->cachedImageBlend=std::move(cachedBlend);
+        gui->grid.context=dc;
         gui->rendererModule=rendererModule;gui->rendererHandle=rendererHandle;return NCMA_OK;
     });
 }
@@ -692,7 +784,7 @@ uint32_t NCMA_CALL ConfigureToolbarIcon(uint64_t context,uint64_t handle,const u
         gui->toolbarPixels=std::move(pixels);gui->toolbarIcon=std::move(view);return NCMA_OK;
     });
 }
-uint32_t NCMA_CALL RenderGpu(uint64_t context,uint64_t handle,NcmaErrorV1* error) noexcept {
+uint32_t RenderGpuCore(uint64_t context,uint64_t handle,const NcmaGuiSceneGridV1* grid,NcmaErrorV1* error) noexcept {
     return NcmaPlugin::Guard(error,[&]() -> uint32_t {
         auto valid=ValidateGui(context,handle,error);if(valid)return valid;
         if(!gui->rendererHandle)return NcmaPlugin::Error(error,NCMA_UNSUPPORTED_FEATURE);
@@ -700,8 +792,51 @@ uint32_t NCMA_CALL RenderGpu(uint64_t context,uint64_t handle,NcmaErrorV1* error
         for(uint32_t i=0;i<gui->imageCount;i++) {ID3D11ShaderResourceView* ignored=nullptr;
             valid=gui->cachedImages[i]?ncma_renderer_gui_cached_image_v1(gui->rendererModule,gui->rendererHandle,gui->images[i],gui->lastFrame,0,&ignored,error):ncma_renderer_gui_image_v1(gui->rendererModule,gui->rendererHandle,gui->images[i],gui->lastFrame,0,&ignored,error);if(valid)return valid;}
         valid=ncma_renderer_validate_gui_frame_v1(gui->rendererModule,gui->rendererHandle,error);if(valid)return valid;
-        BusyScope scope; ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());gui->gpuDrawReady=false;return ReleaseImages(*gui,error);
+        if(grid) {
+            const bool inset=grid->struct_size==sizeof(NcmaGuiSceneGridRegionV1);
+            if((!inset && grid->struct_size!=sizeof(*grid))||grid->reserved||grid->reserved2!=0||
+               grid->frame!=gui->lastFrame||!grid->target||grid->target!=gui->gridImage.value||
+               grid->generation!=gui->gridImage.generation)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
+            for(float v:grid->view_projection)if(!std::isfinite(v))return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
+            for(float v:grid->camera_position)if(!std::isfinite(v))return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
+            const float full[]={0,0,1,1};
+            const auto* rect=inset?reinterpret_cast<const NcmaGuiSceneGridRegionV1*>(grid)->viewport:full;
+            if(!(rect[0]>=0 && rect[1]>=0 && rect[2]>=.001f && rect[3]>=.001f &&
+                 rect[0]+rect[2]<=1 && rect[1]+rect[3]<=1))return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
+            ID3D11ShaderResourceView* depth=nullptr;
+            valid=ncma_renderer_gui_scene_depth_v1(gui->rendererModule,gui->rendererHandle,gui->gridImage,grid->frame,&depth,error);
+            if(valid)return valid;
+            if(!gui->grid.Prepare(*grid,rect,depth))return NcmaPlugin::Error(error,NCMA_INTERNAL_ERROR,"Scene grid shader initialization failed.");
+        }
+        BusyScope scope;
+        auto* draw=ImGui::GetDrawData();
+        // The pinned DX11 backend uses DisplaySize for its viewport and has no
+        // FramebufferScale support. Convert this single-use draw list only at
+        // submission, leaving layout, picking and the font atlas in logical units.
+        const ImVec2 scale=draw->FramebufferScale;
+        if (scale.x!=1.f || scale.y!=1.f) {
+            draw->ScaleClipRects(scale);
+            for (auto* list : draw->CmdLists)
+                for (auto& vertex : list->VtxBuffer) {
+                    vertex.pos.x*=scale.x;
+                    vertex.pos.y*=scale.y;
+                }
+            draw->DisplayPos={draw->DisplayPos.x*scale.x,draw->DisplayPos.y*scale.y};
+            draw->DisplaySize={draw->DisplaySize.x*scale.x,draw->DisplaySize.y*scale.y};
+            draw->FramebufferScale={1,1};
+        }
+        ImGui_ImplDX11_RenderDrawData(draw);
+        gui->grid.EndFrame();
+        gui->gpuDrawReady=false;
+        return ReleaseImages(*gui,error);
     });
+}
+uint32_t NCMA_CALL RenderGpu(uint64_t context,uint64_t handle,NcmaErrorV1* error) noexcept {
+    return RenderGpuCore(context,handle,nullptr,error);
+}
+uint32_t NCMA_CALL RenderSceneGrid(uint64_t context,uint64_t handle,const NcmaGuiSceneGridV1* grid,NcmaErrorV1* error) noexcept {
+    if(!grid)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
+    return RenderGpuCore(context,handle,grid,error);
 }
 uint32_t NCMA_CALL Destroy(uint64_t context, uint64_t handle, NcmaErrorV1* error) noexcept
 {
@@ -713,6 +848,7 @@ uint32_t NCMA_CALL Destroy(uint64_t context, uint64_t handle, NcmaErrorV1* error
         if (gui->rendererHandle) {
             valid=ReleaseImages(*gui,error);if(valid)return valid;
             gui->toolbarIcon.Reset();gui->toolbarPixels.clear();gui->cachedImageBlend.Reset();
+            gui->grid=SceneGridPass{};
             ImGui_ImplDX11_Shutdown(); NcmaErrorV1 releaseError{};
             auto released = ncma_renderer_release_dx11_v1(gui->rendererModule,gui->rendererHandle,&releaseError);
             if (released) { *error=releaseError; return released; }
@@ -747,5 +883,8 @@ extern "C" NCMA_EXPORT uint32_t NCMA_CALL ncma_plugin_get_api(uint32_t major, ui
     if(minor>=5)toolbar.base.module.minor=std::min(minor,7u);
     if(minor<=7)return NcmaPlugin::CopyApi(major,minor,output,capacity,error,toolbar,7);
     NcmaGuiApiV1_8 secret{toolbar,TakeSecret,ClearSecret};secret.base.base.module.struct_size=sizeof(secret);secret.base.base.module.minor=8;
-    return NcmaPlugin::CopyApi(major,minor,output,capacity,error,secret,8);
+    if(minor==8)return NcmaPlugin::CopyApi(major,minor,output,capacity,error,secret,8);
+    NcmaGuiApiV1_9 grid{secret,RenderSceneGrid};
+    grid.base.base.base.module.struct_size=sizeof(grid);grid.base.base.base.module.minor=9;
+    return NcmaPlugin::CopyApi(major,minor,output,capacity,error,grid,9);
 }

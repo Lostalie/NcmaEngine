@@ -2,8 +2,8 @@ using System.Text.Json;
 namespace Ncma.Editor.Core;
 public sealed partial class EditSession
 {
-    // Original 16, environment/post catalogs, and two E6 committed runtime read capabilities.
-    public const int MaxRegisteredInspections = 20;
+    // Original 16, environment/post catalogs, two ECS inspections and the M9 plugin ledger.
+    public const int MaxRegisteredInspections = 21;
     private readonly Dictionary<string,Func<JsonElement,object>> _inspections = new(StringComparer.Ordinal);
     // Prevalidate a trusted startup batch before registering any descriptor.
     public void RegisterInspections((CapabilityDescriptor Descriptor, Func<JsonElement,object> Inspect)[] entries)

@@ -243,11 +243,31 @@ var cases = new (string, Action)[]
         File.WriteAllBytes(path, SceneDocumentCodec.Encode(snapshot)); Reject(() => SceneDocumentFiles.Load(doc, path));
         Check(before.SequenceEqual(doc.CaptureBytes()) && revision == doc.Revision);
     }),
+    ("Scene snapshot readers keep the old bytes across atomic replacement", () => {
+        var doc = Populated(); string path = AssetPath("Snapshot.ncmascene");
+        SceneDocumentFiles.Save(doc, path);
+        byte[] before = doc.CaptureBytes();
+        using var snapshot = SceneDocumentFiles.OpenSnapshot(path);
+        if (OperatingSystem.IsWindows())
+            Reject(() => { using var writer = File.Open(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete); });
+        doc.SetComponent(doc.GetObjectIds()[0], new Health(42));
+        SceneDocumentFiles.Save(doc, path);
+        byte[] observed = new byte[before.Length];
+        snapshot.ReadExactly(observed);
+        Check(snapshot.ReadByte() == -1 && before.SequenceEqual(observed));
+        Check(!before.SequenceEqual(doc.CaptureBytes()) && SceneDocumentFiles.ReadBytes(path).SequenceEqual(doc.CaptureBytes()));
+        Check(!Directory.EnumerateFiles(Path.GetDirectoryName(path)!, "*.tmp").Any());
+    }),
     ("Save failure preserves target and leaves no temporary files", () => {
         var doc = Populated(); var path = AssetPath("Locked.ncmascene"); SceneDocumentFiles.Save(doc, path);
         byte[] before = File.ReadAllBytes(path); doc.SetComponent(doc.GetObjectIds()[0], new Health(2));
         using (var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) {
-            Reject(() => SceneDocumentFiles.Save(doc, path));
+            try { SceneDocumentFiles.Save(doc, path); throw new Exception("Locked replacement accepted"); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+                Check(error.InnerException is { } native && error.Message.Contains($"native=0x{native.HResult:X8}"));
+                Check(error.Message.Contains("stage=replace;") && error.Message.Contains("cleanup=removed;"));
+                Check(error.Message.Contains("parent_DELETE_CHILD_deny_ace="));
+            }
         }
         Check(before.SequenceEqual(File.ReadAllBytes(path)));
         Check(!Directory.EnumerateFiles(Path.GetDirectoryName(path)!, "*.tmp").Any());

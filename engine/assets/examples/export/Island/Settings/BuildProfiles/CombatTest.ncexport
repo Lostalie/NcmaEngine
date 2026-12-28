@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "profileId": "combat-test",
+  "purpose": "CombatTest",
+  "plugins": [
+    "game.combat"
+  ],
+  "startupScene": "Scenes/CombatTest.ncmascene",
+  "scenes": [
+    "Scenes/CombatTest.ncmascene"
+  ]
+}

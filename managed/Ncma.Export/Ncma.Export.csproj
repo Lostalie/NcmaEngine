@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="AuthoringProject.cs;Field.cs;Manifests.cs;PluginAnalysis.cs;PluginCandidate.cs;PluginReader.cs;PluginResolver.cs;PluginUse.cs;ProjectFiles.cs;RuntimePhysicsPlan.cs;RuntimeRenderPlan.cs" />
+    <ProjectReference Include="../Ncma.ProjectModel/Ncma.ProjectModel.csproj" />
+    <InternalsVisibleTo Include="Ncma.Export.Physics" />
+    <InternalsVisibleTo Include="Ncma.Export.Rendering" />
+    <ProjectReference Include="../Ncma.Application/Ncma.Application.csproj" />
+    <ProjectReference Include="../Ncma.Extensions/Ncma.Extensions.csproj" />
+    <ProjectReference Include="../Ncma.Extensions.Hosting/Ncma.Extensions.Hosting.csproj" />
+    <ProjectReference Include="../Ncma.Scripting/Ncma.Scripting.csproj" />
+  </ItemGroup>
+</Project>

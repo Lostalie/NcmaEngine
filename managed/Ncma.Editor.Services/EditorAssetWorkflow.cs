@@ -31,6 +31,8 @@ public sealed class EditorAssetWorkflow : IDisposable
     private EditorViewStamp _sourceStamp;
     private ulong _rowsRevision=ulong.MaxValue;
     private EditorAssetRow[] _rows=[];
+    private string _sourceFilter="";
+    private EditorAssetRow[]? _filteredRows;
     private SourceImportPlan? _jobPlan;
     private Guid? _ticket;
     private bool _disposed;
@@ -68,9 +70,26 @@ public sealed class EditorAssetWorkflow : IDisposable
         var catalog=Assets.Snapshot.Catalog;var rows=new List<EditorAssetRow>();
         for(int offset=0;offset<catalog.Count;offset+=128)foreach(var r in catalog.List(offset,128))rows.Add(new(r.AssetId,r.Kind,r.SourcePath,r.Generation?.Number??0,r.Subassets.Length,r.Dependencies.Length));
         _rows=rows.ToArray();_rowsRevision=Assets.Clock.Revision;
+        _filteredRows=null;
     }
-    public EditorAssetRow[] List(int offset=0,int limit=16)
-    {RefreshRows();if(offset<0||limit is <1 or >32)throw new ArgumentException("Invalid browser page.");return _rows.Skip(offset).Take(limit).ToArray();}
+    public EditorAssetRow[] List(int offset=0,int limit=16) => List("",offset,limit,out _);
+    public EditorAssetRow[] List(string filter,int offset,int limit,out int matches)
+    {
+        RefreshRows();
+        if(offset<0||limit is <1 or >32) throw new ArgumentException("Invalid browser page.");
+        var rows=_rows;
+        if (filter.Length>0)
+        {
+            if (_filteredRows is null || _sourceFilter!=filter)
+            {
+                _filteredRows=rows.Where(r=>r.Source.Contains(filter,StringComparison.OrdinalIgnoreCase)).ToArray();
+                _sourceFilter=filter;
+            }
+            rows=_filteredRows;
+        }
+        matches=rows.Length;
+        return rows.Skip(offset).Take(limit).ToArray();
+    }
     public AssetRecord Inspect(Guid id,AssetKind kind)
     {Verify();return Assets.Snapshot.Catalog.TryResolve(new(new(id),kind),out var root,out string code)?root!:throw new EditRejectedException(code);}
     public void PrepareSource(EditorViewStamp stamp,string source,int rate,bool staticOnly)

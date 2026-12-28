@@ -4,6 +4,13 @@ namespace Ncma.Testing;
 // Source arguments remain intact; only explicit generated runtime IO is redirected.
 internal static class VerificationWorkspace
 {
+    // Native output directories are user-selectable and do not identify a managed configuration.
+    internal static string CompiledConfiguration =>
+        Attribute.GetCustomAttribute(typeof(VerificationWorkspace).Assembly, typeof(System.Reflection.AssemblyConfigurationAttribute))
+            is System.Reflection.AssemblyConfigurationAttribute { Configuration: "Debug" or "Release" } build
+            ? build.Configuration
+            : throw new InvalidOperationException("Expected a Debug or Release test build.");
+
     internal static string Extract(ref string[] args)
     {
         const string flag = "--verification-workspace";

@@ -46,12 +46,8 @@ internal sealed unsafe partial class EditorPresenter
             "ui_choose_new" or "ui_choose_open" or "ui_review_new" or "ui_review_open" or
             "ui_select" or "ui_tool" or "ui_hand" or "ui_test" or "ui_preview_reset" or "ui_close_request")
             return e.Phase != 3 || RequestUiNavigation(action, e.Value);
-        if (action.Kind == "workspace_menu")
-        {
-            if (e.Phase == 3) _activeMenu = _activeMenu == action.Index ? -1 : action.Index;
-            return true; // Opening a menu is not permission to discard UI content.
-        }
-        if (action.Kind == "workspace_close_menu") { if (e.Phase == 3) _activeMenu = -1; return true; }
+        if (action.Kind is "workspace_menu" or "workspace_close_menu" or "menu_group" or "menu_back" or "menu_exit")
+            return false; // Presentation only. Exiting still uses the normal draft review.
         if (action.Kind is "ui_save" or "ui_revoke") return false; // Explicit existing commit/revocation.
         if (action.Kind is "ui_field" or "ui_text_page" or "ui_canvas")
         {
@@ -75,6 +71,18 @@ internal sealed unsafe partial class EditorPresenter
     public void EscapeInteraction()
     {
         if (_uiNavigation is not null) { _uiNavigation = null; _uiNavigationConsumedFrame = _frame.Frame; return; }
+        if (WorkspaceDialogOpen) { DismissWorkspaceDialog(); return; }
+        if (_activeMenu >= 0)
+        {
+            if (_cameraMenu) OpenMenu(_activeMenu,_playMenu,_compactGroup);
+            else OpenMenu(CompactMenu && _activeMenu==WindowMenu && _compactGroup>=0 ? WindowMenu : -1);
+            return;
+        }
+        if (_showPreferences) { _showPreferences = false; return; }
+        if (_toolsOverlay) { _toolsOverlay = false; return; }
+        if (_graphMode && _graphAuthor?.HasDraft == true)
+        { Feedback("动画草稿已保留，可在左侧保存或取消", true); return; }
+        _deleteConfirmation = "";
         CancelInteraction();
     }
 
@@ -83,7 +91,7 @@ internal sealed unsafe partial class EditorPresenter
         if (_uiNavigation is not { } review || _showKeepPlay || AiAuthoringModal || _showExtensions) return;
         float width = Math.Min(520, Math.Max(1, _geometry.Status.Width - 16));
         Panel(230, "离开当前 UI 编辑前", Math.Max(0, (_geometry.Status.Width - width) / 2), 72,
-            width, Math.Max(1, Math.Min(330, _geometry.Status.Y - 80)));
+            width, Math.Max(1, Math.Min(330, _geometry.Status.Y - 80)), "Esc  返回", Visual.Dialog);
         var panel = _items[^1]; panel.Value = 2; _items[^1] = panel;
         Add(GuiItemKind.Label, 130, label++, $"文档 {review.Stamp.Document:D}\n修订 {review.Stamp.Content}\n目标：{NavigationLabel(review.Action.Kind)}");
         Add(GuiItemKind.Label, 130, label++, UiNavigationCurrent

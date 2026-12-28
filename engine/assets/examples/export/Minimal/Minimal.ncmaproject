@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 2,
+  "projectId": "3cd5f740-c9ef-465b-8af0-7744515afbf3",
+  "name": "最小工程",
+  "startupScene": "Scenes/Main.ncmascene"
+}

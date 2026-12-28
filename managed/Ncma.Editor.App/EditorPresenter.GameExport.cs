@@ -1,0 +1,206 @@
+using System.Text;
+using Ncma.Editor.Services;
+using Ncma.Export;
+using Ncma.Gui;
+using Ncma.Platform;
+
+namespace Ncma.Editor.App;
+
+internal sealed unsafe partial class EditorPresenter
+{
+    private bool _exportOpen;
+    private GameExportWorkspace? _export;
+    private ExportOptions? _exportOptions;
+    private int _exportProfile, _exportPage;
+    private string[] _exportLines = [];
+    private string _exportIssue = "";
+
+    private void SelectProduct(int index)
+    {
+        var profile = _export!.Profiles[index];
+        _exportProfile = index;
+        _exportOptions = new(profile.ProfileId, "");
+        ClearExport();
+    }
+
+    private void ClearExport()
+    {
+        ResetGameReview();
+        _export?.Discard();
+        _exportPage = 0;
+        _exportLines = [];
+    }
+
+    private bool ApplyGameExport(ActionView action, string text)
+    {
+        const string release = "extensions_export_release_";
+        if (action.Kind.StartsWith(release, StringComparison.Ordinal))
+        {
+            if (!_exportOpen || _export == null || _page?.Play != null) return true;
+            try
+            {
+                _exportIssue = "";
+                ReleaseIntent(action.Kind[release.Length..], text, action.Operation);
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                if (!GameBusy) { _gameCancel?.Dispose(); _gameCancel = null; }
+                _exportIssue = BoundMessage(error.Message, 480);
+            }
+            _generation = checked(_generation + 1);
+            return true;
+        }
+        if (GameBusy) return true;
+        if (action.Kind != "extensions_export_open" && (!_exportOpen || !ReferenceEquals(action.Operation, _exportOptions)))
+            return true;
+        if (_page?.Play is not null && action.Kind != "extensions_export_close") return true;
+        try
+        {
+            _exportIssue = "";
+            var options = _exportOptions;
+            switch (action.Kind)
+            {
+                case "extensions_export_open":
+                    if (HasAuthoringDraft || _showExtensions) break;
+                    _exportOpen = _showExtensions = true;
+                    _activeMenu = -1;
+                    _showPreferences = _toolsOverlay = false;
+                    ClearExport();
+                    break;
+                case "extensions_export_close":
+                    _exportOpen = _showExtensions = false;
+                    ClearExport();
+                    break;
+                case "extensions_export_pick":
+                    if (filePicker?.Invoke(LocalFileKind.OpenAuthoringProject) is not { } file) break;
+                    ClearExport();
+                    _export = null;
+                    _exportOptions = null;
+                    _export = new(file);
+                    int releaseIndex = _export.Profiles.Select(p => p.Purpose).ToList().IndexOf(BuildPurpose.Release);
+                    SelectProduct(Math.Max(0, releaseIndex));
+                    break;
+                case "extensions_export_profile":
+                    SelectProduct(action.Index);
+                    break;
+                case "extensions_export_mode":
+                    ClearExport();
+                    _exportOptions = options! with { RuntimeMode =
+                        (options!.RuntimeMode ?? _export!.Profiles[_exportProfile].RuntimeMode.Value) == "SelfContained"
+                            ? "FrameworkDependent" : "SelfContained" };
+                    break;
+                case "extensions_export_brand":
+                case "extensions_export_output":
+                    ClearExport();
+                    if (Encoding.UTF8.GetByteCount(text) > 1000 || text.Any(char.IsControl)) throw new ArgumentException("export_field_budget");
+                    _exportOptions = action.Kind == "extensions_export_output" ? options! with { OutputDirectory = text } :
+                        options! with { DisplayName = text.Length == 0 ? null : text };
+                    break;
+                case "extensions_export_entry":
+                    ClearExport();
+                    var scenes = _export!.Profiles[_exportProfile].Scenes.Value;
+                    _exportOptions = options! with { StartupScene = scenes[action.Index] };
+                    break;
+                case "extensions_export_preview":
+                    ClearExport();
+                    var plan = _export!.Preflight(options!);
+                    _exportLines = DescribePlan(plan).Select(line => BoundMessage(line, 512)).ToArray();
+                    break;
+                case "extensions_export_page": _exportPage = action.Index; break;
+                case "extensions_export_clear": ClearExport(); break;
+            }
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or InvalidDataException
+            or System.Text.Json.JsonException or InvalidOperationException or NotSupportedException)
+        {
+            ClearExport();
+            _exportIssue = BoundMessage(e.Message, 480);
+        }
+        _generation = checked(_generation + 1);
+        return true;
+    }
+
+    private IEnumerable<string> DescribePlan(ExportPlan plan)
+    {
+        var p = plan.Profile;
+        yield return "计划 SHA256  " + plan.Hash;
+        yield return $"输入  {plan.Inputs.Length} 项 · {plan.InputBytes:N0} B   |   " +
+            (plan.Previous is null ? "所选原始数据估计（不含宿主）" : "上次实测包体") + $" {plan.EstimatedBytes:N0} B";
+        yield return $"窗口  {p.Window.Value.Width} × {p.Window.Value.Height}   {p.Quality.Value}   ·   存档槽 {p.DataSlot}   ·   " +
+            (p.Distributable ? "发布" : p.Probes ? "负载测试" : "开发");
+        yield return $"视图 {plan.Render.View}   ·   Box2D {plan.Physics.Box2D}   ·   Jolt {plan.Physics.Jolt}";
+        foreach (var problem in plan.Diagnostics) yield return "阻断  " + problem;
+        foreach (var root in plan.Closure.Roots) yield return $"保留  {root.PluginId} ← {root.Kind} · {root.File} · {root.Field}";
+        foreach (var edge in plan.Closure.Edges) yield return $"依赖  {edge.Consumer} → {edge.Dependency} · {edge.Reason}";
+        foreach (var plugin in plan.Plugins) yield return $"{plugin.Id}  {plugin.Version}  {plugin.Source}   {plugin.ManifestSha256}";
+        foreach (var unit in plan.Units) yield return "运行单元  " + unit.Id + "  ←  " + string.Join(", ", unit.Dependencies);
+        foreach (var tool in plan.ToolUnits) yield return "仅构建工具  " + tool;
+        foreach (var added in plan.AddedModules) yield return "+ " + added;
+        foreach (var removed in plan.RemovedModules) yield return "− " + removed;
+        foreach (var link in _export!.Dependencies) yield return $"资源  {link.Consumer} → {link.Dependency} · {link.Reason}";
+        yield return "上次成品  " + (plan.Previous?.Identity ?? "首次发布");
+        if (plan.RequiresScriptCompilation) yield return "脚本待编译核验  ·  编译和引用检查完成前不得运行";
+        yield return "输入 SHA256  " + plan.InputHash;
+        yield return "配方 SHA256  " + plan.RecipeHash;
+        foreach (var input in plan.Inputs) yield return $"{input.Length:N0} B · {input.Sha256}  {input.File}";
+    }
+
+    private void BuildGameExport(float width, float height, ref ulong label)
+    {
+        var options = _exportOptions;
+        ActionView Act(string name, int index = 0) => new("extensions_export_" + name, Index: index, Operation: options);
+        void Button(ulong key, string name, string intent, bool enabled = true, int index = 0, Visual visual = Visual.Default) =>
+            AddStyled(GuiItemKind.Button, 88, key, name, Act(intent, index), enabled: enabled, visual: visual);
+
+        float w = Math.Min(width * .94f, 960), h = Math.Min(height * .9f, 760);
+        Panel(432, "构建设置", (width-w)/2, (height-h)/2, w, h, "Windows x64   /   Direct3D 11", Visual.Dialog);
+        var panel = _items[^1]; panel.Value = 2; _items[^1] = panel;
+        PollGameExport();
+        if (GameBusy)
+        {
+            if (_exportIssue.Length > 0) Note(ref label, _exportIssue, Visual.Error);
+            GameReleasePanel(ref label);
+            End(); return;
+        }
+        Button(2, "选择作者项目…", "pick", filePicker is not null, visual: Visual.Primary);
+        Line(); Button(3, "关闭", "close");
+        if (_exportIssue.Length > 0) Note(ref label, _exportIssue, Visual.Error);
+        if (_export is null || options is null)
+        {
+            Note(ref label, "选择 v2 .ncmaproject，检查已保存的场景、插件与发布配置。工作区未保存的改动不会进入成品。");
+            End(); return;
+        }
+
+        var profiles = _export.Profiles;
+        var p = profiles[_exportProfile];
+        Note(ref label, $"{_export.Name}    /    {p.ProfileId} · {p.Purpose}  {_exportProfile + 1}/{profiles.Length}", Visual.Heading);
+        Button(4, "上一配置", "profile", _exportProfile > 0, _exportProfile - 1);
+        Line(); Button(5, "下一配置", "profile", _exportProfile + 1 < profiles.Length, _exportProfile + 1);
+        Line(); Button(6, (options.RuntimeMode ?? p.RuntimeMode.Value) == "SelfContained" ? "自包含" : "框架依赖", "mode");
+        string entry = options.StartupScene ?? p.StartupScene.Value;
+        Note(ref label, $"入口  {BoundMessage(entry, 240)}    /    {p.Configuration.Value}");
+        if (p.Scenes.Value.Length > 1 && p.Purpose != BuildPurpose.LowSpec)
+            Button(7, "切换入口", "entry", true, (p.Scenes.Value.IndexOf(entry) + 1) % p.Scenes.Value.Length);
+        Note(ref label, "默认品牌  " + p.Brand.Value.DisplayName + "   ·   图标  " + BoundMessage(p.Icon ?? "引擎默认", 160));
+        Add(GuiItemKind.Text, 88, 8, "游戏名称（留空沿用配置）", Act("brand"), options.DisplayName ?? "");
+        Add(GuiItemKind.Text, 88, 9, "游戏输出目录（绝对路径）", Act("output"), options.OutputDirectory);
+        Button(10, "只读预检", "preview", options.OutputDirectory.Length != 0, visual: Visual.Primary);
+        Line(); Button(11, "放弃预检", "clear", _export.Plan is not null);
+        Add(GuiItemKind.Text, 88, 19, "可信 Windows 游戏 SDK（绝对路径）", new("extensions_export_release_sdk", Operation: options), _kitPath);
+        if ((options.RuntimeMode ?? p.RuntimeMode.Value) == "SelfContained")
+            Add(GuiItemKind.Text, 88, 20, "运行时离线包目录（留空用本机缓存）", new("extensions_export_release_feed", Operation: options), _packFeed);
+        Note(ref label, "只读预检不写文件。准备依赖、构建及切换分别确认，输出不覆盖编辑器。");
+        GameReleasePanel(ref label);
+        if (_export.Plan is { } plan)
+        {
+            const int pageSize = 12;
+            int pages = (_exportLines.Length + pageSize - 1) / pageSize;
+            Note(ref label, (plan.CanBuild ? "计划可审阅" : "预检受阻") + $"   ·   {_exportPage + 1} / {pages}",
+                plan.CanBuild ? Visual.Heading : Visual.Warning);
+            Button(14, "上一页", "page", _exportPage > 0, _exportPage - 1);
+            Line(); Button(15, "下一页", "page", _exportPage + 1 < pages, _exportPage + 1);
+            foreach (var line in _exportLines.Skip(_exportPage * pageSize).Take(pageSize)) Note(ref label, line);
+        }
+        End();
+    }
+}

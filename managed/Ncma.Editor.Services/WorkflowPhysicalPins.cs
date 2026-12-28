@@ -149,6 +149,16 @@ internal sealed class WorkflowPhysicalPins : IDisposable
             observed.TryAdd(path, (handle, length, sha256)); return (length, sha256);
         } catch { handle.Dispose(); throw; }
     }
+    // A second review must reject an identically named replacement even if its bytes match.
+    internal string ObservedIdentity(string path)
+    {
+        ObjectDisposedException.ThrowIf(closed, this);
+        path = Absolute(path);
+        var info = directories.TryGetValue(path, out var directory) ? InspectHandle(directory, true)
+            : observed.TryGetValue(path, out var file) ? InspectHandle(file.Handle, false)
+            : throw new IOException("workflow_input_not_pinned");
+        return $"{info.Volume:X8}:{info.IndexHigh:X8}{info.IndexLow:X8}:{info.CreationHigh:X8}{info.CreationLow:X8}";
+    }
     // Recheck previously observed bytes on the SAME retained handles, without consuming new pin slots.
     // Directory membership is the caller's responsibility; a retained directory permits new children.
     internal void VerifyObserved()

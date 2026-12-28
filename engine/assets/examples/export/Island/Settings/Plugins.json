@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "plugins": [
+    {
+      "id": "game.combat",
+      "manifest": "Plugins/Combat/Combat.ncplugin",
+      "version": "1.0.0",
+      "enabled": true
+    }
+  ],
+  "providers": [
+    {
+      "capability": "combat.damage",
+      "plugin": "game.combat"
+    }
+  ]
+}

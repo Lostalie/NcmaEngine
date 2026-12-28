@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "ncma.m87.manual-record-template-not-executable",
   "purpose": "Blank manual evidence template; not authority, runtime input, a test report or completed sign-off.",
-  "preparedOn": "2026-11-30",
+  "preparedOn": "2026-12-25",
   "runId": null,
   "operator": null,
   "startedAt": null,
@@ -10,6 +10,11 @@
   "candidate": {
     "configuration": null,
     "variant": null,
+    "aiEnabled": null,
+    "extensionsEnabled": null,
+    "exe": null,
+    "fileCount": null,
+    "captureManifestSha256": null,
     "exeSha256": null,
     "manifestSha256": null,
     "fileSetRecordSha256": null,
@@ -40,7 +45,7 @@
     "unknownMeasurementsAreNull": true,
     "automaticEvidenceDoesNotSignHumanChecks": true,
     "ps51All24RequiredBeforeExeCommitPush": true,
-    "ps51PolicyBlocked": true,
+    "ps51PolicyBlocked": null,
     "defaultCandidateMustNotReplaceInstalledAi": true
   },
   "recordFields": [
@@ -136,6 +141,7 @@
     "aiEnabled": true,
     "extensionsEnabled": false
   },
-  "currentSourceInputsSha256": "129E8C2F01C5F979C92EA3FC36EB9F04F895F6DC4DB2A552CBE290F54C36D704",
-  "automaticMatrix": "M8_7_ACCEPTANCE_MATRIX.json"
+  "currentSourceInputsSha256": null,
+  "automaticMatrix": null,
+  "automaticMatrixSha256": null
 }

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 2,
+  "plugins": [
+    {
+      "id": "ncma.physics.box2d",
+      "manifest": "Plugins/Box2D/Box2D.ncplugin",
+      "version": "1.0.0",
+      "enabled": true
+    },
+    {
+      "id": "ncma.physics.jolt",
+      "manifest": "Plugins/Jolt/Jolt.ncplugin",
+      "version": "1.0.0",
+      "enabled": true
+    }
+  ]
+}

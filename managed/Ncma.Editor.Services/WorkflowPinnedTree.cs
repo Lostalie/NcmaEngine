@@ -68,6 +68,15 @@ internal sealed class WorkflowPinnedTree : IDisposable
         if (!entries.SetEquals(Walk(null))) throw new IOException("workflow_tree_set_changed");
     }
     internal WorkflowEvidenceFile[] CopyFiles() { RequireCurrent(); return (WorkflowEvidenceFile[])files.Clone(); }
+    // Additional physical binding for new approval recipes only. Keep the
+    // existing evidence fingerprint and its version unchanged for older jobs.
+    internal string PhysicalStamp()
+    {
+        RequireCurrent();
+        var identities = entries.Order(StringComparer.Ordinal).Select(entry =>
+            pins.ObservedIdentity(Path.Combine(root, entry[2..].Replace('/', Path.DirectorySeparatorChar)))).ToArray();
+        return WorkflowEvidenceRules.Digest(new { Fingerprint, root = pins.ObservedIdentity(root), identities });
+    }
     // Caller brackets the whole batch with RequireCurrent; no O(files^2) walks.
     internal void CopyLocked(string relative, Stream destination, byte[] buffer)
     {

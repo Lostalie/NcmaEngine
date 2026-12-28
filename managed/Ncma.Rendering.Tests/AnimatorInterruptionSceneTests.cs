@@ -16,7 +16,7 @@ using Ncma.Runtime;
 
 internal static unsafe partial class Program
 {
-    private static void TestAnimatorInterruptions(RendererSession renderer,ref ulong frame,string native,string output)
+    private static void TestAnimatorInterruptions(RendererSession renderer,ref ulong frame,string repository,string native,string output)
     {
         var f=new SkinFixture(output);var baseGraph=AnimatorGraph(f);
         var parameter=new AnimationParameter(Guid.NewGuid(),"Switch",AnimationParameterKind.Bool,0,0,false);
@@ -132,7 +132,7 @@ internal static unsafe partial class Program
             }finally{play.Stop();}
         }
         Check(renderer.Stats.ValidationErrors==0&&renderer.Stats.ValidationWarnings==0,"Interrupted DX11 API validation");
-        TestAnimatorJointAcceptance(renderer,ref frame,native,output,f,graph,Document,physics,kernel);
+        TestAnimatorJointAcceptance(renderer,ref frame,repository,native,output,f,graph,Document,physics,kernel);
         File.WriteAllText(Path.Combine(output,"animator-interruption-results.json"),JsonSerializer.Serialize(new{schema=1,realNca=true,repeatedInterruptions=128,cacheOracle=true,gpuSkinMaxError=maxError,rootStripped=true,frozenRootSource="zero",uniqueJolt=true,headlessActors=new[]{0,8,32},nativeSnapshotWarmIterations=1024,numericAllocation=0,independentPreview=true,failedCandidate=true,reload=true,manualAccepted=false}));
         Console.WriteLine("PASS M6.5-B pinned NCA 128 interruptions/cache/native GPU oracle/root-strip/Jolt/Headless isolation/fault/reload");
     }

@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 2,
+  "profileId": "development",
+  "purpose": "Development",
+  "configuration": "Debug",
+  "startupScene": "Scenes/Main.ncmascene"
+}

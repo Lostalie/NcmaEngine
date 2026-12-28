@@ -26,6 +26,19 @@ internal static class RuntimeSceneBakeTests
     }
     public static IEnumerable<(string, Action)> Cases()
     {
+        yield return ("M9 runtime image reads without authoring; invalid digest, author document and altered encoding fail", () => {
+            var doc = Make(); var image = doc.BakeRuntime(doc.Revision).Image;
+            var encoded = image.CopyBytes();
+            var loaded = RuntimeSceneImage.Read(encoded, image.ContentHash, doc.Components);
+            encoded[0] = 0;
+            Check(loaded.CopyBytes().SequenceEqual(image.CopyBytes()) && loaded.CopyObjectIds().SequenceEqual(doc.GetObjectIds()), "Image alias/order");
+            Reject(() => RuntimeSceneImage.Read(encoded, image.ContentHash, doc.Components));
+            void NonRuntime(byte[] bytes) => Reject(() => RuntimeSceneImage.Read(bytes,
+                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), doc.Components));
+            NonRuntime(doc.CaptureBytes());
+            NonRuntime([.. image.CopyBytes(), 32]);
+            NonRuntime("{\"version\":1,\"version\":1}"u8.ToArray());
+        });
         yield return ("E6-A bake deterministic bytes and read-only source", () => {
             var doc = Make(); byte[] before = doc.CaptureBytes(); ulong revision = doc.Revision;
             Guid identity = doc.SessionId; var ids = doc.GetObjectIds();

@@ -1,0 +1,144 @@
+using System.Collections.Immutable;
+using System.Security.Cryptography;
+using Ncma.Application;
+using Ncma.Export;
+
+namespace Ncma.Editor.Services;
+
+public sealed partial class GameExportWorkspace
+{
+    private readonly string source;
+    private readonly int owner = Environment.CurrentManagedThreadId;
+    private readonly PluginProjectSnapshot initial;
+    private readonly string sourceIdentity;
+    public ImmutableArray<BuildProfile> Profiles { get; }
+    public string Name => initial.Saved.Name;
+    public Guid ProjectId => initial.Saved.ProjectId;
+    public string Revision => initial.Revision;
+    public ExportPlan? Plan { get; private set; }
+    public ImmutableArray<CookLink> Dependencies { get; private set; } = [];
+    public ImmutableArray<CookAsset> SelectedAssets { get; private set; } = [];
+    private Dictionary<string, byte[]>? approvedInputs;
+
+    public GameExportWorkspace(string projectFile)
+    {
+        source = Path.GetFullPath(projectFile);
+        GamePayload.DirectoryPath(Path.GetDirectoryName(source)!);
+        using var pins = new WorkflowPhysicalPins();
+        sourceIdentity = ProjectIdentity(source, pins);
+        initial = new(source, scan: true, export: true);
+        Profiles = [.. initial.Analysis.Profiles.Values];
+    }
+
+    internal static string ProjectIdentity(string source, WorkflowPhysicalPins pins)
+    {
+        var bytes = pins.Observe(source, 65536);
+        return WorkflowEvidenceRules.Digest(new { file = pins.ObservedIdentity(source),
+            parent = pins.ObservedIdentity(Path.GetDirectoryName(source)!), bytes.Sha256 });
+    }
+
+    private void Verify()
+    {
+        if (owner != Environment.CurrentManagedThreadId) throw new InvalidOperationException("export_owner_thread");
+    }
+
+    public void Discard()
+    {
+        RequireIdle();
+        install = null;
+        recovery = null;
+        Plan = null;
+        DependenciesReview = null;
+        Dependencies = [];
+        SelectedAssets = [];
+        approvedInputs = null;
+    }
+
+    private ExportPlan Capture(ExportOptions options, out Dictionary<string, byte[]> inputs)
+    {
+        using var pins = new WorkflowPhysicalPins();
+        if (ProjectIdentity(source, pins) != sourceIdentity) throw new InvalidOperationException("export_source_replaced");
+        var capture = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        void Observe(string file, byte[] data)
+        {
+            if (!capture.TryAdd(file, data) && !capture[file].AsSpan().SequenceEqual(data))
+                throw new InvalidOperationException("export_capture_changed");
+        }
+        var snapshot = new PluginProjectSnapshot(source, scan: true, capture: Observe, export: true);
+        if (snapshot.Revision != Revision || snapshot.Saved.ProjectId != ProjectId)
+            throw new InvalidOperationException("export_inputs_changed");
+        var root = Path.GetDirectoryName(source)!;
+        var destination = ExportOutput.Check(options.OutputDirectory, root);
+        string parent = Path.GetDirectoryName(destination)!;
+        pins.Directory(parent);
+        if (Directory.Exists(destination)) pins.Directory(destination);
+        var prior = Directory.Exists(destination) ? GamePayload.Verify(destination, ProjectId, options.ProfileId) : null;
+        var compiler = snapshot.Issues.Any(NeedsCompiler);
+        var problems = snapshot.Issues.Where(i => !NeedsCompiler(i)).Select(i => $"{i.Domain}:{i.File}:{i.Code}").ToList();
+        ExportLibraries.Capture(snapshot, options.ProfileId, problems);
+        inputs = capture;
+        return new ExportPlan(root, Revision + ":" + sourceIdentity, snapshot.Analysis, options,
+            [.. capture.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p =>
+                new ExportInput(p.Key, p.Value.LongLength, Convert.ToHexString(SHA256.HashData(p.Value))))],
+            pins.ObservedIdentity(parent), prior is null ? null : new(prior.Identity, prior.Size, prior.Modules, pins.ObservedIdentity(destination)),
+            compiler, problems);
+    }
+
+    internal static bool NeedsCompiler(PluginScanIssue issue) => issue.Domain == UseKind.Script &&
+        issue.Code == "semantic_scan_required" && issue.File.EndsWith(".cs", StringComparison.Ordinal);
+
+    public GameDependencyReview? DependenciesReview { get; private set; }
+
+    public GameDependencyReview ReviewOffline(WindowsGameTools locations)
+    {
+        Verify();
+        DependenciesReview = null;
+        if (Plan is not { CanBuild: true } plan) throw new InvalidOperationException("export_plan_required");
+        using var tools = new GameToolchain(locations, plan);
+        Guid id = Guid.NewGuid();
+        string stamp = WorkflowEvidenceRules.Digest(new { id, scope = "offline-prepare-only-v1",
+            plan.Hash, locations, tools.Evidence.Fingerprint });
+        return DependenciesReview = new(id, plan, locations, tools.Evidence, stamp,
+            System.Diagnostics.Stopwatch.GetTimestamp());
+    }
+
+    public GameBuildOperation PrepareOffline(GameDependencyReview request)
+    {
+        RequireIdle();
+        if (request is null || !ReferenceEquals(request, DependenciesReview) ||
+            System.Diagnostics.Stopwatch.GetElapsedTime(request.Created) >= TimeSpan.FromSeconds(60))
+            throw new InvalidOperationException("export_prepare_review_expired");
+        var inputs = Consume(request.Plan, request.Plan.Hash);
+        lastPlan = request.Plan;
+        switched = null;
+        archived = null;
+        return lastBuild = new(request, inputs);
+    }
+
+    public ExportPlan Preflight(ExportOptions options)
+    {
+        Discard();
+        var result = Capture(options, out var data);
+        if (result.CanBuild)
+        {
+            var graph = new CookGraph(result, data);
+            Dependencies = graph.Trace;
+            SelectedAssets = graph.Assets;
+        }
+        approvedInputs = data;
+        return Plan = result;
+    }
+
+    internal Dictionary<string, byte[]> Consume(ExportPlan expected, string hash)
+    {
+        Verify();
+        if (expected is null || !ReferenceEquals(expected, Plan) || approvedInputs is null ||
+            !expected.CanBuild || expected.Hash != hash) throw new InvalidOperationException("export_review_invalid");
+        var inputs = approvedInputs;
+        Discard();
+        if (Capture(expected.Options, out _).Hash != expected.Hash)
+            throw new InvalidOperationException("export_review_stale");
+        // The second pass only verifies freshness. Compile and cook from the actual reviewed bytes.
+        return inputs;
+    }
+}

@@ -6,7 +6,7 @@ using Ncma.Rendering;
 using Ncma.Application;
 namespace Ncma.Player.App;
 
-internal sealed partial class PlayerPresentation(string plugins, bool visible, Func<float,float,bool,RenderPipeline>? pipelineFactory = null, bool presentationCosts=false, Ncma.Application.LoopCostCapture? loopCosts=null,int? frameRateLimit=null,PresentationStageCapture? stages=null,PlayerWindowSize? windowSize=null,WindowMode windowMode=WindowMode.Windowed,RendererMemoryCapture? resourceMemory=null) : IDisposable
+internal sealed partial class PlayerPresentation(string plugins, bool visible, Func<float,float,bool,RenderPipeline>? pipelineFactory = null, bool presentationCosts=false, Ncma.Application.LoopCostCapture? loopCosts=null,int? frameRateLimit=null,PresentationStageCapture? stages=null,PlayerWindowSize? windowSize=null,WindowMode windowMode=WindowMode.Windowed,RendererMemoryCapture? resourceMemory=null,string? gameName=null,string? gameIcon=null,bool flat=false) : IDisposable
 {
     private readonly PluginLoader _loader = new();
     private PlatformWindow? _window;
@@ -59,16 +59,18 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
             _precisionWait=new(_loader.Modules.Single(m=>m.Kind==ModuleKind.Platform));
             Pacer=new(fps,_precisionWait.WaitMicroseconds);
         }
-        _window = new(_loader.Modules.Single(m => m.Kind == ModuleKind.Platform), "NcmaPlayer — DX11 scene", requested.Width, requested.Height, visible,windowMode);
-        _window.SetIcon(Path.Combine(AppContext.BaseDirectory, "NcmaEngine.ico"));
+        _window = new(_loader.Modules.Single(m => m.Kind == ModuleKind.Platform), gameName ?? "NcmaPlayer — DX11 scene", requested.Width, requested.Height, visible,windowMode);
+        if (gameName is null || gameIcon is not null)
+            _window.SetIcon(Path.Combine(AppContext.BaseDirectory, gameIcon ?? "NcmaEngine.ico"));
         _state = _window.State;
         var initial=new PlayerWindowSize(_state.FramebufferWidth,_state.FramebufferHeight);initial.Validate();
         _output=new(requested,initial,windowMode);
-        _renderer = new(_loader.Modules.Single(m => m.Kind == ModuleKind.Renderer), _window, initial.Width, initial.Height);
+        _renderer = new(_loader.Modules.Single(m => m.Kind == ModuleKind.Renderer), _window, initial.Width, initial.Height, pureUi: flat);
         _windowSurface=new(_renderer);
         shaderFiles?.InstallSelection(_renderer,()=>!_disposed);
         if(shadowLibrary is not null)_highShadows=shadowLibrary.Prepare(_renderer,shaderFiles??throw new ArgumentException("High shadows require checked scene shader files."),()=>!_disposed);
         if(postLibrary is not null)_postRuntime=new(_renderer,shaderFiles??throw new ArgumentException("Checked scene shaders required."),postLibrary,postModules??Ncma.Rendering.Scene.PostProcessModules.Official(),()=>!_disposed);
+        if (flat) return;
         _pipeline = new(_renderer);
         _cache = new(_renderer);
     }
@@ -76,11 +78,15 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
     {
         VerifyGraphicsAccess();_uiPackage=uiPackage;
         if(_environmentPreflight is not null)throw new InvalidOperationException("Startup already prepared.");
-        _pipelineStartup??=new(_renderer!);
-        _pipelineStartup.PreparePost(document.World,document.CaptureSnapshot(),_postRuntime);
-        _pipelineStartup.Prepare(document.World,document.CaptureSnapshot(),pipelineFactory,_postRuntime,()=>!_disposed,_highShadows);
-        _environmentPreflight=new(_renderer!,_cache!);
-        _environmentPreflight.Prepare(document.World,assets,document.CaptureSnapshot(),()=>!_disposed);
+        if (flat && uiPackage is null) throw new InvalidDataException("game_flat_ui_required");
+        if (!flat)
+        {
+            _pipelineStartup??=new(_renderer!);
+            _pipelineStartup.PreparePost(document.World,document.CaptureSnapshot(),_postRuntime);
+            _pipelineStartup.Prepare(document.World,document.CaptureSnapshot(),pipelineFactory,_postRuntime,()=>!_disposed,_highShadows);
+            _environmentPreflight=new(_renderer!,_cache!);
+            _environmentPreflight.Prepare(document.World,assets,document.CaptureSnapshot(),()=>!_disposed);
+        }
         if (uiPackage is not null) {
             uiActions?.Validate(uiPackage.Capture());
             var state=_window!.State;
@@ -91,6 +97,12 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
     {
         VerifyGraphicsAccess();_boundPlay=play;_rootMotion=rootMotion;_animators=animators;
         if (_scene is not null) throw new InvalidOperationException("Scene already bound.");
+        if (flat)
+        {
+            _assets = assets;
+            if (_uiActions != null) _uiInput = new(_ui!.Runtime, play, _uiActions);
+            return;
+        }
         var snapshot=play.Scene.CaptureSnapshot();
         if(snapshot.Objects.Any(o=>o.Components.Any(c=>c.TypeId==Ncma.Scene.Rendering.SkinnedMeshData.TypeId))) {
             string path=Path.Combine(plugins,"NcmaAnimationKernel.dll");
@@ -103,6 +115,14 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
         _environmentPreflight?.Dispose();_environmentPreflight=null;
         if (_ui is not null && _uiActions is not null) _uiInput = new(_ui.Runtime,play,_uiActions);
     }
+    internal bool Unfocused => !_input.Focused;
+    internal bool CannotPresent => !RendererWindowSurface.CanPresent(_state);
+    internal bool Suspended => Unfocused || CannotPresent;
+    internal bool PauseKey { get; private set; }
+    internal bool MuteKey { get; private set; }
+#if !NCMA_SHIPPING
+    internal WindowState PollForVerification() { RequireGraphicsReady(); return _window!.Poll(); }
+#endif
     public bool Pump(PlaySession play)
     {
         RequireGraphicsReady();
@@ -134,7 +154,14 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
                 }
             }
         }
-        _input.CopyGameplayBits(captureKeyboard,captureMouse,_held,_pressed,_released);
+        // A paused UI cancels its route and captures all gameplay input. Keep
+        // only host pause/mute edges available so the same key can resume.
+        bool hostOnly = play.State == PlayState.Paused && !suspended && !_input.CancelInteraction;
+        _input.CopyGameplayBits(captureKeyboard && !hostOnly, captureMouse, _held, _pressed, _released);
+        PauseKey = (_pressed[1] & (1UL << ('P' - 64))) != 0;
+        MuteKey = (_pressed[1] & (1UL << ('M' - 64))) != 0;
+        if (hostOnly && captureKeyboard)
+            _input.CopyGameplayBits(true, captureMouse, _held, _pressed, _released);
         bool focused=_input.Focused&&!captureMouse&&!suspended;
         double dx = _focused && focused ? _input.PointerX - _x : 0, dy = _focused && focused ? _input.PointerY - _y : 0;
         _x = _input.PointerX; _y = _input.PointerY; _focused = focused;
@@ -157,12 +184,29 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
         catch(Exception error){costs?.Abort();_windowSurface?.RecordFailure(error);_firstGraphicsFailure??=_windowSurface?.Status.Failure;RememberNativeFailure(error);_graphicsFailed=true;throw;}
         finally{stages?.End(completed);}
     }
+    private void CaptureFrame(RendererSession renderer, Action<byte[], uint, uint>? capture)
+    {
+        if (capture == null) return;
+        var pixels = new byte[checked((int)(_state.FramebufferWidth * _state.FramebufferHeight * 4))];
+        renderer.Capture(pixels);
+        capture(pixels, _state.FramebufferWidth, _state.FramebufferHeight);
+    }
     private void PresentCore(PlaySession play,Action<byte[],uint,uint>? verificationCapture)
     {
         stages?.Phase(PresentationStage.Surface);
         var renderer=_renderer??throw new InvalidOperationException("Player presentation is not started.");
         if (!_windowSurface!.Prepare(_state)) { _window!.Wait(.01); return; }
         stages?.Phase(PresentationStage.ViewPreparation);
+        if (flat)
+        {
+            _ui!.PrepareView(new(_state.FramebufferWidth, _state.FramebufferHeight, _state.ScaleX, default));
+            _ui.Submit(++_frame, overlay: false);
+            CaptureFrame(renderer, verificationCapture);
+            renderer.Present();
+            loopCosts?.PresentReturned();
+            _output!.Presented(_state.FramebufferWidth, _state.FramebufferHeight);
+            return;
+        }
         var world = play.Scene.World;
         if (!ReferenceEquals(_settingsWorld, world)) {
             _configurationReader = new(world); _environmentReader = new(world); _settingsWorld = world;
@@ -187,7 +231,7 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
                 _pipeline!.Configure(RenderConfiguration.Default(play.SessionId) with {PipelineType="ncma.clear.v1"},_state.FramebufferWidth,_state.FramebufferHeight);
                 _pipeline.Submit(frame);
                 stages?.Phase(PresentationStage.DiagnosticCapture);
-                if(verificationCapture is not null){var pixels=new byte[checked((int)(_state.FramebufferWidth*_state.FramebufferHeight*4))];renderer.Capture(pixels);verificationCapture(pixels,_state.FramebufferWidth,_state.FramebufferHeight);}
+                CaptureFrame(renderer, verificationCapture);
                 stages?.Phase(PresentationStage.NativePresent);
                 renderer.Present();loopCosts?.PresentReturned();_output!.Presented(_state.FramebufferWidth,_state.FramebufferHeight);
             } catch(Exception clearFailure) {throw new AggregateException("Scene preparation and fail-closed clear failed.",preparationFailure,clearFailure);}
@@ -201,7 +245,7 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
         }
         stages?.Phase(PresentationStage.GuiGpu);_ui?.Submit(frame);
         stages?.Phase(PresentationStage.DiagnosticCapture);
-        if(verificationCapture is not null){var pixels=new byte[checked((int)(_state.FramebufferWidth*_state.FramebufferHeight*4))];renderer.Capture(pixels);verificationCapture(pixels,_state.FramebufferWidth,_state.FramebufferHeight);}
+        CaptureFrame(renderer, verificationCapture);
         stages?.Phase(PresentationStage.NativePresent);renderer.Present();loopCosts?.PresentReturned();_output!.Presented(_state.FramebufferWidth,_state.FramebufferHeight);
     }
     public void Dispose()

@@ -120,7 +120,9 @@ uint32_t NCMA_CALL SubmitResources(uint64_t context,uint64_t handle,const NcmaRe
             for(int i=0;i<4;++i)p.ClearColorValue[i]=i==3?f.clear[i]:encode(f.clear[i]);if(!renderer->backend->BeginRenderPass(p,message))return Failure(error,message);}
         for(const auto& d:batch){const auto& material=*renderer->materials.at(d.material.value);
             if(!renderer->resourceKernel->Draw(*renderer->meshes.at(d.mesh.value),d,material.description,material.textures,f,message))return Failure(error,message);}
-        renderer->backend->EndRenderPass();if(target)target->lastFrame=f.frame;renderer->active=true;renderer->lastFrame=f.frame;renderer->stats.submitted_frames++;renderer->resourceStats.draws+=f.draw_count;
+        renderer->backend->EndRenderPass();
+        if(target){target->lastFrame=f.frame;target->depthPipeline=0;}
+        renderer->active=true;renderer->lastFrame=f.frame;renderer->stats.submitted_frames++;renderer->resourceStats.draws+=f.draw_count;
         renderer->stats.submit_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();Validation(*renderer);execution.success=true;return NCMA_OK;
     });
 }

@@ -153,7 +153,8 @@ uint32_t NCMA_CALL ReadDiagnostic(uint64_t context, uint8_t* output, uint32_t ca
         return NCMA_OK; // Non-consuming, repeatable bounded inspection.
     });
 }
-uint32_t CreateWindowCore(uint64_t context, const NcmaWindowDescriptionV1* desc, uint64_t* output, NcmaErrorV1* error, bool pixels)
+enum class InitialWindowMode { Windowed, BorderlessPixels, Maximized };
+uint32_t CreateWindowCore(uint64_t context, const NcmaWindowDescriptionV1* desc, uint64_t* output, NcmaErrorV1* error, InitialWindowMode mode)
 {
     return NcmaPlugin::Guard(error, [&]() -> uint32_t {
         auto valid = Validate(context, error); if (valid) return valid;
@@ -165,8 +166,10 @@ uint32_t CreateWindowCore(uint64_t context, const NcmaWindowDescriptionV1* desc,
         *output = 0; BusyScope scope;
         auto candidate = std::make_unique<Window>();
         candidate->handle = NcmaPlugin::NewWindowsHandle();
+        const bool pixels = mode == InitialWindowMode::BorderlessPixels;
         glfwDefaultWindowHints(); glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
         glfwWindowHint(GLFW_VISIBLE, static_cast<int>(desc->visible));
+        glfwWindowHint(GLFW_MAXIMIZED, mode == InitialWindowMode::Maximized ? GLFW_TRUE : GLFW_FALSE);
         glfwWindowHint(GLFW_SCALE_TO_MONITOR, pixels ? GLFW_FALSE : GLFW_TRUE);
         if (pixels) {
             glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
@@ -195,7 +198,11 @@ uint32_t CreateWindowCore(uint64_t context, const NcmaWindowDescriptionV1* desc,
 }
 uint32_t NCMA_CALL PlatformCreateWindow(uint64_t context, const NcmaWindowDescriptionV1* desc, uint64_t* output, NcmaErrorV1* error) noexcept
 {
-    return CreateWindowCore(context,desc,output,error,false);
+    return CreateWindowCore(context,desc,output,error,InitialWindowMode::Windowed);
+}
+uint32_t NCMA_CALL CreateMaximizedWindow(uint64_t context, const NcmaWindowDescriptionV1* desc, uint64_t* output, NcmaErrorV1* error) noexcept
+{
+    return CreateWindowCore(context,desc,output,error,InitialWindowMode::Maximized);
 }
 uint32_t NCMA_CALL CreatePixelWindow(uint64_t context,const NcmaPixelWindowDescriptionV1* desc,uint64_t* output,NcmaErrorV1* error) noexcept
 {
@@ -204,7 +211,7 @@ uint32_t NCMA_CALL CreatePixelWindow(uint64_t context,const NcmaPixelWindowDescr
         if(!desc||desc->window.struct_size!=sizeof(*desc)||desc->mode!=NCMA_BORDERLESS_PIXELS||desc->reserved)
             return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
         auto base=desc->window;base.struct_size=sizeof(base);
-        return CreateWindowCore(context,&base,output,error,true);
+        return CreateWindowCore(context,&base,output,error,InitialWindowMode::BorderlessPixels);
     });
 }
 uint32_t NCMA_CALL DestroyWindow(uint64_t context, uint64_t handle, NcmaErrorV1* error) noexcept
@@ -359,15 +366,21 @@ extern "C" NCMA_EXPORT uint32_t NCMA_CALL ncma_plugin_get_api(uint32_t major, ui
 {
     const NcmaPlatformApiV1 api{{sizeof(NcmaPlatformApiV1), 1, 0, NCMA_PLATFORM, 0, Initialize, Shutdown, Status, ReadDiagnostic},
         PlatformCreateWindow, DestroyWindow, Poll, GetWindowState, SetTitle, SetIcon, RequestClose, Wait};
-    if(minor==1||minor==2||minor==3) {
+    if(minor>=1 && minor<=4) {
         NcmaPlatformApiV1_1 extended{api,CreatePrecisionWait,PrecisionWait,DestroyPrecisionWait};
         extended.base.module.struct_size=sizeof(extended);extended.base.module.minor=1;
-        if(minor==2||minor==3) {
+        if(minor>=2) {
             NcmaPlatformApiV1_2 pixels{extended,CreatePixelWindow};
             pixels.base.base.module.struct_size=sizeof(pixels);pixels.base.base.module.minor=2;
-            if(minor==3) {
+            if(minor>=3) {
                 NcmaPlatformApiV1_3 closing{pixels,CancelClose};
                 closing.base.base.base.module.struct_size=sizeof(closing);closing.base.base.base.module.minor=3;
+                if(minor==4) {
+                    NcmaPlatformApiV1_4 maximized{closing,CreateMaximizedWindow};
+                    maximized.base.base.base.base.module.struct_size=sizeof(maximized);
+                    maximized.base.base.base.base.module.minor=4;
+                    return NcmaPlugin::CopyApi(major,minor,output,capacity,error,maximized,4);
+                }
                 return NcmaPlugin::CopyApi(major,minor,output,capacity,error,closing,3);
             }
             return NcmaPlugin::CopyApi(major,minor,output,capacity,error,pixels,2);

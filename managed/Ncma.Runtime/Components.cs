@@ -81,6 +81,32 @@ public sealed class ComponentRegistry
     private readonly Dictionary<Type, Registration> _byType = new();
     private bool _frozen;
     private bool _registering;
+    internal ComponentModule? RegisteringModule { get; set; }
+    private readonly Dictionary<string, ComponentModule> _sources = new(StringComparer.Ordinal);
+
+    public ComponentModule? RegistrationSource(string typeId) => _sources.GetValueOrDefault(typeId);
+
+    // Cold same-process comparison: an identical JSON shape may hide a different CLR layout.
+    public bool MatchesContract(ComponentRegistry other, string typeId)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        if (!_byId.TryGetValue(typeId, out var left) || !other._byId.TryGetValue(typeId, out var right) ||
+            left.GetType() != right.GetType() || left.RuntimeAttachable != right.RuntimeAttachable) return false;
+        var a = left.Descriptor;
+        var b = right.Descriptor;
+        if (a.Version != b.Version || a.Schema.GetRawText() != b.Schema.GetRawText()) return false;
+        if (a.Metadata is not { } x || b.Metadata is not { } y) return a.Metadata == b.Metadata;
+        if (x.DefaultValue.GetRawText() != y.DefaultValue.GetRawText() || x.Fields.Count != y.Fields.Count) return false;
+        for (int i = 0; i < x.Fields.Count; ++i)
+        {
+            var f = x.Fields[i];
+            var g = y.Fields[i];
+            if (f.FieldId != g.FieldId || f.MemberPath != g.MemberPath || f.JsonPath != g.JsonPath ||
+                f.ValueKind != g.ValueKind || f.Flags != g.Flags ||
+                f.DefaultValue.GetRawText() != g.DefaultValue.GetRawText()) return false;
+        }
+        return true;
+    }
 
     public void Register<T>(string typeId, int version, string schema, Func<T, T> validate, bool runtimeAttachable = true,
         ComponentFieldDefinition[]? fields = null, Func<T>? defaultFactory = null) where T : struct, IComponent
@@ -115,6 +141,7 @@ public sealed class ComponentRegistry
         }
         _byId.Add(typeId, registration);
         _byType.Add(typeof(T), registration);
+        if (RegisteringModule is { } source) _sources.Add(typeId, source);
         } finally { _registering = false; }
     }
 

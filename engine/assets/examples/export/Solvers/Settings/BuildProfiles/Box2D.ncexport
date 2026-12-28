@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "profileId": "box2d",
+  "plugins": [
+    "ncma.physics.box2d"
+  ],
+  "excludePlugins": [
+    "ncma.physics.jolt"
+  ]
+}

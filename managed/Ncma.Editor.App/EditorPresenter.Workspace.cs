@@ -7,7 +7,13 @@ namespace Ncma.Editor.App;
 internal sealed unsafe partial class EditorPresenter
 {
     private int _activeMenu = -1;
+    private bool _playMenu;
+    private float _menuAnchor;
+    private static readonly string[] MenuNames = ["项目","编辑","工具","游戏","AI","窗口","帮助","文件"];
+    private static readonly int[] FullMenus = [7,0,1,2,3,4,5,6], CompactMenus = [7,0,5];
     private bool _showAiTools = true, _showSceneFiles;
+    private bool _toolsOverlay;
+    private bool CompactTools => _geometry.Status.Width < 1200 || (_uiMode && _uiFocusCanvas);
     private string _objectSearch = "";
     private WorkspaceGeometry _geometry;
     private EditorWorkspaceSettingsStore? _layoutStore;
@@ -57,31 +63,106 @@ internal sealed unsafe partial class EditorPresenter
     }
     private void Region(ulong id,string name,WorkspaceRect rect,string headerStatus = "")
     {
-        Panel(id,name,rect.X,rect.Y,rect.Width,rect.Height,headerStatus);
-        if(id==94){var item=_items[^1];item.Value=1;_items[^1]=item;}
+        var icon = id switch
+        {
+            2 or 201 or 401 => Visual.Objects, 3 or 203 or 403 => Visual.Inspector,
+            202 or 402 or 404 => Visual.Viewport, 92 or 204 => Visual.Folder,
+            4 or 205 or 405 => Visual.Console, 93 or 406 => Visual.Tools, _ => Visual.Default
+        };
+        Panel(id,name,rect.X,rect.Y,rect.Width,rect.Height,headerStatus,icon);
+        if(id is 94 or 408){var item=_items[^1];item.Value=1;_items[^1]=item;}
     }
+    private void ToggleTools()
+    {
+        _activeMenu=-1;
+        if (CompactTools)
+        {
+            // Narrow windows and focused canvases cannot fit a docked pane.
+            // Opening their temporary pane must not overwrite the wide layout.
+            _toolsOverlay=!_toolsOverlay;
+            _showPreferences=false;
+            _generation=checked(_generation+1);
+        }
+        else if (_uiMode)
+        {
+            _uiLayout=_uiLayout with { ShowAi=!_uiLayout.ShowAi };
+            SaveUiLayout();
+        }
+        else
+        {
+            _showAiTools=!_showAiTools;
+            _layoutStore?.Save(_layoutStore.Revision,_layout with { ShowAi=_showAiTools });
+            _generation=checked(_generation+1);
+        }
+    }
+
+    private bool BeginTools(ulong id=93,string title="AI 工具")
+    {
+        if (!CompactTools) _toolsOverlay=false;
+        if (_geometry.Ai.Width>0) Region(id,title,_geometry.Ai,AiHeaderStatus);
+        else if (_toolsOverlay || (SceneWorkspace && _activeMenu==AiMenu))
+        {
+            float width=Math.Max(1,Math.Min(340,_geometry.Status.Width-12)), top=_uiMode ? 92 : 48;
+            Panel(id,title,_geometry.Status.Width-width-6,top,width,_geometry.Status.Y-top-6,AiHeaderStatus,_toolsOverlay?Visual.Popover:Visual.Tools);
+            if (_toolsOverlay)
+            {
+                var panel=_items[^1];panel.Value=2;_items[^1]=panel;
+                Add(GuiItemKind.Button,24,69,"收起工具面板",new("workspace_ai"));
+            }
+        }
+        else return false;
+        return true;
+    }
+
     private void WorkspaceToolbar(float width)
     {
+        // Keep the current section attached to a visible button after a resize.
+        if (_activeMenu>=0 && !_playMenu)
+        {
+            if (CompactMenu && _activeMenu is not (FileMenu or ProjectMenu or WindowMenu))
+            { _compactGroup=_activeMenu; _activeMenu=WindowMenu; }
+            else if (!CompactMenu && _activeMenu==WindowMenu && _compactGroup>=0)
+            { _activeMenu=_compactGroup; _compactGroup=-1; }
+        }
         var page=_page!;
         Panel(90,"",0,0,1,1);Add(GuiItemKind.Theme,24,90,"",number:3);End();
         Add(GuiItemKind.ToolbarBegin,23,1,"NcmaEngine menu");SetRect(0,0,width,48);
         float x=8;
-        string[] names=["项目","编辑","工具","游戏","AI","窗口","帮助","文件"];
-        int[] menus=width>=1100?[7,0,1,2,3,4,5,6]:[7,0,5];
-        foreach(int menu in menus)Menu((ulong)(10+menu),width<1100&&menu==5?"菜单":names[menu],"workspace_menu",menu,48,0,_activeMenu==menu?2:0);
-        x=Math.Max(x+8,width-(width>=1100?352:200));
+        _menuAnchor = 8;
+        foreach(int menu in width>=1100?FullMenus:CompactMenus)
+            Menu((ulong)(10+menu),width<1100&&menu==5?"菜单":MenuNames[menu],"workspace_menu",menu,48,0,
+                _activeMenu==menu && !(menu==3 && _playMenu) ? 2 : 0);
+        float controls = width-(width>=1100?330:202);
+        bool locked = HasAuthoringDraft || _uiTest;
+        if (x+98<=controls && !_graphMode && !_uiMode)
+        {
+            Add(GuiItemKind.ToolbarDivider,23,8,"");SetRect(x+4,13,1,22);x+=12;
+            bool editable = CanEditHistory;
+            Menu(80,"","undo",0,34,11,0,editable && page.State.UndoCount>0);
+            Menu(81,"","redo",0,34,12,0,editable && page.State.RedoCount>0);
+        }
+        x=Math.Max(x+8,controls);
         bool paused=page.Play?.State==PlayState.Paused;
-        Menu(30,paused?"继续":"运行",paused?"resume":"start",0,76,7,1,paused||page.Play is null&&!page.State.HistoryInvalidated&&!page.State.EditBusy);
-        Menu(31,"","workspace_menu",3,28,14);
-        Menu(32,"","stop",0,34,10,0,page.Play is not null);
-        if(width>=1100)Menu(33,"Windows / DX11",null,0,120,0,0,false);
-        if(width>=1100)Menu(35,"",null,0,30,13,0,false);
-        Menu(34,"","preferences_toggle",0,34,4,0,preferences is not null);
+        bool running=page.Play?.State==PlayState.Running;
+        Menu(30,running?"暂停":paused?"继续":"运行",running?"pause":paused?"resume":"start",0,80,running?8:7,1,
+            !locked && (running || paused || CanStartPlay));
+        x-=3;
+        Menu(31,"","workspace_menu",3,30,14,_activeMenu==3&&_playMenu?2:0);
+        Menu(32,"","stop",0,34,10,0,page.Play is not null && !HasAuthoringDraft);
+        if(width>=1100)
+        {
+            Add(GuiItemKind.ToolbarDivider,23,9,"");SetRect(x+4,13,1,22);x+=10;
+            Menu(33,"Windows / DX11",null,0,118,0,0,false);
+        }
+        Menu(34,"","preferences_toggle",0,34,4,0,preferences is not null && !HasAuthoringDraft);
         Add(GuiItemKind.ToolbarEnd,0,0,"");
         void Menu(ulong id,string label,string? action,int index,float size,int icon,int role=0,bool enabled=true)
         {
             if(x+size>width-6)return;
-            string tip=id==35?"账户服务未实现":id==33?"当前平台和渲染 API；其他平台/API 未启用":id==34?"编辑器本机偏好":id==32?"停止 Play":id==31?"运行控制":label;
+            if (role==2) _menuAnchor=x;
+            string tip=id==33?"当前平台和渲染 API":id==34?"编辑器本机偏好":id==32?"停止 Play":id==31?"运行控制":label;
+            if (id == 80) tip = "撤销  Ctrl+Z  " + HistoryLabel(page.State.UndoLabel);
+            if (id == 81) tip = "重做  Ctrl+Y  " + HistoryLabel(page.State.RedoLabel);
             Add(GuiItemKind.MenuButton,24,id,label,action is null?null:new(action,Index:index),value:tip,number:icon,min:role,max:2,enabled:enabled&&action is not null);SetRect(x,7,size,34);x+=size+4;
         }
     }
@@ -89,41 +170,56 @@ internal sealed unsafe partial class EditorPresenter
     private static string WorkspaceLabel(string label)=>label switch {
         "+ GameObject"=>"+ 新建对象","Previous page"=>"上一页","Next page"=>"下一页","Name"=>"名称",
         "Previous components"=>"上一页组件","Next components"=>"下一页组件","Add Transform"=>"添加变换",
+        "Component JSON"=>"组件 JSON","Component JSON page"=>"组件 JSON 分页",
+        "Previous JSON page"=>"上一页 JSON","Next JSON page"=>"下一页 JSON",
         "Previous bindings"=>"上一页脚本","Next bindings"=>"下一页脚本","Previous script types"=>"上一页类型","Next script types"=>"下一页类型",
         "Type UUID to confirm deletion"=>"确认删除 UUID","Delete confirmed object"=>"删除已确认对象",
         "Enable local MCP"=>"启用本机 MCP","Disable local MCP"=>"停用本机 MCP",
         "Older Console page"=>"上一页日志","Newer Console page"=>"下一页日志","Latest Console page"=>"最新日志",
-        "Previous assets"=>"上一页资源","Next assets"=>"下一页资源",_=>label
+        "Previous assets"=>"上一页资源","Next assets"=>"下一页资源",
+        "Position X"=>"位置 X","Position Y"=>"位置 Y","Position Z"=>"位置 Z",
+        "Rotation X"=>"旋转 X","Rotation Y"=>"旋转 Y","Rotation Z"=>"旋转 Z","Rotation W"=>"旋转 W",
+        "Scale X"=>"缩放 X","Scale Y"=>"缩放 Y","Scale Z"=>"缩放 Z",
+        "Browser yaw"=>"水平角度","Browser pitch"=>"俯仰角度","Browser distance"=>"相机距离",
+        "Pan left"=>"向左","Pan right"=>"向右","Pan up"=>"向上","Pan down"=>"向下",
+        "Reset independent camera"=>"重置浏览相机","Hide Action Animation Lab"=>"收起动作动画实验室",
+        "Pause isolated Edit animation clock"=>"暂停编辑器动画预览","Edit clip scrub seconds (nonpersistent)"=>"预览时间（秒）",
+        "Absolute FBX path"=>"FBX 完整路径","Import FBX"=>"导入预览","Open FBX..."=>"选择 FBX…",
+        "Preview Undo"=>"撤销预览操作","Preview Redo"=>"重做预览操作",
+        "Show Console"=>"显示控制台日志","Show isolated previews"=>"显示独立预览",
+        "Font path (restart)"=>"字体路径","Font size (restart)"=>"字号",
+        "Save local preferences"=>"保存本机偏好","Preferences Undo"=>"撤销偏好","Preferences Redo"=>"重做偏好",
+        "Previous subassets"=>"上一页子资源","Next subassets"=>"下一页子资源",
+        "Placement X"=>"放置 X","Placement Y"=>"放置 Y","Placement Z"=>"放置 Z",
+        "Prepare model placement / drag model to viewport"=>"准备放置模型，或将模型拖入视口",
+        "Assign to selected object"=>"分配给选中对象",
+        "Create prepared model objects (one Undo)"=>"创建已准备的模型对象（可一次撤销）",
+        "Static-only import"=>"仅导入静态网格","Start approved import"=>"开始已批准的导入",
+        "Review exact asset-read scope / paired audience"=>"审阅读取范围与已配对客户端",
+        "Revoke all asset-read grants"=>"撤销全部资源读取授权","Clear asset-read selection"=>"清空读取选择",
+        "New"=>"新建","Open"=>"打开","Save"=>"保存","Undo"=>"撤销","Redo"=>"重做",
+        "Open Scene..."=>"打开场景…","Save Scene As..."=>"场景另存为…",
+        "Confirm replacing unsaved document"=>"确认替换未保存的文档","Scene path (.ncmascene)"=>"场景路径 (.ncmascene)",
+        "Width"=>"宽度","Height"=>"高度","Rotation"=>"旋转","FontSize"=>"字号","Opacity"=>"不透明度",
+        "CornerRadius"=>"圆角半径","Gap"=>"间距","AnchorX"=>"锚点 X","AnchorY"=>"锚点 Y",
+        "MinWidth"=>"最小宽度","MinHeight"=>"最小高度","MaxWidth"=>"最大宽度","MaxHeight"=>"最大高度",
+        "PaddingLeft"=>"左内边距","PaddingTop"=>"上内边距","PaddingRight"=>"右内边距","PaddingBottom"=>"下内边距",
+        "Flow：0/1/2"=>"排列方式 0/1/2","WidthMode：0/1/2"=>"宽度模式 0/1/2","HeightMode：0/1/2"=>"高度模式 0/1/2",
+        "Visible"=>"可见","Locked"=>"锁定","Clip"=>"裁剪","Fill RGBA / 0..1"=>"填充 RGBA（0 到 1）",
+        "Foreground RGBA"=>"前景 RGBA","预览 Width"=>"预览宽度","预览 Height"=>"预览高度","预览 Safe"=>"预览安全边距",
+        "Enabled"=>"启用","Remove binding"=>"移除脚本绑定",_=>label
     };
     private void WorkspaceMenu(ref ulong labelId,bool writable)
     {
-        if(_activeMenu<0)return;
-        float width=Math.Min(360,_geometry.Status.Width-12);
-        Panel(91,"菜单",Math.Min(_geometry.Status.Width-width-6,Math.Max(6,_geometry.Objects.Width)),48,width,Math.Min(340,_geometry.Status.Y-54));
-        var overlay=_items[^1];overlay.Value=2;_items[^1]=overlay;
-        int menu=_activeMenu;bool all=_geometry.Status.Width<1100&&menu==5;
-        if(menu==7||all){
-            if(_uiMode&&_ui is not null){UiButton(620,"新建 UI…","ui_choose_new",enabled:filePicker is not null);UiButton(621,"打开 UI…","ui_choose_open",enabled:filePicker is not null);UiButton(622,"保存 UI 草稿 / 校验文件","ui_save",enabled:_ui.DocumentId!=Guid.Empty&&!_uiTest);UiButton(623,"UI 文档、权限与发布","ui_files");}
-            else{Button(3,"新建场景","new",writable);Button(40,"打开场景…","browse_open",writable&&filePicker is not null);Button(5,"保存场景","save",writable);Button(41,"场景另存为…","browse_save",writable&&filePicker is not null);Add(GuiItemKind.Button,24,40,"文件路径与替换确认",new("workspace_files"));}
+        if (_showPreferences && preferences is not null && _pendingPreferences is { } prefs)
+        {
+            float pw = Math.Min(400, _geometry.Status.Width - 12);
+            Panel(95, "本机偏好", _geometry.Status.Width-pw-6, 48, pw, Math.Min(342, _geometry.Status.Y-54), visual:Visual.Popover);
+            var panel = _items[^1]; panel.Value = 2; _items[^1] = panel;
+            Add(GuiItemKind.Button, 24, 52, "关闭偏好", new("preferences_toggle"));
+            BuildLocalPreferences(preferences, prefs, ref labelId);
+            End();
         }
-        if(menu==0||all){Add(GuiItemKind.Label,3,labelId++,"当前项目："+(string.IsNullOrWhiteSpace(projectName)?"未命名项目":BoundMessage(projectName.Trim(),80)));Add(GuiItemKind.Label,3,labelId++,"项目热切换尚未实现。");}
-        if(menu==1||all){Button(6,"撤销","undo",writable&&_page!.State.UndoCount>0);Button(7,"重做","redo",writable&&_page!.State.RedoCount>0);}
-        if(menu==2||all){Add(GuiItemKind.Button,24,41,"本机偏好",new("preferences_toggle"),enabled:preferences is not null);Add(GuiItemKind.Button,24,42,"动作动画实验室",new("animation_toggle"),enabled:animationPreview is not null);Add(GuiItemKind.Button,24,43,"角色调试",new("character_toggle"),enabled:_characters is not null);}
-        if(menu==3||all){Button(16,"暂停","pause",_page!.Play?.State==PlayState.Running);Button(17,"继续","resume",_page.Play?.State==PlayState.Paused);Button(18,"固定步单步","step",_page.Play?.State==PlayState.Paused);Button(19,"重新运行","restart",_page.Play is not null);Button(20,"重载已配置 C# 逻辑","reload",gameplayAssembly is not null);Add(GuiItemKind.Button,14,1,"独立浏览相机",new("browser_camera"));Add(GuiItemKind.Button,14,2,"使用选中场景相机",new("scene_camera",_page.Selected?.Id??Guid.Empty),enabled:_page.Selected?.Components.Any(c=>c.TypeId==Ncma.Scene.Rendering.CameraData.TypeId)==true);if(projectRoot is not null)Add(GuiItemKind.Button,14,3,"刷新渲染资源",new("render_refresh"));BuildBrowserControls();}
-        if(menu==4||menu==5||all)Add(GuiItemKind.Button,24,44,(_uiMode?_uiLayout.ShowAi:_showAiTools)?"隐藏 AI 工具侧栏":"显示 AI 工具侧栏",new("workspace_ai"));
-        if(menu==4||all)AiMenuEntry();
-        if(menu==2||all)ExtensionMenuEntry();
-        if(menu==2||menu==5||all)Add(GuiItemKind.Button,24,46,_uiMode?"场景工作区":"UI 创作工作区",new("ui_switch"),enabled:_ui is not null);
-        if(menu==2||menu==4||all)Add(GuiItemKind.Button,24,47,"动画图检查 / 只读 MCP 审批",new("graph_toggle"),enabled:_graphs is not null);
-        if(menu==2||menu==4||all)Add(GuiItemKind.Button,24,49,"动画图运行观察 / MCP 审批",new("animruntime_toggle"),enabled:_animationRuntime is not null);
-        if(menu==2||menu==4||all)Add(GuiItemKind.Button,24,70,"AI 工作流审批 / 回执",new("wf_toggle"),enabled:workspace.Owner.Workflows is not null);
-        if(menu==2||menu==4||all)Add(GuiItemKind.Button,24,74,"AI 领域提案 / 精确观察 / 差异确认",new("domain_toggle"),enabled:workspace.Owner.DomainProposals is not null);
-        if(menu==2||menu==4||all)Add(GuiItemKind.Button,24,71,"运行对象检查 / 只读 MCP 审批",new("runtime_toggle"),enabled:_runtimeInspection is not null);
-        if(menu==2||menu==3||all)Add(GuiItemKind.Button,24,72,"审阅并保留 Play 改动（本地）",new("keep_play_toggle"),enabled:workspace.Owner.RuntimeChanges is not null);
-        if(menu==2||menu==4||all)Add(GuiItemKind.Button,24,73,"任务调度 / 本地只读诊断",new("schedule_toggle"));
-        if(menu==2||menu==5||all)Add(GuiItemKind.Button,24,48,"动画图创作工作区",new("anim_switch"),enabled:_graphAuthor is not null);
-        if(menu==6||all){Add(GuiItemKind.Label,3,labelId++,"NcmaEngine · C# runtime / native plugins");Add(GuiItemKind.Label,3,labelId++,"AI："+AiHeaderStatus+"；Vulkan 绘制未实现。");}
-        Add(GuiItemKind.Button,24,45,"关闭菜单",new("workspace_close_menu"));End();
-        void Button(ulong id,string label,string action,bool enabled)=>Add(GuiItemKind.Button,25,id,label,new(action),enabled:enabled);
+        BuildMenuCommands(ref labelId, writable);
     }
 }

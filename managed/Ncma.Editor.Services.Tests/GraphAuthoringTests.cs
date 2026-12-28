@@ -33,6 +33,43 @@ internal static unsafe class GraphAuthoringTests
         public void Dispose(){Graphs.Dispose();Owner.Dispose();}
     }
     private static JsonElement Rename(string name)=>AnimationGraphEdits.Operations(new{op="graph.rename",name});
+    internal static void WorkspaceShortcuts(string output,string repository)
+    {
+        using var f=new Fixture(output,repository);
+        var scene=f.Owner.Document.CaptureBytes();
+        var original=File.ReadAllBytes(f.File);
+        var picks=new List<Ncma.Platform.LocalFileKind>();
+        var view=new EditorPresenter(f.Workspace,null,f.Root,workspaceStyle:true,filePicker:kind=>{picks.Add(kind);return null;});
+        view.AttachGraphAuthoring(f.Graphs);
+        ulong frame=0;
+        void Build(){view.SynchronizeGraph();view.Build(++frame,1280,720);}
+        void Click(ulong h,ulong l){view.Apply([Event(view,h,l)],[]);Build();}
+        bool Has(ulong h,ulong l)=>view.Items.ToArray().Any(i=>i.WidgetHigh==h && i.WidgetLow==l);
+        void Key(uint key,bool ctrl=true){Check(view.Shortcut(key,ctrl,false,false,true),"Unhandled graph key "+key);Build();}
+        Build();Click(24,12);Click(24,48);
+        Check(view.GraphWorkspaceActive,"No graph workspace.");
+        Click(24,17);Check(!Has(25,3) && !Has(25,5),"Menu targets the hidden scene.");view.EscapeInteraction();Build();
+        Key(79);Check(picks.SequenceEqual(new[]{LocalFileKind.OpenAnimationGraph}),"Wrong file picker.");
+        Key(78);Check(view.Items.ToArray().Any(i=>i.WidgetHigh==50 && i.WidgetLow==3 && i.Minimum==31),"Graph New did not target skeleton.");
+        Key(70);Check(view.Items.ToArray().Any(i=>i.WidgetHigh==50 && i.WidgetLow==13 && i.Minimum==32),"Graph search missing.");
+        f.Begin();f.Graphs.ApplyDraft(Rename("Edited graph"));Build();
+        Key(290,false);Check(Has(1,232) && f.Graphs.HasDraft,"F1 lost graph draft.");view.EscapeInteraction();Build();
+        Key(79);Key(78);Click(50,1);
+        Check(picks.Count==1 && view.GraphWorkspaceActive && f.Graphs.HasDraft && !view.RequestEditorClose(),
+            "Navigation discarded the graph.");
+        Click(24,17);
+        Check(Has(240,210) && !Has(25,5) && f.Graphs.HasDraft,"Missing graph draft menu.");
+        Click(240,210);Key(83);
+        Check(f.Graphs.Review is {Agent:false} && f.Graphs.Pending.Length==1 && f.Graphs.HasDraft &&
+            view.Items.ToArray().Single(i=>i.WidgetHigh==50 && i.WidgetLow==54).Enabled==0,
+            "Saving must only prepare a proposal, with no implicit approval.");
+        Click(50,9);
+        f.Begin();f.Graphs.ApplyDraft(AnimationGraphEdits.Operations(new{op="link.delete",id=f.Definition.Links[0].Id}));Build();
+        Click(50,10);Check(f.Graphs.HasDraft && f.Graphs.Capture()!.Links.Length==0 && f.Graphs.Review is null,"Failed validation dropped the draft.");
+        Click(50,9);Click(50,1);
+        Check(!view.GraphWorkspaceActive && f.Owner.Edit!.State.UndoCount==0 && original.SequenceEqual(File.ReadAllBytes(f.File)) &&
+            scene.SequenceEqual(f.Owner.Document.CaptureBytes()),"Graph shortcuts wrote a file or the scene.");
+    }
     private static GuiEvent Event(EditorPresenter view,ulong high,ulong low,uint phase=3,double value=0,int bytes=0){var item=view.Items.ToArray().Single(i=>i.WidgetHigh==high&&i.WidgetLow==low);var f=view.Frame;return new(){Kind=item.Kind,WidgetHigh=high,WidgetLow=low,Phase=phase,Value=value,TextLength=(uint)bytes,Frame=f.Frame,ViewGeneration=f.ViewGeneration,DocumentGeneration=f.DocumentGeneration,Revision=f.Revision};}
     internal static IEnumerable<(string,Action)> Cases(string output,string repository,string plugins)
     {

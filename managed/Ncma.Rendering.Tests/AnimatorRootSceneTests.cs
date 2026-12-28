@@ -19,7 +19,7 @@ using Ncma.Editor.App;
 
 internal static unsafe partial class Program
 {
-    private static void TestAnimatorRootScenes(RendererSession renderer,ref ulong frame,string native,string output)
+    private static void TestAnimatorRootScenes(RendererSession renderer,ref ulong frame,string repository,string native,string output)
     {
         var f=new SkinFixture(output);var graph=AnimatorGraph(f);File.WriteAllBytes(Path.Combine(f.Root,"assets/root.ncmaanim"),AnimationGraphCodec.Encode(graph));
         SceneDocument Document(int count=1,bool wall=true) {
@@ -201,7 +201,6 @@ internal static unsafe partial class Program
             }
         }
         physics.Dispose();
-        string repository=Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(native)))!;
         string icon=Path.Combine(AppContext.BaseDirectory,"NcmaEngine.ico");if(!File.Exists(icon))File.Copy(Path.Combine(repository,"engine/build/resources/NcmaEngine.ico"),icon);
         string packageDirectory=Path.Combine(f.Root,"packed-player");Directory.CreateDirectory(Path.Combine(packageDirectory,"assets"));
         File.WriteAllBytes(Path.Combine(packageDirectory,"assets/game.ncpak"),SceneAssetPreparation.CreateRuntimePackage(f.Root,f.Project,document.CaptureSnapshot(),[]));

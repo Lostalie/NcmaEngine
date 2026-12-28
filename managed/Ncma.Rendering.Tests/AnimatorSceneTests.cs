@@ -29,12 +29,12 @@ internal static unsafe partial class Program
             [Link(a.Id,"pose",blend.Id,"a"),Link(b.Id,"pose",blend.Id,"b"),Link(value.Id,"value",blend.Id,"weight"),Link(blend.Id,"pose",output.Id,"pose")],[],[]);
     }
     private sealed class GraphFailure(Action<World> action):IWorldSystem {public void FixedUpdate(World world,double delta)=>action(world);}
-    private static void TestAnimatorScenes(RendererSession renderer,ref ulong frame,string native,string output,RenderingApphostPartition? partition=null)
+    private static void TestAnimatorScenes(RendererSession renderer,ref ulong frame,string repository,string native,string output,RenderingApphostPartition? partition=null)
     {
 
         using var playerRunOwner0 = new Ncma.Player.App.PlayerRunner();
         TestGraphRootRecipes(output);
-        TestMontageScenes(renderer,ref frame,native,output,partition);
+        TestMontageScenes(renderer,ref frame,repository,native,output,partition);
         native=Path.GetDirectoryName(native)!;
         string path=Path.Combine(native,"NcmaAnimationKernel.dll");using var kernel=new PoseKernel(path,Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))),blendSupport:true);
         var f=new SkinFixture(output);var graph=AnimatorGraph(f);string graphPath=Path.Combine(f.Root,"assets/character.ncmaanim");
@@ -57,7 +57,6 @@ internal static unsafe partial class Program
         string moved=Path.Combine(output,"animator-moved",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(Path.Combine(moved,"assets"));File.WriteAllBytes(Path.Combine(moved,"assets/game.ncpak"),package);
         using var packed=SceneAssetPreparation.Prepare(moved,f.Project,document.CaptureSnapshot(),true,"assets/game.ncpak");
         Check(!Directory.Exists(Path.Combine(moved,"out")) && Directory.GetFiles(Path.Combine(moved,"assets")).Length==1,"Packed graph reentered authoring sources");
-        string repository=Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(native)))!;
         Ncma.Scene.SceneDocumentFiles.Save(document,Path.Combine(moved,"start.ncmascene"));
         File.Copy(Path.Combine(repository,"out/managed/Ncma.Gameplay.Sample.dll"),Path.Combine(moved,"gameplay.dll"));
         var configuration=new Ncma.Application.ProjectConfiguration(1,f.Project,"Packed Animator","start.ncmascene","gameplay.dll","Direct3D11",[],AssetPackage:"assets/game.ncpak");
@@ -137,10 +136,10 @@ internal static unsafe partial class Program
         Check(kernel.Statistics.Rigs==0 && kernel.Statistics.Clips==0 && renderer.Stats.ValidationErrors==0 && renderer.Stats.ValidationWarnings==0,"Graph final native/API baseline");
         File.WriteAllText(Path.Combine(output,"animator-scene-results.json"),JsonSerializer.Serialize(new{schema=1,realNca=true,sourceFreeGraphPackage=true,formalPlayerTicks=8,formalPlayerNativeModules=0,headlessTicks=60,headlessActors=32,actor33Rejected=true,playStopCycles=32,nativeGraphBlendOracle=true,closeRetention=true,failedStepAndCaughtWriteAndControl=true,foreignAssetPublicationRejected=true,manualAcceptance=false}));
         Console.WriteLine("PASS M6.3-B real NCA graph/pinned closure/package/headless/reload/preview/native blend/32 Editor cycles/fault/close retention");
-        TestAnimatorRootScenes(renderer,ref frame,native,output);
-        TestAnimatorInterruptions(renderer,ref frame,native,output);
-        TestBlendSpaceScenes(renderer,ref frame,native,output);
-        TestLayerScenes(renderer,ref frame,native,output);
+        TestAnimatorRootScenes(renderer,ref frame,repository,native,output);
+        TestAnimatorInterruptions(renderer,ref frame,repository,native,output);
+        TestBlendSpaceScenes(renderer,ref frame,repository,native,output);
+        TestLayerScenes(renderer,ref frame,repository,native,output);
     }
     private static byte[] ChangeGraphIndex(byte[] bytes,Guid graph,bool generation=false)
     {

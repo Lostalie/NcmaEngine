@@ -1,10 +1,114 @@
 # NcmaEngine
 
+NcmaEngine 是面向动作游戏和交互内容制作的 C# 引擎。编辑器负责制作场景、资产、动画和 UI，开发用 Player 负责独立运行项目。当前图形后端为 Windows x64 上的 DX11。
+
+| 想做什么 | 建议从这里开始 |
+| --- | --- |
+| 第一次打开编辑器 | [灯塔岛练习](docs/EDITOR_WORKSPACE_UX.md#灯塔岛练习) · [工作区操作](docs/EDITOR_WORKSPACE_UX.md) · [菜单栏功能清单与快捷键](docs/EDITOR_MENUS.md) |
+| 理解引擎 | [引擎架构](docs/ARCHITECTURE.md) · [场景从编辑到运行](docs/ARCHITECTURE.md#场景的一生) · [跟一次脚本调用](docs/ARCHITECTURE.md#跟一次真实的脚本调用) |
+| 确定开发顺序 | [开发路线图](docs/ROADMAP.md) · [当前验收](docs/M9_WINDOWS_SOAK.md) · [下一轮任务](docs/ROADMAP.md#下一轮任务) |
+| 准备改代码 | [实现与用例索引](docs/ARCHITECTURE.md#改动入口) · [源码导航](#源码导航) · [构建说明](docs/BUILDING.md) |
+
+**M9.6 联合验收进行中。** [r4 双配置复验](docs/M9_WINDOWS_NATIVE.md)在本机 Debug、Release 各通过 63 个选定入口（含 35 个关联回归）。[r5 一小时自动长稳](docs/M9_WINDOWS_SOAK.md)单独通过，期间有失焦暂停。下一步是使用 [A、B 离机包](docs/M9_WINDOWS_SOAK.md#两台机器分别带什么)在干净 Windows x64 / DX11 机器上核对 9 项启动与试玩记录。
+
+Windows 游戏原生库不再要求单独安装 VC++ 运行库，旧版动态依赖会在制作或读取游戏 SDK 时被拒绝。样例已验证两次独立游戏会话的存档读回和命中累计。
+
+作者项目支持依赖预检、组件与脚本核对、受控 Play 组合。可对照[正式版与试玩版](engine/assets/examples/export/Island/Settings/BuildProfiles)及[四种物理配置](engine/assets/examples/export/Solvers/Settings/BuildProfiles)。[渲染预览](managed/Ncma.Export.Rendering/RenderPreview.cs)可按配置选择纯 2D 或 3D + 被动 HUD。
+
+编辑器源码已接入“编辑 → 插件管理器”，可单独选择 v2 作者项目，扫描引用并审阅各配置的开关差异；仅在引用核实、求解通过并单独确认后写入插件设置，支持撤销本会话上次写入。复杂脚本尚需语义分析，会阻止应用。项目插件支持新建战斗模板、选择本地 `.ncplugin` 并逐页审阅捕获。独立 C# 插件可分别审批 .NET 8 离线引用准备、模块编译、产物静态验证和项目内安装，支持 Debug / Release 和回执复核。安装只写新目录，可另行确认登记为关闭。按配置预检重启，默认编辑器不加载项目插件。已接入工作流插件提案、六种发布配置和“文件 → 构建设置”预检、离线依赖与编译审批、空缓存烘焙、独立 Windows Player、受控切换及 ZIP 复验。M8.7 保留未结项状态，修复版自动回归、人工、性能、长稳与正式安装分别跟踪。
+
+## 本机发布工作区
+
+自 2026-12-24 起，源码、构建、测试和部署统一使用 `F:\Ncmaeng`。正式编辑器位于 `out\bin\NcmaEngine.exe`，当前安装以 `out\deployment\editor-journal.json` 为准。`F:\NcmaEngineRelease\source` 和 `F:\NcmaEngine` 保留原安装和回退备份，仅作历史归档，不复用构建产物。此约定不修改 Windows 权限。
+
+本工作区从 GitHub `main` 的 `b79eb95` 独立检出。首次安装为 Release AI 版，扩展关闭，共 151 个文件，部署代次 `38b52a1d243846159d9e070db56f65ed`。真实 EXE 包校验和 DX11 8 帧烟测通过。不同捕获分别记账，用户级连接设置与会话密钥不随仓库或安装包迁移。
+
+## 技术框架
+
+编辑操作经 `EditSession` 写入 `SceneDocument`。点击 Play 后，编辑器把文档转换为运行镜像，加载为独立实例。每个实例有一个 `World`，`GameObject` 通过实体访问其中的组件。Editor 和 Player 复用运行服务。C# 组织固定步和资源生命周期，原生插件负责窗口、图形与数值计算。
+
+| 技术层 | 当前选型及边界 |
+| --- | --- |
+| 托管核心 | C# 与 .NET 8 管理场景、ECS、生命周期、资产、动画、编辑事务和授权 |
+| 原生与构建 | CMake 和 VS 工具链构建 C++20 插件，MSBuild 与 dotnet 构建托管工程。两侧通过版本化 C ABI 通信 |
+| 窗口与界面 | GLFW 负责窗口与输入，Dear ImGui 绘制编辑器界面。编辑状态和交互由 C# 管理 |
+| 数学、日志、物理 | 原生模块按需使用 `engine/sdk` 下的 Eigen、spdlog、Box2D 和 JoltPhysics |
+| 资产与动画 | ufbx 导入 FBX，资产用 UUID 和代次追踪。C# 组织动画图与混合，原生内核负责姿态计算，GPU 执行蒙皮 |
+| 渲染 | 轻量 2D 与可定制 3D 共用 DX11 基础设施。Vulkan 和 OpenGL 绘制留待后续版本 |
+| AI 与工具 | 可选 DeepSeek 适配器、异步模块、gRPC 连接的 Python 工具进程及独立 MCP 客户端。连接配置归用户管理 |
+| 扩展与验证 | 可信 C# 扩展启动注册。审阅源码后从捕获副本编译，构建、测试和安装各自审批并保留回执 |
+
+## 当前能力与边界
+
+- **可以制作和试跑。** 编辑器支持扁平场景、撤销、FBX 导入与重导入、角色运动、动画图、UI 和 HUD。图形 Player 与无窗口 Player 共享模拟路径。[各模块的实现范围与缺口](docs/ROADMAP.md#从第一步开始)按制作流程列出。
+- **可选工具单独授权。** AI 提案需预检和人工确认，MCP 使用受控编辑接口。默认产品无需 Python。工具通信、真实模型任务与游戏网络各有独立边界。
+- **Windows 游戏导出**：从“文件 → 构建设置”审阅 v2 项目，选择依赖 .NET 8 或自包含的 win-x64 / DX11 成品。成品 `NcmaPlayer.exe` 无参运行；开发 Player 保留验证参数。见[构建步骤与验收边界](docs/M9_WINDOWS.md)。[离机测试步骤](docs/M9_WINDOWS_TARGETS.md)区分只装 .NET 8 的目标和无 .NET 目标。开发机结果不代替目标机验收或正式部署。
+
+## 构建与运行（Windows）
+
+仅启动已安装编辑器时，在项目根目录运行 `LaunchEditor.cmd`。编译需要 Visual Studio 2022 C++ 工具链、.NET 8 SDK 及[构建说明](docs/BUILDING.md)中列出的工具环境。
+
+**完整构建通过后会部署整包。** 需要正式更新并已获得授权时，根据目标配置选择一条命令。小阶段的静态检查或隔离编译请使用对应实施计划的入口。
+
+```bat
+Build.bat -Configuration Debug
+Build.bat -Configuration Release
+```
+
+- `Build.bat` 初始化 VS 环境。不要在未配置工具链的普通终端直接调用 Ninja。
+- 完整构建执行原生、托管与 Python 测试，检查无效格式能否被拒绝，并核对包文件和审计记录。
+- Skip 参数仅用于开发检查，**不会部署正式 EXE**。正式部署会切换至新配置，备份和日志保留在 `out/deployment`。
+- 部署中断时用 `scripts/Recover-Editor.bat` 显式恢复，保留日志，禁止强制覆盖。
+- M8.2 完整开发回归需要预先准备锁定依赖的 `out/modules/python312` 环境。构建过程不会自动安装 Python、pip 包或模型。可选 .NET gRPC 客户端的首次还原需要可用的 NuGet 包源或缓存。
+- 默认产品无需上述工具环境。AI 版的实际能力由产品清单和人工授权决定，连接设置与密钥不随项目提交。
+
+[完整构建说明](docs/BUILDING.md) · [独立模块边界](docs/PYTHON_MODULES.md)
+
 ## Windows 工作流
 
-原 24 个 Windows PowerShell 5.1 相关入口已在独立的 Windows 10 虚拟机上通过 Debug 和 Release 复测。此前的 173 项来自另一版源码，不能相加作为本版全量验收。正式部署还要求真实 EXE 通过包校验和 8 帧 DX11 启动烟测。若日志初始化返回 `editor_user_data_access_denied`，须保留原安装和日志，先核对运行环境。
+[本轮检查点](docs/M8_4_TO_M8_7_CLOSEOUT.md#六修复版完整回归)按同一捕获、同一配置和入口名统计。历史上 24 个 Windows PowerShell 5.1 入口在独立 Windows 10 虚拟机上通过了 Debug 与 Release 复测。此前 173 项来自另一版源码，两组结果不能相加作为本轮全量验收。
 
-原生编译仍限 600 秒。仅在构建进程成功退出、日志写完且 IPC 完成后，允许最多 960 秒等待工具子进程自然退出。只有进程数归零才算完成；SDK 链入口仍限 3900 秒。
+正式部署要求真实 EXE 通过包校验和 8 帧 DX11 启动烟测。若日志初始化返回 `editor_user_data_access_denied`，应保留原安装和日志，先核对运行环境。
+
+原生编译限 600 秒。构建进程成功退出、日志写完且 IPC 完成后，允许最多 960 秒等待工具子进程自然退出。进程数归零才算完成。SDK 链入口仍限 3,900 秒。
+
+## 源码导航
+
+| 路径 | 职责 |
+| --- | --- |
+| `managed/Ncma.Runtime`、`Ncma.Scene`、`Ncma.Gameplay` | 权威 ECS、独立编辑/运行模型、游戏生命周期 |
+| `managed/Ncma.CodeGen`、`Ncma.CodeGen.Shared` | Roslyn 生成器与编译期、运行时共用的字段规则。Shared 通过链接源码使用 |
+| `managed/Ncma.Editor.Core`、`Ncma.Editor.Services`、`Ncma.Editor.App` | 编辑命令/历史、业务组装、正式入口 |
+| `managed/Ncma.Application.Runtime`、`Ncma.Player.App` | Editor/Player 共用运行服务和独立 Player |
+| `managed/Ncma.Assets*`、`Ncma.Asset.Import*` | 资产身份、作者流程、异步导入与运行资产 |
+| `managed/Ncma.Animation*`、`Ncma.Movement`、`Ncma.Characters` | 动画、运动与动作角色 |
+| `managed/Ncma.Rendering*`、`Ncma.Scene.Rendering`、`Ncma.Ui*` | 托管渲染组合、场景呈现、UI |
+| `managed/Ncma.AI`、`Ncma.Editor.Modules`、`Ncma.Modules*`、`python/worker` | 模型适配、领域提案、异步模块与独立 Python 工具进程 |
+| `managed/Ncma.Extensions*` | 可选可信托管扩展与宿主生命周期 |
+| `engine/source`、`engine/sdk` | 原生插件/内核及 Eigen、GLFW、ImGui、spdlog、Box2D、Jolt、ufbx |
+| `scripts`、`python/src/ncma_tools`、`docs` | 构建/验证/部署工具与合同/交付证据 |
+
+场景只接受 `.ncmascene` SceneDocument JSON v1。持久对象与资产使用 UUID，运行句柄不序列化。旧 `.ncscene`、旧 SceneSnapshot 兼容路径和 Python 游戏脚本入口不恢复。
+
+## 设计参考
+
+| 参考 | 借鉴范围 |
+| --- | --- |
+| ProwlEngine / Unity | C# 组合式对象和编辑器/资产工作流 |
+| Unreal Engine 5 | 动作动画、状态机、Root Motion、通知与节点制作 |
+| Infernux | Python 独立模块/工具分层，不再作为游戏脚本参考 |
+| [用户提供的编辑器图片](docs/EDITOR_INTERFACE_REFERENCE.md) | 深蓝统一工作区视觉，不采用图中 Node 场景树、品牌或未经实现的功能声明 |
+
+Figma 的参考范围限于[独立 UI 制作界面](docs/UI_SYSTEM_DESIGN.md)的交互组织，主编辑器外观和底层架构保持独立。Godot、Piccolo、Hazel 已退出架构参考范围。参考不代表技术依赖、兼容或功能等价。
+
+[AI 开发接口](docs/AI_DEVELOPMENT.md) · [活动编辑器 MCP](docs/EDITOR_MCP.md) · [动画](docs/ANIMATION.md) · [FBX](docs/FBX_IMPORT.md) · [网络边界](docs/NETWORKING.md)
+
+## 历史记录
+
+[架构历史](docs/ARCHITECTURE_HISTORY.md) · [路线图历史](docs/ROADMAP_HISTORY.md) · [M8 分阶段计划](docs/M8_IMPLEMENTATION_PLAN.md)
+
+<details>
+<summary>展开此前的开发、测试与部署记录。各条目仅说明当时的源码和环境。</summary>
 
 ## 历史：宿主机 PS5.1 路线 B 受签名策略阻断（2026-12-05）
 
@@ -463,7 +567,7 @@ Figma参考的独立UI操作界面仍待实现和真实桌面验收，主编辑�
 - **开发主线：M8.6-E 修复后复验，尚未整体验收。** 下一步补最新捕获的匹配输入/包、核对实际启动环境及CTest自身选集，再冻结并复验；Release测试前成套切换支持文件。24项PS5相关入口继续暂缓，正式151文件/journal未变，最新源码未部署，历史人工与E5-D欠项保留。
 - **架构基础：E6 和 M8.3 已有本机双配置自动验收。** E6 清单各 131/131；M8.3 各 131/131，不能替代用户素材、人工、其他 SDK/VS 宿主和目标机性能证据。
 - **AI：** DeepSeek 本地兼容端点／远程 HTTPS 适配、用户级连接配置和正式 AI 工作区已实现；M8.4 F6/F7 的整体复验和真实模型人工闭环仍有开放项。M8.5 扩展新增组双配置各 8/8 是专项结论，不等于整引擎验收。
-- **工作区：** 唯一源码／构建／测试／部署目录 `F:\NcmaEngineRelease\source`；旧 `F:\NcmaEngine` 只读归档，不回写或复用其产物。
+- **当时的工作区：** `F:\NcmaEngineRelease\source`。当前目录见[本机发布工作区](#本机发布工作区)。
 - **已安装版本：** 新工作区 `out/bin/NcmaEngine.exe` 为 Release AI 版、扩展关闭；151 文件安装集和 DX11 8 帧烟测已核验。最新 M8.6 开发代码尚未部署，不能把源码能力等同于当前 EXE。
 
 [技术框架](#技术框架) · [功能边界](#当前能力与边界) · [路线图](docs/ROADMAP.md) · [M8.6 当前方案](docs/M8_6_IMPLEMENTATION_PLAN.md)
@@ -483,11 +587,11 @@ Figma参考的独立UI操作界面仍待实现和真实桌面验收，主编辑�
 
 当前开发（2026-10-28）：**M8.6-A 可审计工作流已实现并编译，未测试**。计划修订、精确审批、请求与结果、停止原因均记录到原账本，保留原工具独立权限；新增 4 组用例，完整 Services.Tests+Editor Debug 编译零警告错误。下一步 B 构建/验证证据合同，测试统一 M8.6 末执行。本轮未更新 EXE、提交或推送。[详细方案](docs/M8_6_IMPLEMENTATION_PLAN.md)。
 
-## 当前唯一工作区（2026-10-28）
+## 历史工作区切换（2026-10-28，已于 2026-12-24 替代）
 
 **新目录正式部署已完成**：Release AI 版、151 个安装文件，包校验与真实 DX11 8 帧烟测通过，journal 为 `Complete`（代次 `69274b950c50443aba1427724484cf03`）。EXE SHA256：`379AA113435A8E7F44CC02120BDE9DF95AA5129E1DD154005712694A1E9B1C3F`。旧安装 154 文件、默认版备份和旧 journal 核对未变；这是新目录首次安装，没有新代次旧版备份。未提交推送，也未把烟测等同于整体验收。
 
-源码、构建、测试和部署统一使用 `F:\NcmaEngineRelease\source`；正式程序入口为该目录下的 `out\bin\NcmaEngine.exe`。请在 IDE 中打开新目录，并从该目录执行命令。旧 `F:\NcmaEngine` 仅作只读证据归档，不再编辑、构建、测试、部署或运行；不回写、不清理旧安装及备份。本次只读约束不代表已修改 Windows ACL。
+当时的源码、构建、测试和部署目录为 `F:\NcmaEngineRelease\source`，此前的 `F:\NcmaEngine` 转为只读证据归档。
 
 新树基于 `6e7a68d` 独立克隆，Git origin 指向 GitHub，不再指向旧树。历史相对证据路径默认属于旧归档，不代表测试已在新树重跑。新候选已完成捕获副本构建、真实 EXE 包校验与 DX11 8 帧烟测，并非完整回归、人工或目标机性能验收。切换证据保存在新树 `out/verification/workspace-cutover-2026-10-28`，正式安装状态以新树 `out/deployment/editor-journal.json` 为准。下方为历史记录。
 
@@ -711,117 +815,4 @@ M8.2 交付的是可选本机工具模块，不是模型推理服务；worker �
 
 </details>
 
-## 技术框架
-
-```text
-C# Editor.App → Editor.Services / Editor.Core → EditSession / Undo
-                         │                       │
-                 受检 AI 提案／人工差异确认     SceneDocument（编辑记录、UUID）
-                         │                       │ 显式 BakeRuntime
-可选 AI / Modules ← 有界观察与结果       RuntimeSceneImage → RuntimeSceneInstance
- DeepSeek HTTP / gRPC Python worker                      │
-                                           C# World / Entity / 组件池
-                                     GameObject 门面、Behaviour、Systems
-                                    CodeGen 元数据／声明依赖 ScheduleGraph
-                                                       │
-                         Editor / Player 共用 Application.Runtime 与领域服务
-                                                       │
-                              C# 渲染／物理／动画／UI 策略与资源生命周期
-                                                       │ 版本化批量 C ABI
-                              C++ DX11、Box2D/Jolt、数值内核、GLFW/ImGui
-```
-
-- C#／.NET 8 承担游戏逻辑和大部分引擎功能。运行时以 `World + Entity + 强类型组件池` 为唯一权威；`Ncma.GameObject` 是同一 Entity 的高级门面，不复制第二份组件状态。场景是扁平对象列表、空容器加行为组件、Transform 可选；骨骼、动画图、UI 的内部层级不变成场景父子树。
-- **编辑与运行分离：** `SceneDocument` 只持有规范化编辑记录和 UUID 索引，不拥有 World/Entity 槽或模拟时钟。显式烘焙产生运行镜像，Play／Player 加载独立运行实例；运行改动必须经差异审阅、人工确认和原 EditSession 事务回写，不自动同步或新增 Undo。
-- **代码生成：** `Ncma.CodeGen` 为 netstandard2.0 Roslyn 分析器，使用 4.x 包；`Ncma.CodeGen.Shared` 共享字段/schema 规则，编译符号与运行反射为适配层。每程序集聚合模块通过唯一 `CompositionRegistry.Build()` 注册；生成访问仍走原 World／调度权限，不为整个仓库锁死某一 SDK。
-- **调度：** `ScheduleGraph` 声明组件和资源读写，默认确定性串行、显式受限 worker 执行；暂存结果后统一受检提交。未声明的旧 System／Behaviour 不自动获得并行安全。跨阶段传值使用显式资源／输出通道，不把每帧初始组件快照当成上一阶段最新写入。
-- C++ 执行性能关键工作；保留原生 Dear ImGui 表现插件，不恢复 C++ World、旧 Editor 主入口或 hostfxr 游戏桥。
-- Python 只用于独立工具、AI 或其他专长模块，不是 Behaviour 语言。可选 gRPC worker 已实现工具链路；pythonnet／ZeroMQ 未实现。默认产品不要求 Python 解释器或推理服务；AI、扩展是独立显式构建变体。
-- AI 与人工编辑共用经授权、可撤销的领域命令。模型返回提案，不能自行批准、写 live World/GPU 或在 tick 内同步等待。
-- 游戏网络是独立可选服务，不向组件加入 RPC、复制标记或网络所有权；Python 模块通信不是游戏联网系统。
-
-| 技术层 | 当前选型及边界 |
-| --- | --- |
-| 托管核心 | C#／.NET 8；场景、ECS、生命周期、资产、动画策略、编辑业务与授权 |
-| 原生与构建 | C++20／CMake，VS C++ 工具链；MSBuild／dotnet 构建托管工程，版本化 C ABI 连接插件 |
-| 窗口与编辑器表现 | GLFW、原生 Dear ImGui；C# 生成业务状态/交互，非第二套 C++ 编辑器逻辑 |
-| 数学、日志、物理 | `engine/sdk` 的 Eigen、spdlog、Box2D、JoltPhysics；各由对应原生边界消费 |
-| 资产与动画 | FBX／ufbx 导入、UUID／资源代次、运行包及 GPU 蒙皮；C# 动画图/状态/混合与原生数值内核分工 |
-| 渲染 | 当前交付 DX11；共享框架、独立轻量 2D 与可定制 3D，Vulkan/OpenGL 只保留扩展方向 |
-| AI 与工具 | 可选 DeepSeek HTTP 适配、传输中立 Modules、gRPC Python worker、独立 MCP 授权工具；连接配置属于用户而非项目，密钥不进仓库 |
-| 扩展与验证 | 可信 C# 启动注册；人工审阅捕获源码，从副本编译；构建、测试、安装分别审批，M8.6 自动作业仍在实施 |
-
-[架构合同及历史增量](docs/ARCHITECTURE.md) · [路线图与阶段记录](docs/ROADMAP.md)
-
-## 当前能力与边界
-
-“已实现”仅指列出的代码和测试切片；“候选”不代表人工、目标环境或完整性能验收通过。
-
-| 模块 | 当前能力 | 仍需完成 |
-| --- | --- | --- |
-| Runtime / C# 游戏逻辑 | ECS 强类型池、Entity 代次、GameObject 门面、受检查询/结构批次、增量固定步；编辑/运行分离、生成元数据及声明依赖调度 | E5-D 目标机性能未验收；不承诺任意私有脚本迁移、全帧 0B 或所有逻辑自动并行 |
-| 场景与编辑器 | C# 主入口；唯一场景事务/Undo；场景、资产、动画、UI 工作区；原生 ImGui 呈现 | 真实输入法/DPI/窗口与第三方 MCP 人工验收、部分制作闭环 |
-| 资产与角色 | 持久异步 FBX 导入、UUID/代次、受检 NCA、重导入/引用、DX11 场景 GPU 蒙皮；Player 使用运行包而非解析 FBX | 完整 Prefab 保存/实例/覆盖/恢复、缩略图与材质浏览、冷启动 cook、用户 DCC/素材覆盖 |
-| 动作与动画 | 托管图与节点制作、执行/混合/动作序列等已交付切片，角色运动/碰撞约束根运动与战斗候选 | 完整动作游戏人工试玩、真实素材/性能验收；不声称 UE5 全功能等价 |
-| 渲染 | 当前只实现 DX11；场景 PBR、GPU 蒙皮、阴影、IBL、Tone/Bloom、公开 C# 管线定制及图像/资源/恢复测试切片 | 真实设备故障、用户素材、完整性能/长稳验收；Vulkan/OpenGL 绘制留后续版本 |
-| 2D / UI / HUD | 独立 UI 文档、布局/控件、字体与 2D 绘制、作者工作区、受检 HUD 包、Editor/Player 交互和可撤销选择发布 | 完整 IME/复杂文字与通用 2D 应用覆盖、人工操作及目标性能验收 |
-| 物理 | Box2D/Jolt 薄插件，C# 高层服务、固定步运动权威与角色接线 | 通用游戏碰撞事件/武器连续 hitbox 等制作需求和联合验收；不默认启用所有物理功能 |
-| AI / 特殊模块 | M8.3 正式领域提案→差异→人工确认→原事务；M8.4 DeepSeek 适配与用户级连接工作区；独立 scoped MCP 和 gRPC 工具 worker | M8.4 整体复验、真实模型人工闭环、M8.6 作业接线及 M8.7 联合验收；pythonnet/ZeroMQ 未实现 |
-| 托管扩展 | 版本/依赖/生命周期、可选启动注册、受检源码审阅与捕获副本编译；新增组专项双配置 8/8 | 任意 DLL 热加载未实现且不作为默认方向；人工完整制作/安装与历史门禁保留 |
-| 发布 | 受检 Editor/Player 包、清单/hash、搬移与恢复测试基础 | M9 正式 Windows 游戏导出/发布闭环；PlayStation 5 主机规划移至下一版本（本版不开发）；微信小游戏、Android、iOS 后续版本 |
-| 网络 | 独立服务边界已确定 | 正式游戏网络服务未实现 |
-
-M1–M7 的自动候选交付不关闭历史人工、目标机器、自包含、完整性能或一小时长稳门禁。
-详细功能债务见路线图；M8.2 的确定性 `ncma.tools.text_stats` 工具**不是 AI 推理服务**。
-
-## 构建与运行（Windows）
-
-需要 Visual Studio 2022 C++ 工具链、.NET 8 SDK，以及构建文档列出的 Python 工具/可选 worker 测试环境。使用仓库根目录的规范入口：
-
-```bat
-Build.bat -Configuration Debug
-Build.bat -Configuration Release
-LaunchEditor.cmd
-```
-
-- 正式编辑器：`out/bin/NcmaEngine.exe`（C# apphost）。
-- `Build.bat` 初始化 VS 环境；不要在普通终端直接运行未初始化的 Ninja。
-- 完整构建执行原生/托管/Python 测试、严格格式拒绝、包检查和审计，通过后受检部署整包。
-- Skip 参数仅用于开发检查，**不部署正式 EXE**。最新部署配置替换上一配置；备份和日志保留在 `out/deployment`。
-- 部署中断用 `scripts/Recover-Editor.bat` 显式恢复，不删除日志或强制覆盖绕过检查。
-- M8.2 完整开发回归需要预先准备锁定依赖的 `out/modules/python312` 环境；不会自动安装 Python、pip 包或模型。可选 .NET gRPC 客户端使用锁定 NuGet 依赖，首次还原需要可用包源/缓存。
-- 普通默认产品不需要上述 worker 环境；AI 版正式工作区和可选模块宿主已有接线，具体能力以产品清单和人工授权为准。连接/密钥配置不随项目或仓库提交。
-- **当前 M8.6 实施期不要把上述完整 Build 入口当成“无部署编译”。** 当前仅做隔离捕获编译，阶段末才统一测试；正式更新必须另行按受检部署流程执行。
-
-[完整构建说明](docs/BUILDING.md) · [独立模块边界](docs/PYTHON_MODULES.md) · [M8 分阶段计划](docs/M8_IMPLEMENTATION_PLAN.md)
-
-## 源码导航
-
-| 路径 | 职责 |
-| --- | --- |
-| `managed/Ncma.Runtime`、`Ncma.Scene`、`Ncma.Gameplay` | 权威 ECS、独立编辑/运行模型、游戏生命周期 |
-| `managed/Ncma.CodeGen`、`Ncma.CodeGen.Shared` | Roslyn 生成器、编译/运行共用规则；Shared 为链接源码而非独立运行时项目 |
-| `managed/Ncma.Editor.Core`、`Ncma.Editor.Services`、`Ncma.Editor.App` | 编辑命令/历史、业务组装、正式入口 |
-| `managed/Ncma.Application.Runtime`、`Ncma.Player.App` | Editor/Player 共用运行服务和独立 Player |
-| `managed/Ncma.Assets*`、`Ncma.Asset.Import*` | 资产身份、作者流程、异步导入与运行资产 |
-| `managed/Ncma.Animation*`、`Ncma.Movement`、`Ncma.Characters` | 动画、运动与动作角色 |
-| `managed/Ncma.Rendering*`、`Ncma.Scene.Rendering`、`Ncma.Ui*` | 托管渲染组合、场景呈现、UI |
-| `managed/Ncma.AI`、`Ncma.Editor.Modules`、`Ncma.Modules*`、`python/worker` | 可选模型/领域桥、异步模块及工具 worker，不是 Python 游戏脚本 |
-| `managed/Ncma.Extensions*` | 可选可信托管扩展与宿主生命周期 |
-| `engine/source`、`engine/sdk` | 原生插件/内核及 Eigen、GLFW、ImGui、spdlog、Box2D、Jolt、ufbx |
-| `scripts`、`python/src/ncma_tools`、`docs` | 构建/验证/部署工具与合同/交付证据 |
-
-只接受 `.ncmascene` SceneDocument JSON v1；旧 `.ncscene`、旧 SceneSnapshot 兼容路径和 Python 游戏脚本入口不恢复。运行句柄不序列化，持久对象/资产使用 UUID。
-
-## 设计参考
-
-| 参考 | 借鉴范围 |
-| --- | --- |
-| ProwlEngine / Unity | C# 组合式对象和编辑器/资产工作流 |
-| Unreal Engine 5 | 动作动画、状态机、Root Motion、通知与节点制作 |
-| Infernux | Python 独立模块/工具分层，不再作为游戏脚本参考 |
-| [用户提供的编辑器图片](docs/EDITOR_INTERFACE_REFERENCE.md) | 深蓝统一工作区视觉，不采用图中 Node 场景树、品牌或未经实现的功能声明 |
-
-不再以 Godot、Piccolo、Hazel 为引擎架构参考。Figma 仅参考 UI 制作操作区域的交互组织，要求提供[独立 UI 操作界面](docs/UI_SYSTEM_DESIGN.md)；不改变主编辑器整体外观或底层架构。参考不代表依赖、兼容或功能等价。
-
-更多：[AI 开发接口](docs/AI_DEVELOPMENT.md) · [活动编辑器 MCP](docs/EDITOR_MCP.md) · [动画](docs/ANIMATION.md) · [FBX](docs/FBX_IMPORT.md) · [网络边界](docs/NETWORKING.md)
+</details>

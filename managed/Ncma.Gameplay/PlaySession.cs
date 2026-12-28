@@ -15,6 +15,7 @@ public sealed record PlayStatus(Guid SessionId, Guid WorldId, PlayState State, u
 // Owns lifecycle and the sole runner over a runtime scene; no authoring document or Undo.
 public sealed partial class PlaySession : IDisposable, IGameplayContext
 {
+    public IGameServices? Services { get; init; }
     private sealed class Instance(Guid objectId, BehaviourBindingData binding, Behaviour behaviour)
     {
         public readonly Guid ObjectId = objectId;

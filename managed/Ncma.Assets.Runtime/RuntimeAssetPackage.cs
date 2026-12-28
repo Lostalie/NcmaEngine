@@ -23,10 +23,17 @@ public static class RuntimeAssetPackage
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) } };
     public static byte[] Encode(RuntimeAssetLease source)
     {
-        if(source.IsAuthoringPreview)throw new ArgumentException("Unsaved authoring previews cannot be packaged.");
         ArgumentNullException.ThrowIfNull(source);
-        var entries = new List<RuntimePackageEntry>(); var payloads = new List<byte[]>(); int offset = 0;
-        foreach (var asset in source.List()) {
+        if(source.IsAuthoringPreview)throw new ArgumentException("Unsaved authoring previews cannot be packaged.");
+        return Combine(source.ProjectId, Items(source.List(), MaxAssets, MaxBytes));
+    }
+
+    internal sealed record Item(RuntimePackageEntry Entry, byte[] Payload);
+    internal static List<Item> Items(IEnumerable<RuntimeAsset> assets, int maxEntries, int maxBytes)
+    {
+        var result = new List<Item>();
+        int offset = 0;
+        foreach (var asset in assets) {
             byte[] bytes; string encoding; Guid model = Guid.Empty, rig = Guid.Empty;
             switch (asset) {
                 case RuntimeMeshAsset mesh: bytes = ModelPayloadCodec.Encode(mesh.CopyPayload()); encoding = "mesh"; model = mesh.ModelId; rig = mesh.SkeletonId; break;
@@ -45,14 +52,31 @@ public static class RuntimeAssetPackage
                 case RuntimeEnvironmentAsset environment: bytes = environment.Package.CopyBytes(); encoding = "environment"; break;
                 default: throw new ArgumentException("Unsupported runtime package asset.");
             }
-            if (entries.Count >= MaxAssets || bytes.Length > MaxBytes - 16 - offset) throw new ArgumentException("Runtime package budget.");
+            if (result.Count >= maxEntries || bytes.Length > maxBytes - 16 - offset) throw new ArgumentException("Runtime package budget.");
             string hash = Hash(bytes);
             if (asset is not RuntimeAnimationGraphAsset && hash != asset.ContentHash) throw new ArgumentException("Runtime package noncanonical payload.");
             ulong generation = asset.Generation;
             if (asset is RuntimeAnimationGraphAsset) { generation = BinaryPrimitives.ReadUInt64LittleEndian(Convert.FromHexString(hash)); if (generation == 0) generation = 1; }
-            entries.Add(new(asset.Id, asset.Kind, generation, hash, encoding, model, rig, offset, bytes.Length)); payloads.Add(bytes); offset += bytes.Length;
+            result.Add(new(new(asset.Id, asset.Kind, generation, hash, encoding, model, rig, 0, bytes.Length), bytes));
+            offset += bytes.Length;
         }
-        var index = new RuntimePackageIndex(1, source.ProjectId, entries.ToArray());
+        return result;
+    }
+    internal static int MaxEntryBytes(Item item) =>
+        JsonSerializer.SerializeToUtf8Bytes(item.Entry with { Offset = MaxBytes }, Json).Length + 1;
+
+    internal static byte[] Combine(Guid project, IEnumerable<Item> items)
+    {
+        var entries = new List<RuntimePackageEntry>(); var payloads = new List<byte[]>(); int offset = 0;
+        foreach (var item in items.OrderBy(i => i.Entry.AssetId))
+        {
+            if (entries.Count >= MaxAssets || item.Payload.Length > MaxBytes - 16 - offset)
+                throw new ArgumentException("Runtime package budget.");
+            entries.Add(item.Entry with { Offset = offset });
+            payloads.Add(item.Payload);
+            offset += item.Payload.Length;
+        }
+        var index = new RuntimePackageIndex(1, project, entries.ToArray());
         byte[] table = JsonSerializer.SerializeToUtf8Bytes(index, Json);
         if (table.Length > MaxIndexBytes || table.Length > MaxBytes - 16 - offset) throw new ArgumentException("Runtime package index budget.");
         byte[] result = new byte[16 + table.Length + offset];
@@ -60,11 +84,11 @@ public static class RuntimeAssetPackage
         BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(8), table.Length); BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(12), offset);
         table.CopyTo(result, 16); int at = 16 + table.Length;
         foreach (byte[] payload in payloads) { payload.CopyTo(result, at); at += payload.Length; }
-        _ = Decode(result, source.ProjectId); return result;
+        _ = Decode(result, project); return result;
     }
     // Strict pure validation before any GPU or gameplay callback. Returned index is an owned DTO.
     public static RuntimePackageIndex Inspect(byte[] bytes, Guid project) => Decode(bytes, project).Index;
-    private static (RuntimePackageIndex Index, Dictionary<Guid, RuntimeAsset> Assets, List<RuntimeAssetDiagnostic> Diagnostics) Decode(byte[] bytes, Guid project)
+    internal static (RuntimePackageIndex Index, Dictionary<Guid, RuntimeAsset> Assets, List<RuntimeAssetDiagnostic> Diagnostics) Decode(byte[] bytes, Guid project)
     {
         ArgumentNullException.ThrowIfNull(bytes);
         if (project == Guid.Empty || bytes.Length is < 18 or > MaxBytes || BinaryPrimitives.ReadUInt32LittleEndian(bytes) != Magic ||

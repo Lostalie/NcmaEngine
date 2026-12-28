@@ -19,8 +19,9 @@ public sealed class RootMotionTrack
     {
         var rig=ModelPayloadCodec.DecodeSkeleton(ModelPayloadCodec.Encode(skeleton));
         var value=ModelPayloadCodec.DecodeClip(ModelPayloadCodec.Encode(clip));
-        if(value.BoneCount!=rig.Bones.Length || rootIndex<0 || rootIndex>=rig.Bones.Length || rig.Bones[rootIndex].Parent!=-1 || rig.Bones.Count(b=>b.Parent==-1)!=1)
-            throw new ArgumentException("Root motion requires the exact rig and its single top-level root.");
+        if (value.BoneCount != rig.Bones.Length || rootIndex < 0 || rootIndex >= rig.Bones.Length ||
+            rig.Bones.Count(b => b.Parent == -1) != 1 || !IsMotionRoot(rig, value, rootIndex))
+            throw new ArgumentException("Root motion requires one top-level rig root or its sole child under an inert FBXRoot.");
         RootIndex=rootIndex;Duration=value.Clip.Duration;
         var track=value.Clip.Tracks.SingleOrDefault(t=>t.Bone==rootIndex);
         _keys=track?.Keys ?? [new(0,rig.Bones[rootIndex].BindLocal),new(Duration,rig.Bones[rootIndex].BindLocal)];
@@ -44,6 +45,21 @@ public sealed class RootMotionTrack
         var a=_keys[lo];var b=_keys[hi];float f=(float)((time-a.Time)/(b.Time-a.Time));
         return (new(Vector3.Lerp(a.Value.Position,b.Value.Position,f),Quaternion.Slerp(a.Value.Rotation,b.Value.Rotation,f),Vector3.One),_yaw[lo]+(_yaw[hi]-_yaw[lo])*f);
     }
+    // Import stores the synthetic scene node even for a one-root armature. Removing
+    // a child's planar transform from the entire rig is valid only if all rendered
+    // branches share that child and its parent never changes the coordinate frame.
+    private static bool IsMotionRoot(SkeletonPayload rig, ClipPayload clip, int index)
+    {
+        var bones = rig.Bones;
+        if (bones[index].Parent == -1) return true;
+        static bool Identity(ImportTransform value) =>
+            value.Position == Vector3.Zero && value.Scale == Vector3.One &&
+            value.Rotation.X == 0 && value.Rotation.Y == 0 && value.Rotation.Z == 0 && Math.Abs(value.Rotation.W) == 1;
+        return bones[index].Parent == 0 && bones[0] is { Parent: -1, Name: "FBXRoot" } &&
+            bones.Count(b => b.Parent == 0) == 1 && Identity(bones[0].BindLocal) &&
+            clip.Clip.Tracks.Where(t => t.Bone == 0).All(t => t.Keys.All(k => Identity(k.Value)));
+    }
+
     private Matrix4x4 Relative(double time) => _inverseStart*Planar(At(time).Pose);
     public RootMotionDelta Extract(ClipInterval interval,bool loop)
     {

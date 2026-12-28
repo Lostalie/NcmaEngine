@@ -1,6 +1,23 @@
 # NcmaEngine collaboration guide
 
-## Canonical workspace policy (2026-10-28, user directed)
+## G V2.1 — 游戏项目与插件边界（2026-12-25，用户确认）
+
+这是后续开发的架构决策，不是已实现清单。2026-12-27 按用户指示带保留项启动 M9.1-A；M8.7/M8 未结项，原自动结果只适用于原捕获。变更前核对[架构](docs/ARCHITECTURE.md)、[M9 详细设计](docs/M9_IMPLEMENTATION_PLAN.md)与[路线图](docs/ROADMAP.md)。
+
+- 一个 `.ncmaproject` 对应一个游戏身份，`Scripts/` 是默认 C# 游戏模块。可选功能以 `.ncplugin` 展示，同项目用 `.ncexport` 定义多个发布配置。不新增 `.ncgame` 或用户维护的 `.ncmodule`。
+- **可选性决定插件开关，频率与数据规模决定执行路径。** 必需能力留在核心。插件管理层只管描述、依赖、配置、授权与生命周期；插件可贡献多个模块，无须一插件一 DLL。新增能力先说明是否可选、热路径在哪里、谁持有数据、能否独立裁剪。
+- **高频工作必须由模块直接执行。** 帧、固定步、逐实体/骨骼/接触点/绘制项以及大批量计算使用启动时绑定的强类型接口、ECS 或批量缓冲。即使战斗可选，伤害循环也不查插件、不走反射、逐项消息或同步 IPC。C++ 性能内核走版本化批量 ABI；Python/AI 只走有界异步接口，不持有 live World。
+- 每个运行实例只用一个权威 World，GameObject 是 Entity 门面。沿用唯一 `CompositionRegistry.Build()`、调度器、结构批次和编辑事务。普通系统用强类型 Query；调度回调只用 `ScheduleContext`，声明读写。同一调度跨阶段传新值须显式 Resource、直接前驱和 `ReadOutput`。插件启动顺序不是任务依赖。
+- 禁用前检查场景、资产、代码和配置的强引用；有冲突则报告路径并拒绝，不删数据。组件、ABI 或任务图改变后重新组合/重启，禁止热卸载。复用受检来源捕获与独立审批；AI 不自批。Runtime 不依赖编辑器，正式包排除开发 AI、MCP、Python 工具、配置凭据及密钥。
+- L1 只承诺关闭功能；L2 按需拆分构建，分别核对激活、类型注册、编译、入包和实际加载，不能凭开关声称减包；L3 生态分发后置。本版只发布 Windows x64 / DX11。M9.6 统一验证插件组合、热路径零插件派发、实际裁剪、独立运行与恢复。
+
+## Canonical workspace policy (2026-12-24, user directed)
+
+- Use `F:\Ncmaeng` as the sole source, build, test and release root, even if a chat opens in an earlier directory. The installed editor is `out\bin\NcmaEngine.exe`. Use the journal and verification records under this root, never the earlier installations as build inputs.
+- Preserve `F:\NcmaEngineRelease\source` and `F:\NcmaEngine` as read-only archives, including local changes, installations, backups and historical evidence. No edits, builds, execution, Git writes or cleanup there. This is a workflow rule, not an ACL change. Do not copy credentials, local AI settings or IDE state into source or packages.
+- New independent GitHub checkout: `main` at `b79eb95`. The same build input hash does not transfer earlier receipts or imply a full regression run in this workspace. Earlier workspace references below describe their original dates.
+
+## Historical workspace and acceptance records (prior workspaces only)
 
 - M8.7 USER-APPROVED EXCEPTIONAL SOURCE DELIVERY / PS5.1 DEFERRED (2026-12-05 latest): User explicitly approved exceptional commit/push and EXE update while retaining unaccepted status, then deferred all24 PS5.1 entries. This supersedes the earlier all24-before-delivery sequencing, NOT original assertions/hosts/timeouts or acceptance. Current173pass/config remains156original+17supp;24deferred-not-passed, wholeM8.7/M8/manual/E5D NOTaccepted. CurrentB4AB/7a4432c2 Release AI candidate a9a52ec6 manifest2FE416F5/EXE77B5327C full151 verified. Independent actual packagevalidate0 but DX11smoke exit4 editor_user_data_access_denied/80070005; original installer NOTinvoked. Readonly inspection found Low labels at release-root/source/candidate and inherited deny ACEs; label setter/current token cause NOTproven, no security changes or workaround. Full formal151 EXEF60240AE/journal6FD35018/priorbackup/candidate unchanged, independently audited105893E8; original failure58ADABBF and two read-only audit-wrapper failures retained. Source publication excludes local AI configuration/keys/out/IDE state; does NOT authorize skipping this new startup failure. Need supported original apphost environment before EXE replacement. See docs/M8_7_DELIVERY_2026_12_05.json. Older no-delivery-before24 instructions and their historical outcomes remain in chronology, superseded only by this explicit user decision.
 
@@ -567,7 +584,7 @@
 
 - CUTOVER COMPLETE: new formal AI EXE `F:\NcmaEngineRelease\source\out\bin\NcmaEngine.exe`; original deployment generation `69274b950c50443aba1427724484cf03`, journal Complete. Staged apphost validation + installed DX11 8 frames/resources released PASS. Installed151files validated; EXE SHA256 `379AA113435A8E7F44CC02120BDE9DF95AA5129E1DD154005712694A1E9B1C3F`. First install here: oldFiles empty, NO new-generation backup exists despite generic helper log. Old archived154files/default backup/journal unchanged; candidate bytes unchanged. Receipt `out/verification/workspace-cutover-2026-10-28/result.json` and deployment.log. Only new AGENTS/README tracked edits; no product changes/commit/push/full-regression/AI credential access. Initial patch CLI failures (command length, bat quoting) made no file changes; native apply_patch entry succeeded. Read-only CIM sandbox denial was resolved through approved host inspection, no ACL changes.
 
-- ONLY active source/build/test/deployment workspace: `F:\NcmaEngineRelease\source`. Explicitly set shell workdir here; the chat may still report historical cwd. New captures, packages, evidence, journals and installations belong here. Formal executable: `out\bin\NcmaEngine.exe`.
+- Historical workspace (2026-10-28, superseded 2026-12-24): `F:\NcmaEngineRelease\source`. Keep its original captures, evidence, journal and installation intact.
 - `F:\NcmaEngine` is READ-ONLY EVIDENCE ARCHIVE: no edits, builds, tests, deployment, cleanup, restore, executable launches, Git writes, or sync-back. Read-only evidence inspection/hash comparison is allowed. No shared outputs, links, or fallback to its binaries. This is an operational rule; Windows ACL/MIC are unchanged, NOT OS-enforced read-only.
 - Independent checkout at source commit `6e7a68d7a0cf2fdee3e4bef4371b6b84fda03ed6`, branch `main`, origin `git@github.com:Lostalie/NcmaEngine.git`, NOT the old local repository. No commit/push authorized by this switch. Do not copy/publish machine AI configuration, keys or IDE state.
 - Historical relative evidence below belongs to the OLD archive unless explicitly identified otherwise. Prior build evidence `F:\NcmaEngineRelease\build-records\2026-10-28` remains read-only; new evidence goes under this workspace's `out\verification`.

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 2,
+  "projectId": "25bb914d-e2ab-4d62-b109-b3f697362147",
+  "name": "灯塔岛",
+  "startupScene": "Scenes/Main.ncmascene",
+  "scenes": [
+    "Scenes/Main.ncmascene",
+    "Scenes/Demo.ncmascene",
+    "Scenes/CombatTest.ncmascene",
+    "Scenes/Benchmark.ncmascene"
+  ],
+  "assetRoots": [
+    "Assets/Common",
+    "Assets/Full"
+  ],
+  "pluginSettings": "Settings/Plugins.json"
+}

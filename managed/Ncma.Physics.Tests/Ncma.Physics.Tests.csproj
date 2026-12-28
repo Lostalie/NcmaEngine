@@ -1,1 +1,15 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup><ItemGroup><ProjectReference Include="../Ncma.Physics/Ncma.Physics.csproj" /></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Ncma.Physics/Ncma.Physics.csproj" />
+    <ProjectReference Include="../Ncma.Export.Physics/Ncma.Export.Physics.csproj" />
+    <None Include="../../engine/assets/examples/export/Solvers/**/*.ncmaproject;../../engine/assets/examples/export/Solvers/**/*.ncmascene;../../engine/assets/examples/export/Solvers/**/*.ncexport;../../engine/assets/examples/export/Solvers/**/*.ncplugin;../../engine/assets/examples/export/Solvers/**/Plugins.json;../../engine/assets/examples/export/Solvers/**/Game.cs" Link="Solvers/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -316,6 +316,7 @@ internal static unsafe partial class Program
     private static int RunOriginal(string[] args, RenderingApphostPartition? partition = null)
     {
 
+        if (args.Length == 2 && args[0] == "--shipping-contracts") return ShippingCases.Run(args[1]);
         using var playerRunOwner0 = new Ncma.Player.App.PlayerRunner();
         if(args.Length==4 && args[0]=="--graph-root-player-child")
             return playerRunOwner0.Run(Ncma.Player.App.PlayerOptions.Parse(["--project",args[2],"--ticks","8","--report",args[3]]),pluginRoot:args[1],visible:false).ExitCode;
@@ -342,6 +343,7 @@ internal static unsafe partial class Program
             if (args.Length == 3 && args[0] == "--shadow-joint-products-tests") return SceneUiJointProductTests(args[1], args[2],true,partition:partition);
             if (args.Length == 3 && args[0] == "--shadow-library-preflight") return ShadowLibraryChild(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--window-surface-tests") return WindowSurfaceTests(args[1], args[2]);
+            if (args.Length == 3 && args[0] == "--scene-grid-surface-tests") return SceneGridSurfaceTests(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--skin-backpressure-control-tests") return SkinBackpressureControlTests(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--renderer-diagnostic-tests") return RendererFailureDiagnosticTests(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--gpu-timing-tests") return GpuTimingTests(args[1], args[2]);
@@ -367,6 +369,8 @@ internal static unsafe partial class Program
             if (args.Length == 3 && args[0] == "--joint-post-image-tests") return JointPostImageTests(args[1], args[2]);
             if (args.Length == 4 && args[0] == "--scene-cost-joint-tests") return JointPostImageTests(args[1], args[2],Enum.Parse<SceneShadowQuality>(args[3],false));
             if (args.Length == 3 && args[0] == "--pipeline-host-tests") return PipelineHostTests(args[1], args[2]);
+            if (args.Length == 4 && args[0] == "--export-render-tests") return ExportRenderTests(args[1], args[2], args[3]);
+            if (args.Length == 4 && args[0] == "--m9-hot-paths") return HotPaths(args[1], args[2], args[3]);
             if (args.Length == 3 && args[0] == "--scene-ui-host-tests") return SceneUiHostTests(args[1], args[2],partition:partition);
             if (args.Length == 3 && args[0] == "--scene-ui-surface-tests") return SceneUiSurfaceTests(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--scene-ui-interaction-tests") return SceneUiInteractionTests(args[1], args[2]);
@@ -407,7 +411,10 @@ internal static unsafe partial class Program
             CaseHarness.RunOrThrow("Rendering prerequisites", [("shader contracts", TestShaderContracts),
                 ("static mesh", TestMeshUpload), ("bind-pose mesh", TestBindPoseUpload), ("resource data", TestResourceData)]);
             if(args.Length is not (3 or 4 or 6))return 2;
-            string root=Path.GetFullPath(args[0]),baselinePath=Path.GetFullPath(args[1]),output=Path.GetFullPath(args[2]);Directory.CreateDirectory(output);
+            string root=Path.GetFullPath(args[0]),baselinePath=Path.GetFullPath(args[1]);
+            string output = Path.Combine(Path.GetFullPath(args[2]), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(output);
+            Console.WriteLine($"Rendering evidence: {output}");
             Check(Marshal.SizeOf<RenderFrame>()==112 && Marshal.SizeOf<RendererStats>()==88 && Marshal.SizeOf<RenderPass>()==32,"Renderer layout");
             var frameView=new RenderFrameView(Guid.NewGuid(),1,Guid.NewGuid(),new Ncma.Runtime.TransformData(new(1,2,3),System.Numerics.Quaternion.Identity,new(2,3,4)));
             Span<float> matrix=stackalloc float[16];frameView.CopyColumnMajorModel(matrix);

@@ -51,6 +51,7 @@ struct TextureGpu {Rhi::D3D11RenderBackend& backend;Rhi::TextureHandle texture;u
     explicit TextureGpu(Rhi::D3D11RenderBackend& b):backend(b){}~TextureGpu(){backend.DestroyTexture(texture);}};
 struct MaterialGpu {NcmaMaterialDescriptionV3 description{};std::array<Rhi::TextureHandle,6> textures{};};
 struct TargetGpu {Rhi::D3D11RenderBackend& backend;Rhi::TextureHandle color,depth;uint32_t width=0,height=0;uint64_t guiPins=0,lastFrame=0,retainedFrame=0;
+    uint64_t depthPipeline=0;
     explicit TargetGpu(Rhi::D3D11RenderBackend& b):backend(b){}~TargetGpu(){backend.DestroyTexture(color);backend.DestroyTexture(depth);}};
 struct Renderer {
     // Fixed closed reference contracts, renderer lifetime; no user shader/source cache.
@@ -859,6 +860,25 @@ extern "C" NCMA_RENDERER_INTERNAL uint32_t NCMA_CALL ncma_renderer_gui_image_v1(
         if(!view)return NcmaPlugin::Error(error,NCMA_INVALID_HANDLE);
         if(retain){if(target.guiPins>=64)return NcmaPlugin::Error(error,NCMA_BUSY,"GUI image pin budget.");target.guiPins++;}
         *output=view;return NCMA_OK;
+    });
+}
+extern "C" NCMA_RENDERER_INTERNAL uint32_t NCMA_CALL ncma_renderer_gui_scene_depth_v1(uint64_t context,uint64_t handle,NcmaGpuResourceV3 token,uint64_t frame,ID3D11ShaderResourceView** output,NcmaErrorV1* error) noexcept {
+    if(!output||!frame)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
+    *output=nullptr;
+    ID3D11ShaderResourceView* color=nullptr;
+    const auto valid=ncma_renderer_gui_image_v1(context,handle,token,frame,0,&color,error);
+    if(valid)return valid;
+    return NcmaPlugin::Guard(error,[&]() -> uint32_t {
+        const auto& image=*renderer->targets.at(token.value);
+        if(!image.guiPins)return NcmaPlugin::Error(error,NCMA_INVALID_HANDLE);
+        if(!image.depthPipeline)return NCMA_OK;
+        // Check both the pipeline identity and the frame that actually produced
+        // the retained color. A new submission may have reused its depth texture.
+        auto it=renderer->scenePipelines.find(image.depthPipeline);
+        if(it==renderer->scenePipelines.end()||it->second->lastDepthFrame!=image.lastFrame)
+            return NcmaPlugin::Error(error,NCMA_BUSY,"Scene depth no longer matches the retained image.");
+        *output=renderer->backend->BorrowTextureView(it->second->depth);
+        return *output?NCMA_OK:NcmaPlugin::Error(error,NCMA_INVALID_HANDLE);
     });
 }
 extern "C" NCMA_RENDERER_INTERNAL uint32_t NCMA_CALL ncma_renderer_release_gui_image_v1(uint64_t context,uint64_t handle,NcmaGpuResourceV3 token,NcmaErrorV1* error) noexcept {

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 2,
+  "id": "ncma.physics.box2d",
+  "displayName": "Box2D",
+  "version": "1.0.0",
+  "minimumHostApi": "1.0.0",
+  "modules": [
+    {
+      "id": "ncma.physics.box2d",
+      "scope": "Runtime",
+      "buildUnit": "ncma.physics",
+      "nativeAbi": 1,
+      "contributions": [
+        "physics.2d"
+      ]
+    }
+  ],
+  "provides": [
+    "physics.2d"
+  ],
+  "platforms": [
+    "Windows"
+  ],
+  "license": "MIT"
+}

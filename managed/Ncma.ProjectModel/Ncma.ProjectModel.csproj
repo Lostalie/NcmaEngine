@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ncma.Export" />
+    <InternalsVisibleTo Include="Ncma.Editor.Services" />
+    <ProjectReference Include="../Ncma.PluginContracts/Ncma.PluginContracts.csproj" />
+    <ProjectReference Include="../Ncma.Scene/Ncma.Scene.csproj" />
+    <Compile Include="../Ncma.Export/AuthoringProject.cs" Link="AuthoringProject.cs" />
+    <Compile Include="../Ncma.Export/Field.cs" Link="Field.cs" />
+    <Compile Include="../Ncma.Export/Manifests.cs" Link="Manifests.cs" />
+    <Compile Include="../Ncma.Export/PluginAnalysis.cs" Link="PluginAnalysis.cs" />
+    <Compile Include="../Ncma.Export/PluginCandidate.cs" Link="PluginCandidate.cs" />
+    <Compile Include="../Ncma.Export/PluginReader.cs" Link="PluginReader.cs" />
+    <Compile Include="../Ncma.Export/PluginResolver.cs" Link="PluginResolver.cs" />
+    <Compile Include="../Ncma.Export/PluginUse.cs" Link="PluginUse.cs" />
+    <Compile Include="../Ncma.Export/ProjectFiles.cs" Link="ProjectFiles.cs" />
+    <Compile Include="../Ncma.Export/RuntimePhysicsPlan.cs" Link="RuntimePhysicsPlan.cs" />
+    <Compile Include="../Ncma.Export/RuntimeRenderPlan.cs" Link="RuntimeRenderPlan.cs" />
+  </ItemGroup>
+</Project>

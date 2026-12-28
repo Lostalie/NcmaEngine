@@ -30,8 +30,12 @@ if(args.Length==2&&args[0]=="--ai-relocated-product-child") return AiRelocatedPr
 if(args.Length==2&&args[0]=="--workflow-evidence") return WorkflowEvidenceHarness.Run(args[1]);
 if(args.Length==2&&args[0]=="--workflow-native-build") return WorkflowNativeDriver.Run(args[1]);
 if(args.Length==2&&args[0]=="--workflow-sdk-prepare-inputs") return WorkflowSdkInputPreparation.Run(args[1]);
+if (args.Length >= 3 && args[2] is "--windows-game-tests" or "--windows-game-soak" or "--windows-game-refusals")
+    return WindowsGameTests.Run(args);
 string root = Path.GetFullPath(args[0]);
 string output = Path.GetFullPath(Path.Combine(root,"out/verification/m2/editor-services",Guid.NewGuid().ToString("N"))); Directory.CreateDirectory(output);
+if(args.Length==3&&args[2]=="--workspace-style-tests")
+    return CaseHarness.Run("Editor workspace presentation", WorkspaceStyleTests.Cases(root,args[1],output));
 if(args.Length==3&&args[2]=="--ui-workbench-tests")
     return CaseHarness.Run("UI workbench",UiWorkbenchTests.Cases(output));
 if(args.Length==3&&args[2]=="--ui-navigation-tests")
@@ -84,6 +88,30 @@ if(args.Length==3&&args[2]=="--workflow-host-tests")
     return CaseHarness.Run("M8.6 original workflow host",WorkflowTests.Cases(output,root,args[1]));
 if(args.Length==3&&args[2]=="--workflow-continuation-tests")
     return CaseHarness.Run("M8.6-D actual ledger and presenter continuation (synthetic job execution)",WorkflowTests.ContinuationCases(output,root));
+if(args.Length==3&&args[2]=="--plugin-compile-contracts")
+    return CaseHarness.Run("M9 plugin compile approvals",PluginCompileTests.Contracts(output));
+if(args.Length==3&&args[2]=="--plugin-compile-host")
+    return CaseHarness.Run("M9 plugin compiler host",PluginCompileTests.Host(output));
+if(args.Length==3&&args[2]=="--plugin-validation-tests")
+    return CaseHarness.Run("M9 plugin static validation",PluginValidationTests.Cases(output));
+if(args.Length==3&&args[2]=="--plugin-installation-tests")
+    return CaseHarness.Run("M9 project plugin installation",PluginInstallationTests.Cases(output));
+if(args.Length==3&&args[2]=="--export-transaction-tests")
+    return CaseHarness.Run("M9 export transaction",ExportTransactionTests.Cases(output));
+if(args.Length==3&&args[2]=="--cold-cook-tests")
+    return CaseHarness.Run("M9 cold game cook",ColdCookTests.Cases(output));
+if(args.Length==3&&args[2]=="--game-export-tests")
+    return CaseHarness.Run("M9 game export preflight",GameExportTests.Cases(output));
+if(args.Length==3&&args[2]=="--plugin-workflow-tests")
+    return CaseHarness.Run("M9 plugin workflow gateway",WorkflowTests.PluginCases(output,root));
+if(args.Length==3&&args[2]=="--plugin-selection-tests")
+    return CaseHarness.Run("M9 installed plugin selection",PluginSelectionTests.Cases(output));
+if(args.Length==3&&args[2]=="--plugin-offline-tests")
+    return CaseHarness.Run("M9 plugin offline preparation",PluginOfflineTests.Cases(output));
+if(args.Length==3&&args[2]=="--plugin-manager-tests")
+    return CaseHarness.Run("M9 plugin manager",PluginSettingsTests.Cases(output)
+        .Concat(LocalPluginTests.Cases(output))
+        .Append(("read-only draft and modal isolation", (Action)(()=>ExtensionEditorTests.PluginManager(root)))));
 if(args.Length==3&&args[2]=="--extension-editor-tests")
     return CaseHarness.Run("M8.5-C trusted editor extensions",ExtensionEditorTests.Cases()
 #if NCMA_EXTENSIONS

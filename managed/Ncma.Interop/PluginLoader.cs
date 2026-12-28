@@ -9,6 +9,13 @@ public sealed record PluginSpecification(string Id, ModuleKind Kind, string Path
 public sealed class PluginLoader : IDisposable
 {
     public const string InvalidRootDiagnostic="Invalid plugin root or count.";
+    internal static uint SupportedMinor(ModuleKind kind) => kind switch
+    {
+        ModuleKind.Gui => 9,
+        ModuleKind.Renderer or ModuleKind.Physics => 2,
+        ModuleKind.Platform => 4,
+        _ => 0
+    };
     private readonly int _owner = Environment.CurrentManagedThreadId;
     private readonly List<PluginModule> _modules = [];
     private bool _disposed, _busy;
@@ -41,7 +48,7 @@ public sealed class PluginLoader : IDisposable
         {
             if (spec is null || string.IsNullOrWhiteSpace(spec.Id) || spec.Id.Length > 128 ||
                 !spec.Id.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_') ||
-                !Enum.IsDefined(spec.Kind) || spec.Major != 1 || spec.Minor > (spec.Kind == ModuleKind.Gui ? 8u : spec.Kind == ModuleKind.Renderer ? 2u : spec.Kind == ModuleKind.Physics ? 2u : spec.Kind == ModuleKind.Platform ? 3u : 0u) || spec.Dependencies is null ||
+                !Enum.IsDefined(spec.Kind) || spec.Major != 1 || spec.Minor > SupportedMinor(spec.Kind) || spec.Dependencies is null ||
                 spec.Dependencies.Length > 64 || !specs.TryAdd(spec.Id, spec)) throw new ArgumentException("Invalid/duplicate plugin specification.");
             if (string.IsNullOrWhiteSpace(spec.Path) || Path.IsPathRooted(spec.Path) || spec.Path.Contains(':') ||
                 spec.Path.Split('/', '\\').Any(p => p is "" or "." or "..") ||
@@ -149,7 +156,7 @@ public sealed unsafe class PluginModule : IDisposable
             ModuleApi api;
             fixed (byte* bytes = table) api = *(ModuleApi*)bytes;
             if (api.StructSize < sizeof(ModuleApi) || api.StructSize > 4096 || api.Major != spec.Major || api.Minor < spec.Minor ||
-                api.Minor > (spec.Kind == ModuleKind.Gui ? 8u : spec.Kind == ModuleKind.Renderer ? 2u : spec.Kind == ModuleKind.Physics ? 2u : spec.Kind == ModuleKind.Platform ? 3u : 0u) ||
+                api.Minor > PluginLoader.SupportedMinor(spec.Kind) ||
                 api.Kind != (uint)spec.Kind || api.Initialize == 0 || api.Shutdown == 0 || api.GetStatus == 0 || api.ReadDiagnostic == 0)
                 throw new PluginException(spec.Id, "negotiate", PluginResult.AbiMismatch, "Invalid module API layout/version/kind.");
             ulong context = 0;

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 2,
+  "projectId": "dd2fb2d9-a847-4d69-852d-395abb43e01f",
+  "name": "物理组合示例",
+  "startupScene": "Scenes/Main.ncmascene",
+  "physicsEnabled": true,
+  "pluginSettings": "Settings/Plugins.json"
+}

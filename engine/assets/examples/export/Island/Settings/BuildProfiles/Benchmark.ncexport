@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 2,
+  "profileId": "benchmark",
+  "purpose": "Benchmark",
+  "startupScene": "Scenes/Benchmark.ncmascene",
+  "scenes": [
+    "Scenes/Benchmark.ncmascene"
+  ]
+}

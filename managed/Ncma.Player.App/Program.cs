@@ -6,6 +6,25 @@ internal static class Program
     private static PlayerRunner? _execution;
     public static int Main(string[] args)
     {
+#if NCMA_SHIPPING
+        if (args.Length != 0) return 2;
+        if (_execution is not null) return 6;
+        try
+        {
+            string root = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+            using var game = new GameLaunch(root, GameLink.Create(),
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+            _execution = new PlayerRunner();
+            var result = _execution.RunShipping(game);
+            if (_execution.Status.Phase == PlayerRunnerPhase.Idle) { _execution.Dispose(); _execution = null; }
+            return result.ExitCode;
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            Console.Error.WriteLine("game_start_failed:" + failure.GetType().Name);
+            return 3;
+        }
+#else
         PlayerOptions options;
         try { options = PlayerOptions.Parse(args); }
         catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException)
@@ -37,5 +56,6 @@ internal static class Program
             return result.ExitCode;
         }
         finally { Console.CancelKeyPress -= cancel; }
+#endif
     }
 }

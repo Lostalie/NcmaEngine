@@ -76,7 +76,7 @@ public sealed class ExtensionDescriptor
         Id = id; Version = version; MinimumHostApi = minimumHostApi;
         Dependencies = Array.AsReadOnly(copy);
     }
-    internal static void ValidateId(string id)
+    public static void ValidateId(string id)
     {
         if (string.IsNullOrEmpty(id) || id.Length > MaxIdLength || id[0] is < 'a' or > 'z' ||
             id[^1] is '.' or '-' || id.Contains("..", StringComparison.Ordinal))

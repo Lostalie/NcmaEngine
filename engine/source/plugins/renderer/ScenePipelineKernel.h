@@ -15,6 +15,7 @@ class ScenePipelineKernel final {
 public:
     std::unique_ptr<PostProcessKernel> post;
     Rhi::TextureHandle hdr,depth,shadow;
+    uint64_t lastDepthFrame=0;
     uint32_t width=0,height=0,resolution=0;
     bool environmentCapable=false;
     NcmaGpuResourceV3 environmentKey{};

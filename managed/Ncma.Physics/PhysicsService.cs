@@ -5,6 +5,8 @@ using Ncma.Interop;
 namespace Ncma.Physics;
 
 public enum PhysicsSimulationState { Paused, Running, Faulted, Disposed }
+[Flags]
+public enum PhysicsSolvers { None = 0, Box2D = 1, Jolt = 2, Both = Box2D | Jolt }
 public sealed record PhysicsSimulationSettings(PhysicsDimension Dimension, Vector3 Gravity,
     int MaximumBodies = 4096, float FixedSeconds = 1f / 60, uint SubSteps = 4)
 {
@@ -19,7 +21,13 @@ public sealed record PhysicsWorldInspection(Guid ServiceId, Guid WorldId, Physic
     PhysicsSimulationState State, float FixedSeconds, int PendingVelocities, ulong PublishedSequence,
     bool SnapshotValid, bool NativeAvailable, PhysicsCounters Native, PhysicsStepProfile Profile);
 public sealed record PhysicsServiceInspection(Guid ServiceId, bool Enabled, bool Closing, int Worlds,
-    PhysicsCapabilities Capabilities, uint AbiMajor, uint AbiMinor, ulong DroppedDiagnostics);
+    PhysicsCapabilities Capabilities, uint AbiMajor, uint AbiMinor, ulong DroppedDiagnostics)
+{
+    // The shared native table advertises both dimensions even in a single-solver session.
+    public PhysicsSolvers AllowedSolvers { get; init; }
+    public PhysicsSolvers ActiveSolvers { get; init; }
+    public bool ModuleLoaded { get; init; }
+}
 public sealed record PhysicsServiceDiagnostic(Guid ServiceId, Guid WorldId, ulong Sequence, string Operation,
     string Code, string Message);
 
@@ -36,11 +44,20 @@ public sealed class PhysicsService : IDisposable
     private bool _closing, _disposed;
     private ulong _dropped;
     public Guid ServiceId { get; } = Guid.NewGuid();
-    public bool Enabled { get; }
+    public PhysicsSolvers AllowedSolvers { get; }
+    public bool Enabled => AllowedSolvers != PhysicsSolvers.None;
+    public bool CharacterSupport { get; }
     public PhysicsService(string pluginRoot, bool enabled = true, bool characterSupport = false)
+        : this(pluginRoot, enabled ? PhysicsSolvers.Both : PhysicsSolvers.None, enabled && characterSupport) { }
+
+    public PhysicsService(string pluginRoot, PhysicsSolvers solvers, bool characterSupport = false)
     {
-        Enabled = enabled;
-        _host = new(pluginRoot, enabled, characterSupport);
+        if ((solvers & ~PhysicsSolvers.Both) != 0 ||
+            (characterSupport && (solvers & PhysicsSolvers.Jolt) == 0))
+            throw new ArgumentException("Character support requires the Jolt solver; unknown solvers are not supported.");
+        AllowedSolvers = solvers;
+        CharacterSupport = characterSupport;
+        _host = new(pluginRoot, Enabled, characterSupport);
     }
     internal void VerifyThread()
     {
@@ -56,6 +73,9 @@ public sealed class PhysicsService : IDisposable
     {
         Verify(); ArgumentNullException.ThrowIfNull(settings);
         if (!Enabled) throw new InvalidOperationException("Physics is disabled.");
+        if (settings.Dimension == PhysicsDimension.Two && (AllowedSolvers & PhysicsSolvers.Box2D) == 0 ||
+            settings.Dimension == PhysicsDimension.Three && (AllowedSolvers & PhysicsSolvers.Jolt) == 0)
+            throw new InvalidOperationException("Physics dimension not selected for this service.");
         _characterDomains.RemoveAll(d=>d.Released);
         if (_worlds.Count + _characterDomains.Count >= MaximumWorlds) throw new InvalidOperationException("Physics service world budget exceeded.");
         if (settings.MaximumBodies is < 1 or > PhysicsWorld.MaximumBatch ||
@@ -79,7 +99,7 @@ public sealed class PhysicsService : IDisposable
     public PhysicsWorld CreateCharacterDomain(Vector3 gravity)
     {
         Verify();
-        if (!Enabled || _host.Module!.AbiMinor != 2) throw new InvalidOperationException("Explicit character support is required.");
+        if (!CharacterSupport || _host.Module!.AbiMinor != 2) throw new InvalidOperationException("Explicit character support is required.");
         _characterDomains.RemoveAll(d=>d.Released);
         if(_worlds.Count+_characterDomains.Count>=MaximumWorlds)throw new InvalidOperationException("Physics domain budget exceeded.");
         _characterDomains.EnsureCapacity(_characterDomains.Count+1);
@@ -102,8 +122,12 @@ public sealed class PhysicsService : IDisposable
         VerifyThread(); ObjectDisposedException.ThrowIf(_disposed, this);
         var module = _host.Module;
         _characterDomains.RemoveAll(d=>d.Released);
+        var active = _characterDomains.Count == 0 ? PhysicsSolvers.None : PhysicsSolvers.Jolt;
+        foreach (var world in _worlds)
+            active |= world.Dimension == PhysicsDimension.Two ? PhysicsSolvers.Box2D : PhysicsSolvers.Jolt;
         return new(ServiceId, Enabled, _closing, _worlds.Count+_characterDomains.Count,
-            module is null ? 0 : (PhysicsCapabilities)module.Capabilities, module?.AbiMajor ?? 0, module?.AbiMinor ?? 0, _dropped);
+            module is null ? 0 : (PhysicsCapabilities)module.Capabilities, module?.AbiMajor ?? 0, module?.AbiMinor ?? 0, _dropped)
+            { AllowedSolvers = AllowedSolvers, ActiveSolvers = active, ModuleLoaded = module is not null };
     }
     public PhysicsServiceDiagnostic[] CopyDiagnostics()
     {

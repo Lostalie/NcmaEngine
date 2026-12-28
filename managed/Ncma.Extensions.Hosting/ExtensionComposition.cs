@@ -7,6 +7,17 @@ public sealed class ExtensionComponentContribution(ExtensionDescriptor descripto
 {
     public ExtensionDescriptor Descriptor { get; } = descriptor ?? throw new ArgumentNullException(nameof(descriptor));
     public ComponentModule Module { get; } = module ?? throw new ArgumentNullException(nameof(module));
+    internal IReadOnlyList<ComponentModule> Modules { get; private init; } = [module];
+
+    public static ExtensionComponentContribution ForModules(ExtensionDescriptor descriptor, params ComponentModule[] modules)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        if (modules.Length is 0 or > 128) throw new ExtensionRejectedException("extension_component_roots");
+        var copy = (ComponentModule[])modules.Clone();
+        if (copy.Any(m => m is null))
+            throw new ExtensionRejectedException("extension_component_roots");
+        return new(descriptor, copy[0]) { Modules = Array.AsReadOnly(copy) };
+    }
 }
 
 public static class ExtensionComposition
@@ -29,7 +40,7 @@ public static class ExtensionComposition
         // root still contributes its full referenced closure; this is NOT selective unload.
         var roots=new List<ComponentModule>{host};
         foreach(var descriptor in plan.StartupOrder)
-            if(bindings.TryGetValue(descriptor.Id,out var contribution))roots.Add(contribution.Module);
-        return CompositionRegistry.Build(roots.ToArray());
+            if(bindings.TryGetValue(descriptor.Id,out var contribution))roots.AddRange(contribution.Modules);
+        return CompositionRegistry.Build(roots.Distinct().ToArray());
     }
 }

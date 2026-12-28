@@ -98,6 +98,20 @@ public static partial class SceneAssetPreparation
         using var prepared = package is null || noSimulationAssets ? RuntimeAssetLoader.Prepare(root, project, references, strictMissing) :
             RuntimeAssetPackage.Prepare(root, package, project, references);
         var lease = prepared.AcquireLease();
+        return CheckLease(scene, lease, references, strictMissing, policy);
+    }
+
+    public static PreparedSceneAssetLease FromLease(ISceneContent scene, RuntimeAssetLease source,
+        SceneAssetPolicy policy = SceneAssetPolicy.PresentationAndSimulation)
+    {
+        var references = References(scene, policy);
+        foreach (var reference in references) _ = source.Require(reference.Id.Value, reference.ExpectedKind);
+        return CheckLease(scene, source.AcquireLease(), references, true, policy);
+    }
+
+    private static PreparedSceneAssetLease CheckLease(ISceneContent scene, RuntimeAssetLease lease,
+        AssetRef[] references, bool strictMissing, SceneAssetPolicy policy)
+    {
         try
         {
             var result = new PreparedSceneAssetLease(lease, policy);

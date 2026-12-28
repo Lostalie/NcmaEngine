@@ -3,7 +3,11 @@
 #include "NcmaPlatform.h"
 _Static_assert(sizeof(NcmaPlatformApiV1)==120 && sizeof(NcmaPlatformApiV1_1)==144 && sizeof(NcmaPlatformApiV1_2)==152, "platform original table layouts retained");
 _Static_assert(sizeof(NcmaPlatformApiV1_3)==160 && offsetof(NcmaPlatformApiV1_3,cancel_close)==152, "platform close acknowledgement additive table");
+_Static_assert(sizeof(NcmaPlatformApiV1_4)==168 && offsetof(NcmaPlatformApiV1_4,create_maximized_window)==160, "platform maximized creation additive table");
 _Static_assert(sizeof(NcmaGuiApiV1)==104 && sizeof(NcmaGuiApiV1_4)==112, "scoped toolbar additive table");
+_Static_assert(sizeof(NcmaGuiApiV1_8)==128 && sizeof(NcmaGuiApiV1_9)==136 && offsetof(NcmaGuiApiV1_9,render_scene_grid)==128,"GUI scene grid additive table");
+_Static_assert(sizeof(NcmaGuiSceneGridV1)==112 && offsetof(NcmaGuiSceneGridV1,view_projection)==32 && offsetof(NcmaGuiSceneGridV1,camera_position)==96,"GUI scene grid camera packet");
+_Static_assert(sizeof(NcmaGuiSceneGridRegionV1)==128 && offsetof(NcmaGuiSceneGridRegionV1,viewport)==112,"GUI scene grid camera region");
 #include "NcmaPhysics.h"
 #include "NcmaRenderer.h"
 #include "NcmaRendererFrame.h"

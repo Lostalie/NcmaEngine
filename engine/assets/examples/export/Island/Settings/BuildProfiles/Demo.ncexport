@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 2,
+  "purpose": "Demo",
+  "profileId": "demo",
+  "startupScene": "Scenes/Demo.ncmascene",
+  "scenes": [
+    "Scenes/Demo.ncmascene"
+  ],
+  "assetRoots": [
+    "Assets/Common"
+  ],
+  "dynamicAssets": [
+    "Assets/Common/Title.txt"
+  ],
+  "excludePlugins": [
+    "game.combat"
+  ],
+  "quality": "Medium",
+  "window": {
+    "width": 1280,
+    "height": 720,
+    "fullscreen": false
+  },
+  "brand": {
+    "displayName": "灯塔岛 · 试玩版",
+    "version": "1.0.0"
+  }
+}

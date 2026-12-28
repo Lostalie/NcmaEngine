@@ -12,7 +12,8 @@ public sealed class GeneratedComponentModuleAttribute(Type provider) : Attribute
 
 public sealed class ComponentModule
 {
-    internal string Id { get; }
+    public string Id { get; }
+    public Type? RegistrationProvider => Register.Method.DeclaringType;
     internal ComponentModule[] Dependencies { get; }
     internal Action<ComponentRegistry> Register { get; }
     public ComponentModule(string id, ComponentModule[] dependencies, Action<ComponentRegistry> register)
@@ -31,6 +32,22 @@ public sealed class ComponentModule
 public static class CompositionRegistry
 {
     public static ComponentRegistry Build(params ComponentModule[] roots)
+    {
+        var ordered = Inspect(roots);
+        var registry = new ComponentRegistry();
+        foreach (var module in ordered)
+        {
+            registry.RegisteringModule = module;
+            try { module.Register(registry); }
+            finally { registry.RegisteringModule = null; }
+        }
+        // Original Register still owns duplicate IDs/types, validation, metadata, callbacks and freeze.
+        // A failed build never returns its partial registry; trusted callback side effects are not rolled back.
+        return registry;
+    }
+
+    // Same bounded traversal as Build, but never invoke registration while checking target inputs.
+    public static ComponentModule[] Inspect(params ComponentModule[] roots)
     {
         ArgumentNullException.ThrowIfNull(roots);
         var selected = (ComponentModule[])roots.Clone();
@@ -52,10 +69,6 @@ public static class CompositionRegistry
         }
         Visit(Generated.ComponentModule.Module);
         foreach (var root in selected.OrderBy(m => m.Id, StringComparer.Ordinal)) Visit(root);
-        var registry = new ComponentRegistry();
-        foreach (var module in ordered) module.Register(registry);
-        // Original Register still owns duplicate IDs/types, validation, metadata, callbacks and freeze.
-        // A failed build never returns its partial registry; trusted callback side effects are not rolled back.
-        return registry;
+        return ordered.ToArray();
     }
 }

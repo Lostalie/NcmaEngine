@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Ncma.Application/Ncma.Application.csproj" />
+    <ProjectReference Include="../Ncma.Export/Ncma.Export.csproj" />
     <ProjectReference Include="../Ncma.Editor.Services/Ncma.Editor.Services.csproj" />
     <ProjectReference Include="../Ncma.Gameplay.Sample/Ncma.Gameplay.Sample.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>

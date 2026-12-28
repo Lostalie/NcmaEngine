@@ -74,6 +74,13 @@ public sealed partial class EditorUiWorkspace : IDisposable
         var review=new UiFileReview(Guid.NewGuid(),path,candidate.AssetId,Convert.ToHexString(SHA256.HashData(bytes)),create,expected,Assets.Clock.Revision,Resources.Revision);
         _reviewDefinition=candidate;Review=review;return review;
     }
+    public void CancelFileReview(Guid reviewId)
+    {
+        Verify();
+        if (Review?.Review != reviewId) return;
+        Review=null;
+        _reviewDefinition=null;
+    }
     public void ConfirmFile(Guid reviewId,Guid exactDocument,bool writeApproved)
     {
         Verify();var review=Review??throw new EditRejectedException("ui_review_missing");var candidate=_reviewDefinition!;

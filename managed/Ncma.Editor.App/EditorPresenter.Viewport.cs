@@ -18,6 +18,24 @@ internal sealed unsafe partial class EditorPresenter
     private double _previewScrub;
     public bool EditPreviewPaused {get;private set;}
     public SceneCameraView BrowserCamera(uint width,uint height)=>_orbit.View(width,height);
+    private bool HasSceneGrid => workspaceStyle && !transientSceneMeasurement && SceneWorkspace && workspace.Owner.Play is null;
+    internal bool ShowSceneGrid => HasSceneGrid && !_layout.HideSceneGrid;
+    private void ToggleSceneGrid()
+    {
+        if (!HasSceneGrid || !SceneHudInputAllowed) return;
+        _layout = _layout with { HideSceneGrid = !_layout.HideSceneGrid, ShowAi = _showAiTools };
+        _generation = checked(_generation + 1);
+        string status = ShowSceneGrid ? "已显示地面网格和坐标轴" : "已隐藏地面网格和坐标轴";
+        try
+        {
+            _layoutStore?.Save(_layoutStore.Revision, _layout);
+            Feedback(status);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Feedback(status + "，工作区设置无法写入，仅本次生效", true);
+        }
+    }
     public double? ConsumeScrub(){var value=_pendingScrub;_pendingScrub=null;return value;}
     public void SetViewportFrame(SceneRenderSession? scene,ulong frame,EditorSceneSourceStamp? source=null)
     {
@@ -29,8 +47,8 @@ internal sealed unsafe partial class EditorPresenter
         Add(GuiItemKind.Number,19,1,"Browser yaw",new("browser_yaw"),number:_orbit.Yaw,min:-MathF.PI,max:MathF.PI);
         Add(GuiItemKind.Number,19,2,"Browser pitch",new("browser_pitch"),number:_orbit.Pitch,min:-1.5,max:1.5);
         Add(GuiItemKind.Number,19,3,"Browser distance",new("browser_zoom"),number:_orbit.Distance,min:.05,max:10000);
-        Add(GuiItemKind.Button,19,4,"Pan left",new("browser_pan",Index:-1));Line();Add(GuiItemKind.Button,19,5,"Pan right",new("browser_pan",Index:1));
-        Add(GuiItemKind.Button,19,6,"Pan up",new("browser_pan",Index:2));Line();Add(GuiItemKind.Button,19,7,"Pan down",new("browser_pan",Index:-2));
+        Add(GuiItemKind.Button,19,4,"Pan left",new("browser_pan",Index:-1));if(!workspaceStyle)Line();Add(GuiItemKind.Button,19,5,"Pan right",new("browser_pan",Index:1));
+        Add(GuiItemKind.Button,19,6,"Pan up",new("browser_pan",Index:2));if(!workspaceStyle)Line();Add(GuiItemKind.Button,19,7,"Pan down",new("browser_pan",Index:-2));
         Add(GuiItemKind.Button,19,8,"Reset independent camera",new("browser_reset"));
         Add(GuiItemKind.Checkbox,19,9,"Pause isolated Edit animation clock",new("scene_preview_pause"),number:EditPreviewPaused?1:0,max:1,enabled:workspace.Owner.Play is null);
         Add(GuiItemKind.Number,19,10,"Edit clip scrub seconds (nonpersistent)",new("scene_preview_scrub"),number:_previewScrub,min:0,max:600,enabled:workspace.Owner.Play is null);
@@ -38,6 +56,7 @@ internal sealed unsafe partial class EditorPresenter
     private bool ApplyViewportAction(ActionView action,double value,string text,EditorViewStamp stamp)
     {
         switch(action.Kind) {
+            case "scene_grid": ToggleSceneGrid(); return true;
             case "viewport":
                 if(workspace.Owner.Play is not null||workspace.HasDraft||_pickFrame!=_frame.Frame||_pickSource?.Matches(workspace.Owner)!=true)throw new InvalidOperationException("stale_or_frozen_pick");
                 if(value==1) {

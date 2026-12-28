@@ -27,11 +27,17 @@ static void DrawGuiReferenceOrCurrent(ID3D11DeviceContext* dc, UINT count, UINT 
 #undef NCMA_IMGUI_DX11_DRAW_INDEXED
 ImVec2 recordedButtonMin, recordedButtonMax;
 namespace ImGui {
-bool RecordedButton(const char* label) {
-    bool clicked = Button(label); recordedButtonMin = GetItemRectMin(); recordedButtonMax = GetItemRectMax(); return clicked;
+bool RecordedButton(const char* label, const ImVec2& size = {}) {
+    bool clicked = Button(label,size); recordedButtonMin = GetItemRectMin(); recordedButtonMax = GetItemRectMax(); return clicked;
 }
-bool RecordedInputText(const char* label, char* text, size_t length) {
-    bool changed = InputText(label, text, length); recordedButtonMin = GetItemRectMin(); recordedButtonMax = GetItemRectMax(); return changed;
+bool RecordedDragScalar(const char* label,ImGuiDataType type,void* data,float speed,const void* low,const void* high,
+    const char* format,ImGuiSliderFlags flags) {
+    bool changed=DragScalar(label,type,data,speed,low,high,format,flags);
+    recordedButtonMin=GetItemRectMin();recordedButtonMax=GetItemRectMax();
+    return changed;
+}
+bool RecordedInputText(const char* label, char* text, size_t length, ImGuiInputTextFlags flags=0) {
+    bool changed = InputText(label, text, length, flags); recordedButtonMin = GetItemRectMin(); recordedButtonMax = GetItemRectMax(); return changed;
 }
 bool RecordedInputTextWithHint(const char* label,const char* hint,char* text,size_t length,ImGuiInputTextFlags flags,ImGuiInputTextCallback callback) {
     bool changed=InputTextWithHint(label,hint,text,length,flags,callback);
@@ -39,10 +45,12 @@ bool RecordedInputTextWithHint(const char* label,const char* hint,char* text,siz
 }
 }
 #define Button RecordedButton
+#define DragScalar RecordedDragScalar
 #define InputText RecordedInputText
 #define InputTextWithHint RecordedInputTextWithHint
 #include "../../engine/source/plugins/gui/GuiPlugin.cpp"
 #undef Button
+#undef DragScalar
 #undef InputText
 #undef InputTextWithHint
 #define GLFW_INCLUDE_NONE
@@ -81,7 +89,11 @@ int main(int argc, char** argv)
     assert(ncma_plugin_get_api(1,8,&toolbarApi,sizeof(toolbarApi),&error)==NCMA_BUFFER_TOO_SMALL);
     NcmaGuiApiV1_8 secretApi{};
     assert(ncma_plugin_get_api(1,8,&secretApi,sizeof(secretApi),&error)==NCMA_OK&&secretApi.base.base.module.minor==8&&secretApi.take_secret&&secretApi.clear_secret);
-    assert(ncma_plugin_get_api(1,9,&secretApi,sizeof(secretApi),&error)==NCMA_ABI_MISMATCH);
+    assert(ncma_plugin_get_api(1,9,&secretApi,sizeof(secretApi),&error)==NCMA_BUFFER_TOO_SMALL);
+    NcmaGuiApiV1_9 gridApi{};
+    assert(ncma_plugin_get_api(1,9,&gridApi,sizeof(gridApi),&error)==NCMA_OK);
+    assert(gridApi.base.base.base.module.minor==9 && gridApi.base.take_secret && gridApi.base.clear_secret && gridApi.render_scene_grid);
+    assert(ncma_plugin_get_api(1,10,&gridApi,sizeof(gridApi),&error)==NCMA_ABI_MISMATCH);
     assert(getPlatform(1, 0, &api, sizeof(api), &error) == NCMA_OK);
     uint64_t platform = 0, w = 0;
     assert(api.module.initialize(nullptr, 0, &platform, &error) == NCMA_OK);
@@ -185,6 +197,119 @@ int main(int argc, char** argv)
         assert(Begin(gm, g, &state, 1.0 / 60, &capture, &error) == NCMA_OK);
         assert(std::abs(io.FontGlobalScale - 1 / scale) < 0.001f);
         draw();
+    }
+    // At 2x framebuffer scale the pointer remains in logical pixels. Exercise
+    // the rendered bounds of the last field, not a synthetic presenter event.
+    {
+        std::array<NcmaGuiItemV1,6> fields{};
+        const std::string names="PanelXYZPosition";
+        fields[0]=items[0];fields[1].kind=NCMA_GUI_THEME;fields[1].value=3;
+        fields[1].widget_high=2;fields[1].widget_low=1;fields[1].enabled=1;
+        for (uint32_t i=0;i<3;++i) {
+            auto& field=fields[2+i];field.kind=NCMA_GUI_NUMBER;field.enabled=1;
+            field.widget_high=2;field.widget_low=100+i;field.minimum=-100;field.maximum=100;
+            field.label_offset=5+i;field.label_length=1;field.text_offset=8;field.text_length=8;
+        }
+        fields[5].kind=NCMA_GUI_PANEL_END;
+        frame.item_count=6;frame.text_bytes=static_cast<uint32_t>(names.size());frame.view_generation++;
+        auto drawFields=[&]{
+            assert(Begin(gm,g,&state,1.0/60,&capture,&error)==NCMA_OK);
+            assert(Draw(gm,g,&frame,fields.data(),reinterpret_cast<const uint8_t*>(names.data()),guiEvents.data(),256,
+                &count,outputText.data(),65536,&stats,&error)==NCMA_OK);
+            frame.frame++;
+            for (uint32_t k=0;k<count;++k) assert(guiEvents[k].widget_low==102 && guiEvents[k].kind==NCMA_GUI_NUMBER);
+        };
+        drawFields();drawFields();
+        const float x=(recordedButtonMin.x+recordedButtonMax.x)*.5f, y=(recordedButtonMin.y+recordedButtonMax.y)*.5f;
+        assert(x>180 && x<300 && y<160);
+        io.AddMousePosEvent(x,y);drawFields();
+        io.AddMouseButtonEvent(0,true);drawFields();
+        assert(count==1 && guiEvents[0].phase==1);
+        io.AddMousePosEvent(x+16,y);drawFields();
+        assert(count==1 && guiEvents[0].phase==2 && guiEvents[0].value>0);
+        const double edited=guiEvents[0].value;
+        io.AddMouseButtonEvent(0,false);drawFields();
+        assert(count==1 && guiEvents[0].phase==3 && guiEvents[0].value==edited);
+        drawFields();assert(count==0);
+        std::cout<<"PASS workspace vector drag at 2x: one active axis, one commit\n";
+    }
+    // Use the actual title-bar hit area at 2x, including the narrow icon-only form.
+    // A click on the title next to it must not toggle the scene grid.
+    {
+        const auto original=items;
+        items[0].minimum=items[0].maximum=static_cast<int>(NcmaWorkspace::Visual::Viewport);
+        items[1].kind=NCMA_GUI_BUTTON;
+        items[1].widget_high=15;items[1].widget_low=6;
+        frame.item_count=3;frame.text_bytes=static_cast<uint32_t>(labels.size());frame.view_generation++;
+        auto tick=[&]{assert(Begin(gm,g,&state,1.0/60,&capture,&error)==NCMA_OK);draw();};
+        for (float width : {300.f,170.f}) {
+            items[0].rect[2]=width;
+            items[1].minimum=items[1].maximum=static_cast<int>(width>=224?NcmaWorkspace::Visual::GridOn:NcmaWorkspace::Visual::GridOff);
+            tick();tick();
+            io.AddMousePosEvent(width-22,16);tick();
+            io.AddMouseButtonEvent(0,true);tick();assert(count==0);
+            io.AddMouseButtonEvent(0,false);tick();
+            assert(count==1 && guiEvents[0].widget_high==15 && guiEvents[0].widget_low==6 && guiEvents[0].phase==3);
+            io.AddMousePosEvent(40,16);tick();
+            io.AddMouseButtonEvent(0,true);tick();io.AddMouseButtonEvent(0,false);tick();assert(count==0);
+        }
+        items=original;
+        std::cout<<"PASS scene grid button in full and compact headers at 2x\n";
+    }
+    // One-shot focus must work without clicking, replace the old UTF-8 field,
+    // and relinquish the keyboard on Enter. Run at the actual 2x DPI.
+    for (auto hint : {NcmaWorkspace::Visual::FocusText,NcmaWorkspace::Visual::FocusSearch}) {
+        frame.item_count=3;frame.text_bytes=static_cast<uint32_t>(labels.size());frame.view_generation++;
+        items[1].text_offset=0;items[1].text_length=5;
+        auto tick=[&]{assert(Begin(gm,g,&state,1.0/60,&capture,&error)==NCMA_OK);draw();};
+        tick();
+        items[1].minimum=items[1].maximum=static_cast<int>(hint);
+        tick();
+        uint32_t activations=count==1 && guiEvents[0].phase==1 ? 1u : 0u;
+        items[1].minimum=items[1].maximum=hint==NcmaWorkspace::Visual::FocusSearch?10:0;
+        tick();if(count==1 && guiEvents[0].phase==1) activations++;
+        assert(activations==1);
+        io.AddInputCharacter(0x4E2D);tick();
+        assert(capture.keyboard && count==1 && guiEvents[0].phase==2 && guiEvents[0].text_length==3);
+        assert(std::memcmp(outputText.data()+guiEvents[0].text_offset,"\xE4\xB8\xAD",3)==0);
+        io.AddKeyEvent(ImGuiKey_Enter,true);tick();
+        assert(count==1 && guiEvents[0].phase==3 && guiEvents[0].text_length==3);
+        io.AddKeyEvent(ImGuiKey_Enter,false);tick();tick();
+        assert(!capture.keyboard && count==0);
+    }
+    std::cout<<"PASS workspace keyboard focus, select all, UTF-8 replacement and Enter at 2x\n";
+    // Copying a displayed review UUID must not populate an approval field,
+    // publish a GUI command or touch the user's OS clipboard.
+    {
+        auto& platformIO=ImGui::GetPlatformIO();
+        const auto oldSet=platformIO.Platform_SetClipboardTextFn;
+        auto* oldClipboard=platformIO.Platform_ClipboardUserData;
+        std::string copied;
+        platformIO.Platform_ClipboardUserData=&copied;
+        platformIO.Platform_SetClipboardTextFn=[](ImGuiContext* context,const char* value){
+            *static_cast<std::string*>(context->PlatformIO.Platform_ClipboardUserData)=value;
+        };
+        const std::string uuid="61766476-d120-4a30-9855-9ec49a85acc9", packet="Panel"+uuid;
+        auto fields=items;
+        fields[1].kind=NCMA_GUI_LABEL;fields[1].widget_low=3;
+        fields[1].label_length=static_cast<uint32_t>(uuid.size());
+        fields[1].text_length=0;fields[1].minimum=fields[1].maximum=static_cast<int>(NcmaWorkspace::Visual::Identifier);
+        frame.text_bytes=static_cast<uint32_t>(packet.size());frame.view_generation++;
+        auto tick=[&]{
+            assert(Begin(gm,g,&state,1.0/60,&capture,&error)==NCMA_OK);
+            assert(Draw(gm,g,&frame,fields.data(),reinterpret_cast<const uint8_t*>(packet.data()),guiEvents.data(),256,
+                &count,outputText.data(),65536,&stats,&error)==NCMA_OK && count==0);
+            frame.frame++;
+        };
+        tick();tick();
+        io.AddMousePosEvent((recordedButtonMin.x+recordedButtonMax.x)*.5f,(recordedButtonMin.y+recordedButtonMax.y)*.5f);tick();
+        io.AddMouseButtonEvent(0,true);tick();io.AddMouseButtonEvent(0,false);tick();
+        io.AddKeyEvent(ImGuiMod_Ctrl,true);io.AddKeyEvent(ImGuiKey_C,true);tick();
+        assert(copied==uuid);
+        io.AddKeyEvent(ImGuiKey_C,false);io.AddKeyEvent(ImGuiMod_Ctrl,false);tick();
+        io.AddKeyEvent(ImGuiKey_Escape,true);tick();io.AddKeyEvent(ImGuiKey_Escape,false);tick();
+        platformIO.Platform_SetClipboardTextFn=oldSet;platformIO.Platform_ClipboardUserData=oldClipboard;
+        std::cout<<"PASS read-only workspace UUID copies in full through isolated clipboard with no GUI events\n";
     }
     // ABI 1.2 display-only copied canvas: validate complete batch BEFORE touching ImGui.
     std::array<NcmaGuiItemV1,6> canvas{};

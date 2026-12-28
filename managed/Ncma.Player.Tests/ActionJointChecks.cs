@@ -145,7 +145,7 @@ internal static class ActionJointChecks
         }
         Check(renderer.Stats.ValidationErrors==0&&renderer.Stats.ValidationWarnings==0,"Joint final API validation 0/0");
         string report=Path.Combine(evidence,"profile.json");using(var stream=new FileStream(report,FileMode.CreateNew,FileAccess.Write,FileShare.None))JsonSerializer.Serialize(stream,new{
-            schemaVersion=2,stateFormat=RuntimeSceneImage.Format,stateFormatVersion=RuntimeSceneImage.FormatVersion,configuration=plugins.Contains("windows-ninja-release",StringComparison.OrdinalIgnoreCase)?"Release":"Debug",warmup=Warmup,samples=Samples,
+            schemaVersion=2,stateFormat=RuntimeSceneImage.Format,stateFormatVersion=RuntimeSceneImage.FormatVersion,configuration=VerificationWorkspace.CompiledConfiguration,warmup=Warmup,samples=Samples,
             width=320,height=240,fixedSeconds=1d/60,vsync=false,hardware=Hardware(),runtime=System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,Environment.ProcessorCount,
             adapterSelection="DX11 default adapter; registry inventory only, active-adapter attribution pending",synthetic=true,budgetAccepted=false,manualAccepted=false,longRunAccepted=false,
             gpuSemantics="Nonblocking asynchronous last-valid observations; the existing ABI has no GPU sample-frame ID, observations may repeat. Not 32 independent GPU samples or per-frame attribution.",

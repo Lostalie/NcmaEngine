@@ -14,7 +14,15 @@ public static class ImportToolDeployment
         if (new FileInfo(manifestPath).Length is <= 0 or > 4 * 1024 * 1024) throw new ArgumentException("Import manifest budget.");
         using var document = JsonDocument.Parse(File.ReadAllBytes(manifestPath), new JsonDocumentOptions { MaxDepth = 16 });
         var manifest = document.RootElement;
-        if (manifest.GetProperty("product").GetString() is not ("NcmaEngine-editor-candidate" or "NcmaEngine-editor")) throw new ArgumentException("Import tools require Editor package.");
+        // Both editor variants ship the same import worker. Keep the product list exact.
+        bool editor = manifest.GetProperty("product").GetString() switch
+        {
+            "NcmaEngine-editor-candidate" or "NcmaEngine-editor" => true,
+            "NcmaEngine-ai-editor-candidate" or "NcmaEngine-ai-editor" =>
+                manifest.TryGetProperty("aiEnabled", out var ai) && ai.ValueKind == JsonValueKind.True,
+            _ => false
+        };
+        if (!editor) throw new ArgumentException("Import tools require Editor package.");
         const string prefix = "tools/import-worker/";
         var files = manifest.GetProperty("files").EnumerateArray().Where(f => (f.GetProperty("path").GetString() ?? "").StartsWith(prefix, StringComparison.Ordinal)).ToArray();
         if (files.Length is < 6 or > 16) throw new ArgumentException("Import tools missing/budget.");

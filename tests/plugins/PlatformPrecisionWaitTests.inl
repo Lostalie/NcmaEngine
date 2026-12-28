@@ -4,7 +4,8 @@ void TestPrecisionWait(NcmaGetApiV1 getPlatform,const NcmaPlatformApiV1& base,ui
     assert(getPlatform(1,1,&api,sizeof(api),&e)==NCMA_OK&&api.base.module.minor==1&&api.base.module.struct_size==144);
     assert(getPlatform(1,1,&api,120,&e)==NCMA_BUFFER_TOO_SMALL&&e.required_bytes==144);
     assert(getPlatform(1,3,&api,sizeof(api),&e)==NCMA_BUFFER_TOO_SMALL&&e.required_bytes==160);
-    assert(getPlatform(1,4,&api,sizeof(api),&e)==NCMA_ABI_MISMATCH);
+    assert(getPlatform(1,4,&api,sizeof(api),&e)==NCMA_BUFFER_TOO_SMALL&&e.required_bytes==168);
+    assert(getPlatform(1,5,&api,sizeof(api),&e)==NCMA_ABI_MISMATCH);
     assert(getPlatform(2,1,&api,sizeof(api),&e)==NCMA_ABI_MISMATCH);
     NcmaModuleStatusV1 state{};uint64_t timer=0,duplicate=123;
     assert(base.module.get_status(context,&state,&e)==NCMA_OK&&state.live_resources==0);

@@ -69,8 +69,23 @@ internal sealed unsafe partial class EditorPresenter
             var field = metadata.Field(TransformFields[i]);
             double value = metadata.ReadSerializedField(field.FieldId, component.Data).GetDouble();
             bool editable = writable && (field.Flags & ComponentFieldFlags.Editable) != 0;
+            // Locks protect this inspector selection only. Never change the scene or its schema for a lock.
+            string group = i < 3 ? "位置" : i < 7 ? "旋转" : "缩放";
+            bool locked = workspaceStyle && (_lockedTransformAxes & (1 << i)) != 0;
             Add(GuiItemKind.Number, 2, control++, field.MemberPath.Replace('.', ' '), new("transform", objectId, field.FieldId),
-                number: value, min: i is >= 3 and <= 6 ? -1 : -100, max: i is >= 3 and <= 6 ? 1 : 100, enabled: editable);
+                value: workspaceStyle ? group : "",
+                number: value, min: i is >= 3 and <= 6 ? -1 : -100, max: i is >= 3 and <= 6 ? 1 : 100, enabled: editable && !locked);
+            if (!workspaceStyle) continue;
+            string caption = group + " " + field.MemberPath[^1];
+            double initial = field.DefaultValue.GetDouble();
+            AddStyled(GuiItemKind.Button, 862, (ulong)i + 1, (locked ? "解锁" : "锁定") + caption,
+                new("axis_lock", objectId, field.FieldId, i), enabled:editable,
+                visual:locked ? Visual.AxisLocked : Visual.AxisUnlocked);
+            AddStyled(GuiItemKind.Button, 863, (ulong)i + 1, "重置" + caption,
+                new("axis_reset", objectId, field.FieldId, Operation:initial),
+                value:locked ? "请先解锁" : value == initial ? "已是默认值" : $"恢复为 {initial:G9}",
+                enabled:editable && !locked && value != initial,
+                visual:i < 3 ? Visual.PositionReset : i < 7 ? Visual.RotationReset : Visual.ScaleReset);
         }
         return true;
     }

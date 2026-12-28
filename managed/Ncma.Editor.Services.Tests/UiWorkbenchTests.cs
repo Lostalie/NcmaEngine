@@ -36,6 +36,15 @@ internal static unsafe class UiWorkbenchTests
             Check(ui.Revision==1&&File.Exists(Path.Combine(root,"ui.json"))&&original.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(root,"scene.json"))),"UI layout changed scene settings.");
             var restored=new EditorWorkspaceSettingsStore(Path.Combine(root,"ui.json"));Check(restored.Current==ui.Current,"UI layout did not round trip.");f.Unchanged();
         });
+        yield return ("UI workbench: temporary compact tools leave the wide layout untouched",()=>{
+            using var f=new UiNavigationTests.Fixture(output);
+            bool Tools()=>f.View.Items.ToArray().Any(i=>i.WidgetHigh==1&&i.WidgetLow==93);
+            bool initial=Tools();
+            f.View.Build(101,800,600);Check(!Tools(),"Narrow pane was not folded.");
+            f.Click(31,611);f.View.Build(102,800,600);Check(Tools(),"Toolbar did not show compact tools.");
+            f.Click(24,69);f.View.Build(103,800,600);Check(!Tools(),"Compact UI tools stayed open.");
+            f.View.Build(104,1280,720);Check(Tools()==initial,"Temporary tools changed wide UI layout.");f.Unchanged();
+        });
         yield return ("UI workbench: shelf/focus modes only change geometry",()=>{
             using var f=new UiNavigationTests.Fixture(output);float original=f.View.Viewport.Height;
             f.Click(31,610);f.Build();Check(f.View.Viewport.Height>original,"Shelf did not release canvas area.");
@@ -50,7 +59,12 @@ internal static unsafe class UiWorkbenchTests
             byte[] before=File.ReadAllBytes(f.Path);int history=f.Owner.Edit!.State.UndoCount;
             f.View.Apply([Event(f.View,141,1)],[]);f.Build();
             Check(f.View.Items.ToArray().Count(i=>i.Kind==(uint)GuiItemKind.SelectionButton&&i.WidgetHigh==31)==1,"Collapse did not hide descendants.");
-            byte[] query=System.Text.Encoding.UTF8.GetBytes("Needle");var input=Event(f.View,142,1);input.TextLength=(uint)query.Length;f.View.Apply([input],query);f.Build();
+            byte[] query=System.Text.Encoding.UTF8.GetBytes("Needle");
+            ulong generation=f.View.Frame.ViewGeneration;
+            var typing=Event(f.View,142,1,2);typing.TextLength=(uint)query.Length;f.View.Apply([typing],query);f.Build();
+            Check(f.View.Frame.ViewGeneration==generation && f.View.Items.ToArray().Any(i=>i.WidgetHigh==31&&i.WidgetLow==10002),
+                "Typing did not filter in place.");
+            var input=Event(f.View,142,1);input.TextLength=(uint)query.Length;f.View.Apply([input],query);f.Build();
             Check(f.View.Items.ToArray().Count(i=>i.Kind==(uint)GuiItemKind.SelectionButton&&i.WidgetHigh==31)==1&&f.View.Items.ToArray().Any(i=>i.WidgetHigh==31&&i.WidgetLow==10002),"Search failed to reveal collapsed descendant.");
             Check(before.AsSpan().SequenceEqual(File.ReadAllBytes(f.Path))&&f.Owner.Edit.State.UndoCount==history,"Layer view changed content.");
         });

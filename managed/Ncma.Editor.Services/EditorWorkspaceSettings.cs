@@ -8,6 +8,10 @@ public sealed record EditorWorkspaceSettings([property:JsonRequired]int Version,
     [property:JsonRequired]float Right,[property:JsonRequired]float Bottom,[property:JsonRequired]float Assets,
     [property:JsonRequired]float Ai,[property:JsonRequired]bool ShowAi)
 {
+    // Earlier layouts have no grid field. Keep the default layout readable by those editors too.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HideSceneGrid { get; init; }
+
     public static EditorWorkspaceSettings Default=>new(1,.17f,.23f,.28f,.62f,.19f,true);
     public static EditorWorkspaceSettings Validate(EditorWorkspaceSettings s){
         if(s.Version!=1||!float.IsFinite(s.Left+s.Right+s.Bottom+s.Assets+s.Ai)||s.Left is <.12f or >.3f||s.Right is <.16f or >.32f||s.Bottom is <.15f or >.45f||s.Assets is <.35f or >.8f||s.Ai is <.14f or >.28f)throw new ArgumentException("Invalid workspace layout.");return s;
