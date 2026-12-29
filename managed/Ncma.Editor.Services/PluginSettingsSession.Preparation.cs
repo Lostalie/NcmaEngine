@@ -48,7 +48,7 @@ public sealed partial class PluginSettingsSession
 
     public void CancelPreparation()
     {
-        Verify();
+        VerifyOwner();
         PreparationReview = null;
     }
 

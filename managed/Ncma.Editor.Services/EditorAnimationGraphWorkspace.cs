@@ -21,7 +21,7 @@ public sealed class EditorAnimationGraphWorkspace : IDisposable
     private sealed record Approval(AnimationGraphWriteReview Review, long Start);
     private readonly Dictionary<string, RuntimeAssetSnapshot> _pins = [];
     private readonly EditorWorkspace _workspace; private readonly string _root; private readonly Guid _project, _session;
-    private readonly ulong _generation; private readonly TimeProvider _time;
+    private ulong _generation; private readonly TimeProvider _time;
     private readonly Dictionary<Guid, Candidate> _candidates = []; private readonly List<Approval> _approvals = [];
     private readonly HashSet<Guid> _retired = [];
     private AnimationGraphDefinition? _source, _draft, _baseline; private byte[]? _raw; private string? _path;
@@ -208,6 +208,23 @@ public sealed class EditorAnimationGraphWorkspace : IDisposable
     }
     public void Synchronize()
     {
+        var next = _workspace.Stamp;
+        if (!_disposed && next.SessionId == _session && next.Generation != _generation)
+        {
+            if (HasDraft) throw new EditRejectedException("graph_draft_active");
+            ClearProposals();
+            Revoke();
+            Sequences.ResetSource();
+            Skeletons.ResetSource();
+            Reads.ResetSource();
+            _path = null;
+            _raw = null;
+            _source = null;
+            _knownAssets = Assets.Clock.Revision;
+            _content = checked(_content + 1);
+            _generation = next.Generation;
+            return;
+        }
         Verify(); if (_knownAssets == Assets.Clock.Revision) return; if (HasDraft) Cancel(); ClearProposals();
         if(Edit.State.Frozen)return;
         if (_path is not null) {

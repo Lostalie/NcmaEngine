@@ -42,22 +42,47 @@ public sealed partial class PluginSettingsSession
     public string? RecoveryName { get; private set; }
     public bool PendingRestart(string id) => pending.ContainsKey(id);
 
-    public PluginSettingsSession(string file)
+    private readonly AuthoringSession? authoring;
+    private AuthoringStamp authoringStamp;
+    public bool IsSelectionCurrent => authoring == null || authoring.Stamp == authoringStamp;
+
+    public PluginSettingsSession(string file) : this(file, null, default) { }
+
+    internal PluginSettingsSession(string file, AuthoringSession? session, AuthoringStamp stamp)
     {
+        authoring = session;
+        authoringStamp = stamp;
         path = Path.GetFullPath(file);
         snapshot = new(path, scan: false);
         Draft = Saved;
     }
 
-    private void Verify()
+    private void VerifyOwner()
     {
         if (owner != Environment.CurrentManagedThreadId)
             throw new InvalidOperationException("plugin_owner_thread");
     }
 
+    private void Verify()
+    {
+        VerifyOwner();
+        authoring?.RequireCurrent(authoringStamp);
+        authoring?.RequireOffline();
+    }
+
+    private void AdoptSelection(PluginProjectSnapshot published)
+    {
+        if (authoring == null) return;
+        authoring.Adopt(authoringStamp, CookGraph.Hash(published.ProjectBytes));
+        authoringStamp = authoring.Stamp;
+    }
+
     public void Set(string id, bool enabled)
     {
+        Verify();
         CancelReview();
+        if (authoring != null && id == NetworkPackage.Id)
+            throw new InvalidOperationException("请从项目配置与联网试验启停回环，以便同时复核发布配置和共享源码。");
         Draft = Draft.Set(id, enabled);
     }
 
@@ -69,6 +94,7 @@ public sealed partial class PluginSettingsSession
 
     public void Scan()
     {
+        Verify();
         CancelReview();
         if (Draft.RestartRequired) throw new InvalidOperationException("plugin_draft_present");
         Stale = true;
@@ -88,7 +114,7 @@ public sealed partial class PluginSettingsSession
 
     public void CancelReview()
     {
-        Verify();
+        VerifyOwner();
         if (Compiling) throw new InvalidOperationException("plugin_compiler_draining");
         InvalidateReview();
     }
@@ -110,6 +136,7 @@ public sealed partial class PluginSettingsSession
 
     public PluginWriteReview Prepare(bool undo = false)
     {
+        Verify();
         CancelReview();
         if (undo ? !CanUndo : !CanApply) throw new InvalidOperationException("plugin_write_blocked");
         var proposed = Draft;
@@ -196,6 +223,7 @@ public sealed partial class PluginSettingsSession
         prior = approved.Undo ? null : original;
         Build = null;
         Runtime = null;
+        AdoptSelection(published);
         snapshot = published;
         Draft = Saved;
         RecoveryName = null;

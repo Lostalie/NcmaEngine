@@ -81,6 +81,14 @@ internal sealed unsafe partial class EditorPresenter
         _generation=checked(_generation+1);
         return true;
     }
+    private void BeginProjectDialog(ulong id, string title, string status, float width, float height)
+    {
+        // Leave the full menu bar reachable even in a short, restored window.
+        float w=Math.Min(width*.94f,960), h=Math.Clamp(Math.Min(height*.9f,height-54),1,760);
+        Panel(id,title,(width-w)/2,Math.Max(48,(height-h)/2),w,h,status,Visual.Dialog);
+        var panel=_items[^1]; panel.Value=2; _items[^1]=panel;
+    }
+
     private void BuildExtensions(float width,float height,ref ulong label)
     {
         if (!_showExtensions) return;

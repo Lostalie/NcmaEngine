@@ -159,13 +159,13 @@ inline void Header(const NcmaGuiItemV1& item, const std::string& title, const st
 
 // The dialog's own draw list is above the workspaces and below its controls.
 // Clip the backdrop to the outside so the window itself retains full contrast.
-inline void DialogBackdrop() {
+inline void DialogBackdrop(float menuHeight) {
     auto* d=ImGui::GetWindowDrawList();
     const auto a=ImGui::GetWindowPos(), size=ImGui::GetWindowSize(), screen=ImGui::GetIO().DisplaySize;
     const ImVec2 b{a.x+size.x,a.y+size.y};
     constexpr ImU32 shade=IM_COL32(2,9,17,157);
     d->PushClipRectFullScreen();
-    if (a.y>0) d->AddRectFilled({0,0},{screen.x,a.y},shade);
+    if (a.y>menuHeight) d->AddRectFilled({0,menuHeight},{screen.x,a.y},shade);
     if (a.x>0) d->AddRectFilled({0,a.y},{a.x,b.y},shade);
     if (b.y<screen.y) d->AddRectFilled({0,b.y},screen,shade);
     if (b.x<screen.x) d->AddRectFilled({b.x,a.y},{screen.x,b.y},shade);

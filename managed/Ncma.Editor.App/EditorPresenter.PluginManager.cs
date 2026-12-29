@@ -61,6 +61,7 @@ internal sealed unsafe partial class EditorPresenter
         {
             _pluginProblem = "";
             _localNotice = "";
+            if (_authoring != null && action.Kind is not ("extensions_plugins_close" or "extensions_plugins_reset")) _authoring.RequireCurrent(_authoring.Stamp);
             HandlePluginAction(action, value);
         }
         catch (Exception e) when (e is IOException or ArgumentException or InvalidDataException or
@@ -137,6 +138,11 @@ internal sealed unsafe partial class EditorPresenter
                 _showExtensions = _pluginManagerOpen = true;
                 _activeMenu = -1;
                 _toolsOverlay = _showPreferences = false;
+                if (_authoring != null && (session == null || !session.IsSelectionCurrent && !UnsavedPlugins))
+                {
+                    _pluginSession = _authoring.OpenPlugins(_authoring.Stamp);
+                    _pluginProfileIndex = Math.Max(0, _pluginSession.Saved.Profiles.Select(p=>p.ProfileId).ToList().IndexOf(_authoring.Profile.ProfileId));
+                }
                 break;
             case "extensions_plugins_close":
                 _showExtensions = _pluginManagerOpen = false;
@@ -145,13 +151,15 @@ internal sealed unsafe partial class EditorPresenter
                 break;
             case "extensions_plugins_pick":
                 if (_pluginDraft is { RestartRequired: true } || session?.LocalReview is not null) break;
-                string? file = filePicker?.Invoke(LocalFileKind.OpenAuthoringProject);
+                string? file = _authoring?.FilePath ?? filePicker?.Invoke(LocalFileKind.OpenAuthoringProject);
                 if (file is null) break;
                 workspace.Owner.Workflows?.SelectPluginProject(null);
                 session?.CancelReview();
                 _pluginSession = null;
-                _pluginSession = new(file);
-                _pluginProfileIndex = _pluginTab = _pluginIndex = _pluginDetailPage = 0;
+                _pluginSession = _authoring == null ? new(file) : _authoring.OpenPlugins(_authoring.Stamp);
+                _pluginTab = _pluginIndex = _pluginDetailPage = 0;
+                _pluginProfileIndex = Math.Max(0, _pluginSession.Saved.Profiles.Select(p=>p.ProfileId).ToList()
+                    .IndexOf(_authoring?.Profile.ProfileId ?? ""));
                 break;
             case "extensions_plugins_template":
                 if (_page?.Play is not null) break;
@@ -255,11 +263,12 @@ internal sealed unsafe partial class EditorPresenter
                 _localNotice = $"已登记 {selected.PluginId}，默认关闭。备份：{selected.BackupFile}";
                 break;
             case "extensions_plugins_restart_profile":
-                if (action.Index >= 0 && action.Index < session!.Saved.Profiles.Length)
+                if (_authoring == null && action.Index >= 0 && action.Index < session!.Saved.Profiles.Length)
                     _pluginProfileIndex = action.Index;
                 break;
             case "extensions_plugins_restart_plan":
-                if (_page?.Play is null && action.Index >= 0 && action.Index < session!.Saved.Profiles.Length)
+                if (_page?.Play is null && action.Index >= 0 && action.Index < session!.Saved.Profiles.Length &&
+                    (_authoring == null || session.Saved.Profiles[action.Index].ProfileId == _authoring.Profile.ProfileId))
                     session.ReviewRestart(session.Saved.Profiles[action.Index].ProfileId);
                 break;
             case "extensions_plugins_restart_cancel":
@@ -436,15 +445,13 @@ internal sealed unsafe partial class EditorPresenter
             => AddStyled(GuiItemKind.Button, 87, key, title, new("extensions_plugins_" + intent,
                 Index: index, Operation: draft), enabled: enabled, visual: style);
 
-        float w = Math.Min(width * .94f, 960), h = Math.Min(height * .90f, 760);
-        Panel(431, "插件管理器", (width-w)/2, (height-h)/2, w, h, "作者项目  /  v2", Visual.Dialog);
-        var panel = _items[^1]; panel.Value = 2; _items[^1] = panel;
-        Button(2, "选择项目…", "pick", enabled: _pluginReview is null && _pluginSession?.LocalReview is null &&
+        BeginProjectDialog(431, "插件管理器", "作者项目  /  v2", width, height);
+        Button(2, _authoring == null ? "选择项目…" : "重新读取当前项目", "pick", enabled: _pluginReview is null && _pluginSession?.LocalReview is null &&
             _pluginSession?.PreparationReview is null && _pluginSession?.ValidationReview is null &&
             _pluginSession?.InstallationReview is null &&
             _pluginSession?.SelectionReview is null && _pluginSession?.RestartReview is null &&
             _pluginSession?.CompilationReview is null && _pluginSession?.Compiling != true &&
-            filePicker is not null && draft?.RestartRequired != true, style: Visual.Primary);
+            (_authoring != null || filePicker is not null) && draft?.RestartRequired != true, style: Visual.Primary);
         Line(); Button(3, "撤销全部草稿", "reset", enabled: _pluginReview is null && draft?.RestartRequired == true);
         Line(); Button(4, "关闭", "close", enabled: _pluginSession?.Compiling != true);
         if (_pluginProblem.Length != 0) Note(ref label, BoundMessage(_pluginProblem, 460), Visual.Error);
@@ -458,7 +465,13 @@ internal sealed unsafe partial class EditorPresenter
         }
         var session = _pluginSession!;
         Note(ref label, $"{BoundMessage(draft.Name, 80)}   ·   {draft.Saved.Length} 个插件   ·   {draft.Profiles.Length} 份发布配置", Visual.Heading);
-        if (session.Stale) Note(ref label, "输入已失效，请放弃草稿后重新扫描。若替换失败，请先核对设置目录中的备份。", Visual.Error);
+        if (_authoring != null)
+        {
+            Note(ref label, BoundMessage(_authoring.Profile.ProfileId + "    ·    " + SavedState() + "    ·    " + _authoring.Root,780));
+            if (draft.Saved.Any(p => p.Manifest.Id == NetworkPluginId))
+                Note(ref label, "game.network 的启停和运行请打开 项目 → 项目配置与联网试验。", Visual.Muted);
+        }
+        if (session.Stale || !session.IsSelectionCurrent) Note(ref label, "输入已失效，请放弃草稿后重新扫描。若替换失败，请先核对设置目录中的备份。", Visual.Error);
         if (session.RecoveryName is { } backup)
             Note(ref label, $"请检查备份和暂存文件：{backup}，未自动重试。", Visual.Warning);
         if (session.AttemptedPreparation is { } failed)
@@ -713,8 +726,8 @@ internal sealed unsafe partial class EditorPresenter
                 _pluginProfileIndex = Math.Clamp(_pluginProfileIndex, 0, draft.Profiles.Length - 1);
                 var profile = draft.Profiles[_pluginProfileIndex];
                 Note(ref label, $"启动配置  {profile.ProfileId}    ·    {_pluginProfileIndex + 1}/{draft.Profiles.Length}");
-                Button(53, "上一配置", "restart_profile", _pluginProfileIndex - 1, _pluginProfileIndex > 0);
-                Line(); Button(54, "下一配置", "restart_profile", _pluginProfileIndex + 1, _pluginProfileIndex + 1 < draft.Profiles.Length);
+                Button(53, "上一配置", "restart_profile", _pluginProfileIndex - 1, _authoring == null && _pluginProfileIndex > 0);
+                Line(); Button(54, "下一配置", "restart_profile", _pluginProfileIndex + 1, _authoring == null && _pluginProfileIndex + 1 < draft.Profiles.Length);
                 Line(); Button(55, "重启前复核", "restart_plan", _pluginProfileIndex, ready && draft.IsConsistent);
                 if (!draft.IsConsistent) Note(ref label, "请先扫描引用并解决冲突。");
             }

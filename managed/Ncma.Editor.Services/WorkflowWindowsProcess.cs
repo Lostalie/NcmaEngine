@@ -62,6 +62,9 @@ internal sealed class WorkflowWindowsProcess
     internal void StartExport(Ncma.Export.GameSdkCommand command)
         => StartCore(command.Executable, command.Line, command.EnvironmentBlock, command.Work, false);
 
+    internal void StartBehaviour(BehaviourCompilerCommand compiler)
+        => StartCore(compiler.Executable, compiler.CommandLine, compiler.EnvironmentBlock, compiler.OutputDirectory, false);
+
     internal void StartCompiler(PluginCompilerCommand compiler)
         => StartCore(compiler.Executable, compiler.CommandLine, compiler.EnvironmentBlock, compiler.OutputDirectory, false);
 

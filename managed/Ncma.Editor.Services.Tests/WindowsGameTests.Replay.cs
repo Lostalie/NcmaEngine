@@ -113,6 +113,7 @@ internal static partial class WindowsGameTests
         JsonSerializer.Serialize(output, evidence);
         Console.WriteLine($"  {name} {report.Reason} {observed.FailureStage} {observed.FailureSite}; frame={frame} tick={report.Tick} pause={paused}/{resumed} mute={muted}/{unmuted} hits={observed.LandedHits} total={totalHits} cues={observed.CuesPlayed} saves={observed.SavesCommitted}");
         Check(report.ExitCode == 0 && report.Tick >= 155 && report.Fault is null && report.ShutdownErrors.Length == 0 &&
+            observed.Dx11DebugLayerEnabled == true && observed.NativeFailureCode is null &&
             report.ValidationErrors == 0 && report.ValidationWarnings == 0, "replay host");
         Check(paused && resumed && muted && unmuted && pixels.Count == 3 &&
             pixels.Distinct().Count() > 1, "pause, mute or image change");
@@ -138,17 +139,17 @@ internal static partial class WindowsGameTests
     // A shipping apphost has exactly one session per PID/start time. This test
     // host has two. Consume each successful ready signal into its own evidence
     // file before the next run, without changing the shipping create-new rule.
-    private static void ArchiveReplayNotice(GameLaunch game, PlayerReport report, string probe, string name)
+    private static void ArchiveReplayNotice(GameLaunch game, PlayerReport report, string probe, string name, string slot = "game")
     {
         using var process = System.Diagnostics.Process.GetCurrentProcess();
         var id = game.Content.Identity;
-        string logs = Path.Combine(probe, "NcmaGames", id.ProjectId.ToString("N"), "game", "Logs");
-        Check(id.DataSlot == "game" && (name is "replay" or "reentry") &&
+        string logs = Path.Combine(probe, "NcmaGames", id.ProjectId.ToString("N"), slot, "Logs");
+        Check(id.DataSlot == slot && (slot is "game" or "demo") && (name is "replay" or "reentry") &&
             Path.GetDirectoryName(game.Options.Report) == logs, "isolated replay logs");
         var expected = new GameReady(process.Id, process.StartTime.ToFileTimeUtc(), id.PlanHash,
             report.SessionId, 0, 0, Path.GetFileName(game.Options.Report));
         string source = Path.Combine(logs, expected.Name);
-        string archive = Path.Combine(probe, name + "-ready.json");
+        string archive = Path.Combine(probe, (slot == "game" ? "" : "demo-") + name + "-ready.json");
         byte[] bytes;
         using (var pins = new WorkflowPhysicalPins())
             bytes = WindowsGameSdk.Read(pins, source, 8192);
@@ -161,7 +162,7 @@ internal static partial class WindowsGameTests
         archived.File(archive, CookGraph.Hash(bytes), bytes.Length);
     }
 
-    private static void SaveFrame(string path, int width, int height, byte[] rgba)
+    internal static void SaveFrame(string path, int width, int height, byte[] rgba)
     {
         // Top-down 32-bit BMP from the test framebuffer (no desktop capture).
         using var writer = new BinaryWriter(File.Open(path, FileMode.CreateNew, FileAccess.Write, FileShare.None));

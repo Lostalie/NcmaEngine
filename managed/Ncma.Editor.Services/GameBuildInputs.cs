@@ -69,7 +69,9 @@ internal sealed class GameBuildInputs : IDisposable
         if (host)
         {
             Set("UseAppHost", "true");
-            Set("DefineConstants", "NCMA_SHIPPING");
+            // All exported hosts have the sealed shipping entry, including internal
+            // probes. Only a distributable profile targets machines without Graphics Tools.
+            Set("DefineConstants", p.Distributable ? "NCMA_SHIPPING;NCMA_DISTRIBUTABLE" : "NCMA_SHIPPING");
             Set("GenerateAssemblyProductAttribute", "false");
             Set("PublishSingleFile", "false");
             Set("PublishTrimmed", "false");

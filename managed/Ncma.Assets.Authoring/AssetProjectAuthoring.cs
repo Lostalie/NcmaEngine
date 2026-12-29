@@ -82,7 +82,7 @@ public sealed class AssetProjectAuthoring : IDisposable
             foreach (string entry in Directory.EnumerateFileSystemEntries(directory))
             {
                 if (++entries > AssetCatalogScanner.MaxEntries) throw new ArgumentException("Asset recovery scan exceeds budget.");
-                string relative = Path.GetRelativePath(_paths.Root, entry).Replace('\\', '/');
+                string relative = _paths.Sources.Logical(entry);
                 _paths.Resolve(relative);
                 if (Directory.Exists(entry)) queue.Enqueue(relative + "/.probe");
                 else if (relative.EndsWith(".ncmeta.journal", StringComparison.Ordinal)) journals.Add(relative);

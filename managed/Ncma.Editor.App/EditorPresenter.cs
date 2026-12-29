@@ -175,6 +175,7 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
     {
         workspace.Owner.WorkflowJobs?.Pump(); // independent of panel visibility; no automatic launch/close
         _pluginSession?.PumpCompilation();
+        PollBehaviourBuild();
         if (!_preferencesLoaded) {
             _pendingPreferences=preferences?.Current;
             if(_pendingPreferences is not null) {if(!workspaceStyle)_path=_pendingPreferences.LastScenePath;_fbxPath=_pendingPreferences.LastFbxPath;}
@@ -485,7 +486,7 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
                     throw new ArgumentException("Invalid GUI event.");
                 string text = new UTF8Encoding(false, true).GetString(output.Slice((int)e.TextOffset, (int)e.TextLength));
                 var stamp = _page.Stamp;
-                if (workspaceStyle && (MenuBlocks(e) || ApplyWorkspaceDialog(action, e))) continue;
+                if (workspaceStyle && (MenuBlocks(e) || ApplyWorkspaceDialog(action, e, text))) continue;
                 if(GuardUiDraft(action,e,text))continue;
                 if (workspaceStyle && RouteMenu(action,e)) continue;
                 if (_graphMode && _graphAuthor?.HasDraft == true &&
@@ -681,6 +682,13 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
                         if (!_reviewedProposal) throw new EditRejectedException("proposal_review_required");
                         _authorizationController.Approve(_authorization!,action.Object,action.Field,_allowAgentHistory,
                             Guid.TryParse(_agentDeleteConfirmation,out Guid deletion) ? deletion : null); _reviewedProposal = false; break;
+                    case "script_open": OpenBehaviours(false); break;
+                    case "restart" when _behaviours != null:
+                        workspace.PlayControl(stamp, "stop");
+                        OpenBehaviours(true);
+                        break;
+                    case "start" when UsesLoopback: OpenProfiles(); break;
+                    case "start" when _behaviours != null: OpenBehaviours(true); break;
                     default: workspace.PlayControl(stamp, action.Kind); break;
                 }
                 if(workspaceStyle&&e.WidgetHigh==25){_activeMenu=-1;_generation=checked(_generation+1);}

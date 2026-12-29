@@ -52,6 +52,7 @@ public sealed unsafe partial class RendererSession : IDisposable
     public ulong SubmitCalls { get; private set; }
     public ulong CopiedBytes { get; private set; }
     public double LastEncodeMilliseconds { get; private set; }
+    public bool Dx11DebugLayerEnabled { get; }
     public RenderCapabilities Capabilities { get; } = RenderCapabilities.ReferenceDx11;
     public RendererSession(PluginModule module, PlatformWindow window, uint width, uint height, bool validation = true, bool vsync = false, uint backend = 1, bool pureUi = false)
     {
@@ -83,6 +84,8 @@ public sealed unsafe partial class RendererSession : IDisposable
                 }catch{ }
                 throw;
             }
+            // The native create contract rejects an unavailable requested layer.
+            Dx11DebugLayerEnabled = desc.Validation != 0;
             _handle = handle;
         } catch { _platformLease?.Dispose(); _lease.Dispose(); throw; }
     }

@@ -43,14 +43,14 @@ public sealed class AssetChangeQueue : IDisposable
         ArgumentNullException.ThrowIfNull(paths);
         // Reject pre-existing links/journals before enabling notifications; later intents are revalidated by the owner.
         _ = new AssetCatalogScanner(paths).Scan();
-        string root = Path.Combine(paths.Root, "assets");
+        string root = paths.Sources.DirectoryPath;
         lock (_gate)
         {
             if (_closed || _watcher is not null) throw new InvalidOperationException("Watcher already started or closed.");
             var watcher = new FileSystemWatcher(root) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite };
             void Event(string full, string kind)
             {
-                try { Observe(Path.GetRelativePath(paths.Root, full).Replace('\\', '/'), kind); }
+                try { Observe(paths.Sources.Logical(full), kind); }
                 catch (ArgumentException) { lock (_gate) if (!_closed) _overflow = true; }
             }
             watcher.Created += (_, e) => Event(e.FullPath, "created");

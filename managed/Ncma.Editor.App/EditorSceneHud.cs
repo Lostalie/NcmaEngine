@@ -27,6 +27,7 @@ internal sealed unsafe partial class CandidatePresentation
     private ReadOnlySpan<InputEvent> WindowEvents => _verificationWindowEvents is { } input ? input : _window!.Events;
     // Test-only input seam feeds the ordinary accumulator and SubmitInput pipeline. It cannot grant
     // routes or execute callbacks; actual GUI, scene/HUD rendering and gameplay still run normally.
+    internal WindowState VerificationWindowState => _state;
     internal void SetWindowInputForVerification(WindowState state, ReadOnlySpan<InputEvent> events)
     { _input.Update(state,events); _state=state; _verificationWindowEvents=events.ToArray(); }
     private SceneUiPresentation? ActiveSceneHud => !_hudReady?null:_editor?.Play is not null && uiActions is not null ? _playHud : _sceneHud;

@@ -17,6 +17,12 @@ public sealed partial class GameExportWorkspace
     private void RequireIdle()
     {
         Verify();
+        RequireNoOperations();
+    }
+
+    private void RequireNoOperations()
+    {
+        if (owner != Environment.CurrentManagedThreadId) throw new InvalidOperationException("export_owner_thread");
         if (lastBuild is { Result.IsCompleted: false } || switched is { IsCompleted: false } || archived is { IsCompleted: false })
             throw new InvalidOperationException("export_in_progress");
     }

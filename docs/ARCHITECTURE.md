@@ -4,7 +4,7 @@
 
 [从启动看全局](#从启动看全局) · [场景的一生](#场景的一生) · [一次固定步](#一次固定步) · [内容与画面](#内容与画面) · [工具与权限](#工具与权限) · [工程边界](#工程边界) · [插件与发布](#插件与发布) · [改动入口](#改动入口)
 
-本文按 2026-12-28 工作树说明实际结构。标有 **M9 设计** 的段落描述已确定的目标。阶段进度见[开发路线图](ROADMAP.md)，旧版说明与历次迁移见[架构历史](ARCHITECTURE_HISTORY.md)。
+本文保留 M9 设计与 2026-12-29 确认的[计算内核与项目插件定义](#底层插件与开发层插件)。M10 的窗口、运行授权和发布路径见[项目工作区](#m10-项目工作区)。阶段进度见[开发路线图](ROADMAP.md)，旧版说明与历次迁移见[架构历史](ARCHITECTURE_HISTORY.md)。
 
 ## 从启动看全局
 
@@ -16,7 +16,7 @@ NcmaEngine 是面向动作游戏与交互内容制作的 C# 引擎。编辑器�
 | [图形 Player](../managed/Ncma.Player.App/PlayerRunner.cs) · `NcmaPlayer.exe` | 读取项目、校验场景与脚本，准备资源、图形和所需物理服务 | 独立游戏会话与呈现资源，不持有编辑工作区和 Undo |
 | [无窗口 Player](../managed/Ncma.Player.App/PlayerOptions.cs) · `--headless` | 同一程序采用 Null 模式，指定步数，仍检查模拟需要的资源 | 按指定次数推进固定步，不绘制、不派发帧级 `OnUpdate` |
 
-**当前 Player 用于开发验证。** 启动需要 `--project`，未指定 `--report` 时自动生成报告路径。运行时间预算默认 120 秒，最多 3,600 秒。玩家双击 EXE 后持续游玩的入口属于 M9。
+**开发验证 Player** 启动需要 `--project`，未指定 `--report` 时自动生成报告路径。运行时间预算默认 120 秒，最多 3,600 秒。M9 的[独立游戏成品](M9_WINDOWS.md)采用无参入口，可以双击 EXE 持续游玩。
 
 ### 状态归谁管理
 
@@ -65,7 +65,7 @@ flowchart TB
 | 数据 | 保存位置和有效期 |
 | --- | --- |
 | 游戏与资产身份 | `ProjectId` 和持久 UUID 用于跨文件、跨会话定位，受控资产另核对代次和摘要 |
-| 作者文件 | 项目 `.ncmaproject` v1、场景 [`.ncmascene` JSON v1](../managed/Ncma.Scene/SceneDocumentCodec.cs)、界面 [`.ncmaui` v1](../managed/Ncma.Ui/UiCodec.cs)、动画图 [`.ncmaanim` v5](../managed/Ncma.Animation/Graph/AnimationGraphCodec.cs)、蒙太奇 [`.ncmamontage` v1](../managed/Ncma.Animation/Montage/AnimationMontageCodec.cs) |
+| 作者文件 | [项目入口](../managed/Ncma.Editor.App/EditorProject.cs)支持 `.ncmaproject` v1 和 v2、场景 [`.ncmascene` JSON v1](../managed/Ncma.Scene/SceneDocumentCodec.cs)、界面 [`.ncmaui` v1](../managed/Ncma.Ui/UiCodec.cs)、动画图 [`.ncmaanim` v5](../managed/Ncma.Animation/Graph/AnimationGraphCodec.cs)、蒙太奇 [`.ncmamontage` v1](../managed/Ncma.Animation/Montage/AnimationMontageCodec.cs) |
 | 运行引用 | [Entity](../managed/Ncma.Runtime/Entity.cs) 由 World 身份、槽位和代次组成。删除复用或更换实例后，必须凭 UUID 重新解析。实体句柄、GPU 句柄和撤销栈不写入场景 |
 
 场景对象是扁平列表。对象可以为空，Transform 按需添加。骨骼、动画图与 UI 各有内部结构，均不引入场景变换继承或递归删除。旧 `.ncscene` 不再读取、转换或保存。
@@ -142,7 +142,7 @@ flowchart TB
 | [AI 提案](M8_3_DOMAIN_PROPOSALS.md) | [可选编辑器模块](../managed/Ncma.Editor.Modules/DomainModuleBridge.cs) 发送获批的有界观察，接收结构化提案。C# 预检内容并呈现差异 | [确认执行](../managed/Ncma.Editor.Services/EditorDomainProposals.Execution.cs)前复核项目、会话、修订、权限和时效。模型无权自批 |
 | 构建与扩展 | [来源捕获](../managed/Ncma.Extensions.Hosting/ExtensionSourceCapture.cs) 固定已审阅的文件，[工作流](../managed/Ncma.Editor.Services/EditorWorkflows.cs) 关联计划、审批、作业与回执 | 从捕获副本构建。审阅、编译、安装、重启与发布各有边界。撤销场景修改不能撤销外部进程和安装 |
 
-[DeepSeek 适配器](../managed/Ncma.AI/DeepSeekChatAdapter.cs) 在 C# 侧。[gRPC 工具进程](../managed/Ncma.Modules.Grpc/LocalWorkerHost.cs) 是独立可选链路，工具调用通过不代表模型完成了编辑。默认产品不要求 Python。用户级连接设置、会话凭据与项目数据隔离，密钥不入包。游戏联网保留为[独立服务方向](NETWORKING.md)，不向 GameObject 添加复制标记或 RPC。
+[DeepSeek 适配器](../managed/Ncma.AI/DeepSeekChatAdapter.cs) 在 C# 侧。[gRPC 工具进程](../managed/Ncma.Modules.Grpc/LocalWorkerHost.cs) 是独立可选链路，工具调用通过不代表模型完成了编辑。默认产品不要求 Python。用户级连接设置、会话凭据与项目数据隔离，密钥不入包。[游戏联网](NETWORKING.md)由可选的开发层插件组织传输、会话与同步。GameObject 保持本地语义。
 
 ## 工程边界
 
@@ -172,6 +172,8 @@ flowchart TB
 
 ### 原生插件
 
+这里的“原生插件”沿用工程中的库与加载器命名。窗口和 GUI 等平台适配模块也可能以 DLL 交付。只有承担高性能计算任务的内部模块才称为[底层插件](#底层插件与开发层插件)。
+
 [CMake 构建目标](../CMakeLists.txt) 和[候选包脚本](../scripts/Package-M2_7.ps1) 分别回答“能构建哪些原生模块”和“给哪个产品放入哪些文件”。[PluginLoader](../managed/Ncma.Interop/PluginLoader.cs) 负责相应插件的装载与检查。跨语言调用使用有版本号的 C 二进制接口（ABI）、固定布局的值、容量受限的批量缓冲与不透明句柄。宿主约定谁分配、何时释放、在哪个线程关闭。CLR 对象、STL 容器和 C++ 异常不跨边界。
 
 | 原生目标 | 作用 | 所有权边界 |
@@ -195,6 +197,43 @@ flowchart TB
 本例来自源码 `AA94CB3F…`、捕获 `ad931437…` 的候选。可在该捕获的 `source/out/verification/m2-7/Release/packages.json` 找到两个包的位置。按各包 `deployment-manifest.json` 的 `files` 逐项核对大小和哈希，不计清单自身，不含压缩效果。这里只说明当次包内文件，运行时是否加载需另验。
 
 ## 插件与发布
+
+### 底层插件与开发层插件
+
+**“底层插件”是引擎内部高性能计算内核的工程称呼。** 它负责用更低的时间和资源成本完成一批计算。引擎决定何时调用、如何绑定和释放。项目作者只管理开发层插件，内核没有独立的项目插件身份。
+
+| 判断项 | 底层插件（计算内核） | 开发层插件（项目插件） |
+| --- | --- | --- |
+| 解决的问题 | 一批计算怎样高效完成 | 项目要增加哪些可选功能 |
+| 谁管理 | 引擎的构建系统与相应运行模块 | 开发者通过项目插件管理器登记、选择、审阅和启停 |
+| 配置与交付 | 内核本身不登记 `.ncplugin`，不提供项目级安装或开关。可以静态链接、独立编译或共享原生库 | `.ncplugin` 声明功能、依赖与贡献的模块，`Settings/Plugins.json` 和 `.ncexport` 管理项目选择与发布范围 |
+| 数据与执行 | 接收有界输入，执行批量计算，返回结果。可持有专用求解器、缓冲或设备句柄 | C# 模块持有玩法规则、会话和编辑命令。组件由 World 持有，文档由既有编辑事务提交 |
+| 验证重点 | 结果正确性、耗时、分配、数据复制量和跨语言调用次数 | 依赖、授权、禁用影响、独立运行、恢复与实际入包情况 |
+
+**判断方法。** “项目是否需要联网”由开发者决定。“一批骨骼姿态如何混合得更快”由引擎决定。必需能力同样可以使用计算内核。可选功能也可以完全由托管模块实现。
+
+#### 内核的调用边界
+
+1. C# 负责规则、调度和结果提交。运行模块初始化时绑定强类型接口，原生内核通过版本化 C ABI 校验布局、容量和能力。固定步和逐项循环不查询插件管理器。
+2. 只传计算需要的数据。以[姿态混合](../managed/Ncma.Animation.Native/PoseKernel.Blend.cs)为例，动画系统确定输入姿态与权重，内核批量输出局部姿态和模型矩阵。动画状态机、事件和游戏规则仍由托管侧管理。
+3. 优化前后使用相同输入和精度约束比较结果，计入整理数据、跨边界传输和回收的成本。接口、DLL 或原生代码本身不足以证明性能收益。
+
+#### 如何理解现有清单
+
+- **功能和实现分开。** [Box2D](../engine/assets/examples/export/Solvers/Plugins/Box2D/Box2D.ncplugin)与 [Jolt](../engine/assets/examples/export/Solvers/Plugins/Jolt/Jolt.ncplugin) 清单描述可选物理能力，共用 `ncma.physics` 构建单元。[物理服务](../managed/Ncma.Physics/PhysicsService.cs)管理求解器。选择一种物理能力不需要再为求解内核安装插件。
+- **一个插件可以有多个模块。** [战斗示例](../engine/assets/examples/export/Island/Plugins/Combat/Combat.ncplugin)同时声明运行与编辑模块。[联网示例](NETWORKING.md#配置与依赖)将传输、会话和同步组织在同一个开发层插件中。常规收发与连接管理属于联网功能。只有确需加速的批量计算才考虑交给内核。
+- **保持格式兼容。** [PluginSource 与 ModuleScope](../managed/Ncma.Export/Manifests.cs)分别表示来源和模块作用域。`Developer`、`nativeAbi` 和 [L1～L3](M9_IMPLEMENTATION_PLAN.md#22-迁移等级与可验证状态)都不定义内核身份。沿用 [v2 清单](../managed/Ncma.Export/PluginReader.cs)，不增加 `layer` 字段。内核依赖可在构建诊断中展示，无需项目作者单独管理。
+
+[M10 实施计划](M10_IMPLEMENTATION_PLAN.md#插件分层与联网)列出项目插件的操作和验收边界。
+
+### M10 项目工作区
+
+- **项目身份。** [创建事务](../managed/Ncma.Editor.Services/ProjectCreation.cs)先预览，再在同卷暂存，检查清单、实际 Release 配置和输入后才发布。v1 沿用 `ProjectContext`。v2 由每个窗口自己的 [AuthoringSession](../managed/Ncma.Editor.Services/AuthoringSession.cs)记录项目 ID、根目录和文件身份、窗口、代次、配置与场景。打开时不执行项目脚本。
+- **编辑和运行。** 场景、UI、动画图和插件各自持有草稿与历史。[C# 面板](../managed/Ncma.Editor.Services/BehaviourWorkspace.cs)分开审核离线准备、编译和执行。绑定时从可移植 PDB 的源文档及程序集元数据匹配类型，不运行构造函数。只有本次执行授权才能加载已核验的内存镜像。停止或完成受审写回后释放可执行脚本，关闭失败仍由原宿主负责重试。
+- **开发层联网。** [回环插件](NETWORKING.md)在开发宿主中对两个独立实例执行输入和快照同步。每个实例使用自己的 World 和调度器。消息、端点和句柄不会写入场景。插件发现与依赖解析在固定步之外完成。
+- **多配置和恢复。** [变更审阅](../managed/Ncma.Editor.Services/ProjectChanges.cs)用内存文档预览新配置和依赖差异，按已核实的路径和文件身份切换。重启后[恢复操作](../managed/Ncma.Editor.Services/ProjectRecovery.cs)复核记录、原文件与候选内容。正式版和试玩版共享脚本与项目 ID，分别限定入口、资源和存档槽，沿用 [M9 发布事务](M9_WINDOWS.md#从作者项目到成品)。
+
+### 项目与装配现状
 
 **G V2.1 · M9.1-E 插件审阅。** 项目决定游戏身份，插件描述可选能力，模块执行具体工作，发布配置选择同一游戏的交付变体。作者侧 [Ncma.Export](../managed/Ncma.Export/AuthoringProject.cs) 负责 v2 项目、插件选择和发布配置的只读预检，[示例与字段表](M9_IMPLEMENTATION_PLAN.md#m91-a-首轮任务)说明与 v1 的区别。[PluginAnalysis](../managed/Ncma.Export/PluginAnalysis.cs) 按配置求解依赖、报告禁用影响和未核实领域。[RuntimeBuildGraph](../managed/Ncma.Export/RuntimeBuildGraph.cs) 按配置核对生成模块、组件契约与场景脚本，单独编译 ECS 调度图。[RuntimePluginSession](../managed/Ncma.Export/RuntimePluginSession.cs) 持有固定脚本租约与 Play，停用时先撤权、排空再逆序关闭。独立的 [Ncma.Export.Physics](../managed/Ncma.Export.Physics/PhysicsPreview.cs) 按配置绑定 Box2D、Jolt 或两者，固定步在 Play 预检后调用数值模块。无物理时不创建该服务；单一求解器仍共用原生 DLL。[Ncma.Export.Rendering](../managed/Ncma.Export.Rendering/RenderPreview.cs) 将纯 2D 与 3D + HUD 绑定到不同设备模式。纯 2D 直接提交 UI，3D 按场景准备 PBR、阴影、环境、后处理及姿态依赖，再叠加被动 HUD。两条路径共用 DX11 库，区分计划变体与实际绘制次数。当前 Player 不依赖导出器。
 
@@ -222,7 +261,7 @@ flowchart TB
 
 ### 怎样判断要不要做成插件
 
-先问项目能否关闭它，再看调用频率和处理的数据量。项目身份、事务、调度和最小宿主始终保留。可选功能由管理器处理版本、授权、依赖和启停。逐帧渲染、物理步进或大量资源处理，即使每帧只调用一次，也由启动时绑定的执行模块直接完成。
+先问开发者是否需要选择一项功能，再单独判断其中的计算是否值得交给内核。项目身份、事务、调度和最小宿主始终保留。可选功能由管理器处理版本、授权、依赖和启停。逐帧渲染、物理步进或大量资源处理，即使每帧只调用一次，也由启动时绑定的执行模块直接完成。
 
 ### 做一个可选战斗功能时
 

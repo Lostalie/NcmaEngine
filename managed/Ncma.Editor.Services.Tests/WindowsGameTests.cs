@@ -22,7 +22,8 @@ internal static partial class WindowsGameTests
     internal static int Run(string[] args)
     {
         if (args.Length != 9 || args[3] is not ("FrameworkDependent" or "SelfContained") ||
-            args[4] is not ("Flat" or "FlatBox" or "Action" or "ActionBoth")) return 2;
+            (args[2] == "--m10-game-tests" ? args[4] != "Starter" :
+                args[4] is not ("Flat" or "FlatBox" or "Action" or "ActionBoth"))) return 2;
         string repo = Path.GetFullPath(args[0]), mode = args[3], sample = args[4];
         bool soak = args[2] == "--windows-game-soak";
         bool refusals = args[2] == "--windows-game-refusals";
@@ -36,7 +37,7 @@ internal static partial class WindowsGameTests
         string? feed = args[8] == "cache" ? null : Path.GetFullPath(args[8]);
         bool flat = sample.StartsWith("Flat", StringComparison.Ordinal);
         bool box = sample is "FlatBox" or "ActionBoth";
-        return CaseHarness.Run("M9 " + mode + " " + sample, Cases());
+        return CaseHarness.Run((sample == "Starter" ? "M10 " : "M9 ") + mode + " " + sample, Cases());
         IEnumerable<(string, Action)> Cases()
         {
             yield return ("capture approved player SDK and validate entry inventory", () =>
@@ -46,6 +47,15 @@ internal static partial class WindowsGameTests
                 Console.WriteLine("SDK: " + hash);
                 Check(hash == CookGraph.Hash(File.ReadAllBytes(Path.Combine(kit, WindowsGameSdk.Index))), "kit digest");
             });
+            if (sample == "Starter")
+            {
+                yield return ("A07 + A08 from an empty folder to two independent Windows products, ZIP, movement, recovery",
+                    () => M10Products(dir,mode,new(kit,feed)));
+                if (mode == "FrameworkDependent")
+                    yield return ("A03, A04, A06, A07 from New Project to both ZIPs via editor control events",
+                        () => WorkspaceStyleTests.AuthoringMenus(dir,kit));
+                yield break;
+            }
             if (refusals)
             {
                 yield return ("reject dynamic VC runtime before creating an SDK", () =>

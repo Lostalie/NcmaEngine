@@ -16,9 +16,12 @@ internal sealed class PluginCompilerEnvironment : IDisposable
     internal string Stamp { get; }
 
     internal PluginCompilerEnvironment(PluginPreparationReview preparation)
+        : this(preparation.Sdk, preparation.ToolStamp) { }
+
+    internal PluginCompilerEnvironment(string sdk, string toolStamp)
     {
         string root = PluginOfflinePack.InstalledRoot;
-        string bin = Path.Combine(root, "sdk", preparation.Sdk, "Roslyn", "bincore");
+        string bin = Path.Combine(root, "sdk", sdk, "Roslyn", "bincore");
         Compiler = Path.Combine(bin, "csc.dll");
         resolverRoot = Path.Combine(root, "host", "fxr");
         try
@@ -42,7 +45,7 @@ internal sealed class PluginCompilerEnvironment : IDisposable
             var host = Hold(Path.Combine(resolverRoot, resolver));
             if (!host.CopyFiles().Any(f => f.Path == "hostfxr.dll"))
                 throw new InvalidOperationException("plugin_compiler_resolver_missing");
-            Stamp = WorkflowEvidenceRules.Digest(new { preparation.ToolStamp, Compiler, Runtime, resolver,
+            Stamp = WorkflowEvidenceRules.Digest(new { ToolStamp = toolStamp, Compiler, Runtime, resolver,
                 compilerTree = roslyn.PhysicalStamp(), runtimeTree = runtime.PhysicalStamp(), hostTree = host.PhysicalStamp() });
             RequireCurrent();
         }

@@ -7,8 +7,7 @@
     "perConfiguration": 24,
     "startAfter": "F main runs are terminal and their results are recorded; do not require an all-pass result before starting this separately reported group.",
     "originalHostAndPolicyRequired": true,
-    "onBlocked": "Record not-executed(environment) and request a supported user-managed environment; no policy bypass or host substitution.",
-    "consolePlayStation5InScope": false
+    "onBlocked": "Record not-executed(environment) and request a supported user-managed environment; no policy bypass or host substitution."
   },
   "modelCallsAuthorized": false,
   "installAuthorized": false,

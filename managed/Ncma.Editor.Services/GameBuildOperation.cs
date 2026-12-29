@@ -22,8 +22,11 @@ public sealed class GameBuildOperation
     public GameBuildReview? Waiting => Volatile.Read(ref waiting);
     public Task<ExportReceipt> Result { get; }
     internal GamePayload? Verified { get; private set; }
-    internal GameBuildOperation(GameDependencyReview request, Dictionary<string, byte[]> capture)
+    private readonly Action? revalidate;
+
+    internal GameBuildOperation(GameDependencyReview request, Dictionary<string, byte[]> capture, Action? revalidate = null)
     {
+        this.revalidate = revalidate;
         Result = Task.Factory.StartNew(() => Run(request, capture), CancellationToken.None,
             TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
@@ -32,7 +35,13 @@ public sealed class GameBuildOperation
     {
         if (request is null || Result.IsCompleted || stop.IsCancellationRequested ||
             Stopwatch.GetElapsedTime(request.Created) >= TimeSpan.FromSeconds(60) ||
-            !ReferenceEquals(Interlocked.CompareExchange(ref waiting, null, request), request) || !approval.TrySetResult(true))
+            !ReferenceEquals(Waiting,request))
+            throw new InvalidOperationException("export_build_approval_expired");
+        try { revalidate?.Invoke(); }
+        catch { Cancel(); throw; }
+        if (!ReferenceEquals(Interlocked.CompareExchange(ref waiting, null, request), request) ||
+            stop.IsCancellationRequested || Stopwatch.GetElapsedTime(request.Created) >= TimeSpan.FromSeconds(60) ||
+            !approval.TrySetResult(true))
             throw new InvalidOperationException("export_build_approval_expired");
     }
 

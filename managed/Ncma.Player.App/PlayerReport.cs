@@ -9,7 +9,12 @@ public sealed record GameFrameSummary(ulong Samples, double DurationMs, double P
     double P99Ms, double PeakMs, ulong Over80Ms, GamePauseSummary Pauses);
 public sealed record GameSessionReport(string PlanHash, long CuesPlayed, long CuesDropped, long SavesCommitted,
     string[] Managed, string[] Native, string[] Types, uint AllowedSolvers, uint ActiveSolvers,
-    ulong PlaneSteps, int PlaneBodies, ulong LandedHits, GameFrameSummary? Cadence, string? FailureStage, string? FailureSite);
+    ulong PlaneSteps, int PlaneBodies, ulong LandedHits, GameFrameSummary? Cadence, string? FailureStage, string? FailureSite)
+{
+    // null = no device was created. Zero counters alone never prove validation ran.
+    public bool? Dx11DebugLayerEnabled { get; init; }
+    public string? NativeFailureCode { get; init; }
+}
 public sealed record PlayerModule(string Id, uint AbiMajor, uint AbiMinor, ulong Capabilities = 0);
 public sealed record PlayerReport(int SchemaVersion, string Mode, string Renderer, Guid ProjectId, Guid SessionId,
     Guid WorldId, ulong? TargetTicks, ulong Tick, double FixedDeltaSeconds, PlayState State, int ExitCode,

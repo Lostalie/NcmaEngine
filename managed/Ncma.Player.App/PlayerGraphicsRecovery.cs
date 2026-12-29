@@ -103,7 +103,7 @@ internal sealed partial class PlayerPresentation
             }
             using(var scope=play.BeginPresentationRecovery()){
                 uint width=Math.Clamp(_window!.State.FramebufferWidth,1,8192),height=Math.Clamp(_window.State.FramebufferHeight,1,8192);
-                _renderer=new(_loader.Modules.Single(m=>m.Kind==Ncma.Interop.ModuleKind.Renderer),_window,width,height);_windowSurface=new(_renderer);
+                _renderer=CreateRenderer(width,height);_windowSurface=new(_renderer);
                 bool Approved()=>!_disposed&&!_terminalClose&&!_graphicsRejected;
                 _shaderFiles?.InstallSelection(_renderer,Approved);
                 if(_shadowLibrary is not null)_highShadows=_shadowLibrary.Prepare(_renderer,_shaderFiles!,Approved);

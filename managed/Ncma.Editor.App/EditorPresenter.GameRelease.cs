@@ -96,6 +96,8 @@ internal sealed unsafe partial class EditorPresenter
         if (captured == null || !ReferenceEquals(captured, GameIntent(name))) return;
         if (GameBusy && name is not ("compile" or "cancel")) return;
         var service = _export!;
+        if (_authoring != null && name is "tools" or "prepare" or "compile" or "review" or "launch" or "restore")
+            RequireSaved();
         switch (name)
         {
             case "sdk":

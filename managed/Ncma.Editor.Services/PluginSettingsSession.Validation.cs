@@ -33,7 +33,7 @@ public sealed partial class PluginSettingsSession
 
     public void CancelValidation()
     {
-        Verify();
+        VerifyOwner();
         ValidationReview = null;
     }
 

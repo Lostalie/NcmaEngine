@@ -26,6 +26,7 @@ internal sealed unsafe partial class EditorPresenter
     private void ClearExport()
     {
         ResetGameReview();
+        if (_authoring != null && _export != null && !_export.IsSelectionCurrent) _export = null;
         _export?.Discard();
         _exportPage = 0;
         _exportLines = [];
@@ -66,12 +67,14 @@ internal sealed unsafe partial class EditorPresenter
                     _activeMenu = -1;
                     _showPreferences = _toolsOverlay = false;
                     ClearExport();
+                    if (_authoring != null) OpenCurrentExport();
                     break;
                 case "extensions_export_close":
                     _exportOpen = _showExtensions = false;
                     ClearExport();
                     break;
                 case "extensions_export_pick":
+                    if (_authoring != null) { ClearExport(); OpenCurrentExport(); break; }
                     if (filePicker?.Invoke(LocalFileKind.OpenAuthoringProject) is not { } file) break;
                     ClearExport();
                     _export = null;
@@ -81,7 +84,7 @@ internal sealed unsafe partial class EditorPresenter
                     SelectProduct(Math.Max(0, releaseIndex));
                     break;
                 case "extensions_export_profile":
-                    SelectProduct(action.Index);
+                    ChangeProduct(action.Index);
                     break;
                 case "extensions_export_mode":
                     ClearExport();
@@ -103,6 +106,7 @@ internal sealed unsafe partial class EditorPresenter
                     break;
                 case "extensions_export_preview":
                     ClearExport();
+                    if (_authoring != null) RequireSaved();
                     var plan = _export!.Preflight(options!);
                     _exportLines = DescribePlan(plan).Select(line => BoundMessage(line, 512)).ToArray();
                     break;
@@ -129,10 +133,14 @@ internal sealed unsafe partial class EditorPresenter
         yield return $"窗口  {p.Window.Value.Width} × {p.Window.Value.Height}   {p.Quality.Value}   ·   存档槽 {p.DataSlot}   ·   " +
             (p.Distributable ? "发布" : p.Probes ? "负载测试" : "开发");
         yield return $"视图 {plan.Render.View}   ·   Box2D {plan.Physics.Box2D}   ·   Jolt {plan.Physics.Jolt}";
+        foreach (var scene in p.Scenes.Value) yield return $"场景    {scene}" + (p.StartupScene.Value == scene ? "   ·   入口" : "");
+        foreach (var dynamicAsset in p.DynamicAssets.Value) yield return "动态资源    " + dynamicAsset;
+        foreach (var excluded in p.ExcludePlugins.Value) yield return "明确排除    " + excluded;
+        foreach (var provider in plan.Closure.Providers) yield return $"能力    {provider.Key}    ←    {provider.Value}";
         foreach (var problem in plan.Diagnostics) yield return "阻断  " + problem;
         foreach (var root in plan.Closure.Roots) yield return $"保留  {root.PluginId} ← {root.Kind} · {root.File} · {root.Field}";
         foreach (var edge in plan.Closure.Edges) yield return $"依赖  {edge.Consumer} → {edge.Dependency} · {edge.Reason}";
-        foreach (var plugin in plan.Plugins) yield return $"{plugin.Id}  {plugin.Version}  {plugin.Source}   {plugin.ManifestSha256}";
+        foreach (var plugin in plan.Plugins) yield return $"{plugin.Id}  {plugin.Version}  {plugin.Source}   ·   许可 {plugin.License}   {plugin.ManifestSha256}";
         foreach (var unit in plan.Units) yield return "运行单元  " + unit.Id + "  ←  " + string.Join(", ", unit.Dependencies);
         foreach (var tool in plan.ToolUnits) yield return "仅构建工具  " + tool;
         foreach (var added in plan.AddedModules) yield return "+ " + added;
@@ -152,9 +160,7 @@ internal sealed unsafe partial class EditorPresenter
         void Button(ulong key, string name, string intent, bool enabled = true, int index = 0, Visual visual = Visual.Default) =>
             AddStyled(GuiItemKind.Button, 88, key, name, Act(intent, index), enabled: enabled, visual: visual);
 
-        float w = Math.Min(width * .94f, 960), h = Math.Min(height * .9f, 760);
-        Panel(432, "构建设置", (width-w)/2, (height-h)/2, w, h, "Windows x64   /   Direct3D 11", Visual.Dialog);
-        var panel = _items[^1]; panel.Value = 2; _items[^1] = panel;
+        BeginProjectDialog(432, "构建设置", "Windows x64   /   Direct3D 11", width, height);
         PollGameExport();
         if (GameBusy)
         {
@@ -162,7 +168,7 @@ internal sealed unsafe partial class EditorPresenter
             GameReleasePanel(ref label);
             End(); return;
         }
-        Button(2, "选择作者项目…", "pick", filePicker is not null, visual: Visual.Primary);
+        Button(2, _authoring == null ? "选择作者项目…" : "重新读取当前项目", "pick", _authoring != null || filePicker is not null, visual: Visual.Primary);
         Line(); Button(3, "关闭", "close");
         if (_exportIssue.Length > 0) Note(ref label, _exportIssue, Visual.Error);
         if (_export is null || options is null)
@@ -171,6 +177,7 @@ internal sealed unsafe partial class EditorPresenter
             End(); return;
         }
 
+        if (_authoring != null) Note(ref label, BoundMessage(SavedState() + "    ·    " + _authoring.Root, 780));
         var profiles = _export.Profiles;
         var p = profiles[_exportProfile];
         Note(ref label, $"{_export.Name}    /    {p.ProfileId} · {p.Purpose}  {_exportProfile + 1}/{profiles.Length}", Visual.Heading);

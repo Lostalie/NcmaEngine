@@ -20,8 +20,13 @@ public sealed partial class GameExportWorkspace
     public ImmutableArray<CookAsset> SelectedAssets { get; private set; } = [];
     private Dictionary<string, byte[]>? approvedInputs;
 
-    public GameExportWorkspace(string projectFile)
+    private readonly AuthoringSession? authoring;
+    private readonly AuthoringStamp selection;
+    public GameExportWorkspace(string projectFile) : this(projectFile, null, default) { }
+    internal GameExportWorkspace(string projectFile, AuthoringSession? session, AuthoringStamp stamp)
     {
+        authoring = session;
+        selection = stamp;
         source = Path.GetFullPath(projectFile);
         GamePayload.DirectoryPath(Path.GetDirectoryName(source)!);
         using var pins = new WorkflowPhysicalPins();
@@ -37,14 +42,18 @@ public sealed partial class GameExportWorkspace
             parent = pins.ObservedIdentity(Path.GetDirectoryName(source)!), bytes.Sha256 });
     }
 
+    public bool IsSelectionCurrent => authoring == null || authoring.Stamp == selection;
+
     private void Verify()
     {
         if (owner != Environment.CurrentManagedThreadId) throw new InvalidOperationException("export_owner_thread");
+        authoring?.RequireCurrent(selection);
+        authoring?.RequireOffline();
     }
 
     public void Discard()
     {
-        RequireIdle();
+        RequireNoOperations();
         install = null;
         recovery = null;
         Plan = null;
@@ -57,6 +66,8 @@ public sealed partial class GameExportWorkspace
     private ExportPlan Capture(ExportOptions options, out Dictionary<string, byte[]> inputs)
     {
         using var pins = new WorkflowPhysicalPins();
+        if (authoring != null && options.ProfileId != selection.ProfileId)
+            throw new InvalidOperationException("构建配置与当前工程选择不同，请重新预检。");
         if (ProjectIdentity(source, pins) != sourceIdentity) throw new InvalidOperationException("export_source_replaced");
         var capture = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         void Observe(string file, byte[] data)
@@ -65,6 +76,7 @@ public sealed partial class GameExportWorkspace
                 throw new InvalidOperationException("export_capture_changed");
         }
         var snapshot = new PluginProjectSnapshot(source, scan: true, capture: Observe, export: true);
+        authoring?.RequireSavedEntry(selection,snapshot);
         if (snapshot.Revision != Revision || snapshot.Saved.ProjectId != ProjectId)
             throw new InvalidOperationException("export_inputs_changed");
         var root = Path.GetDirectoryName(source)!;
@@ -74,6 +86,8 @@ public sealed partial class GameExportWorkspace
         if (Directory.Exists(destination)) pins.Directory(destination);
         var prior = Directory.Exists(destination) ? GamePayload.Verify(destination, ProjectId, options.ProfileId) : null;
         var compiler = snapshot.Issues.Any(NeedsCompiler);
+        if (snapshot.Analysis.Resolve(options.ProfileId).StartupOrder.Any(p => p.Manifest.Id == NetworkPackage.Id))
+            throw new InvalidOperationException("本机回环仅用于开发试验，请使用排除 game.network 的发布配置。");
         var problems = snapshot.Issues.Where(i => !NeedsCompiler(i)).Select(i => $"{i.Domain}:{i.File}:{i.Code}").ToList();
         ExportLibraries.Capture(snapshot, options.ProfileId, problems);
         inputs = capture;
@@ -112,11 +126,17 @@ public sealed partial class GameExportWorkspace
         lastPlan = request.Plan;
         switched = null;
         archived = null;
-        return lastBuild = new(request, inputs);
+        return lastBuild = new(request, inputs, () =>
+        {
+            Verify();
+            if (Capture(request.Plan.Options, out _).Hash != request.Plan.Hash)
+                throw new InvalidOperationException("export_build_inputs_changed");
+        });
     }
 
     public ExportPlan Preflight(ExportOptions options)
     {
+        Verify();
         Discard();
         var result = Capture(options, out var data);
         if (result.CanBuild)

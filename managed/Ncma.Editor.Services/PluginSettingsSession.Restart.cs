@@ -41,7 +41,7 @@ public sealed partial class PluginSettingsSession
 
     public void CancelRestart()
     {
-        Verify();
+        VerifyOwner();
         RestartReview = null;
         restartRequest?.Revoke();
         restartRequest = null;

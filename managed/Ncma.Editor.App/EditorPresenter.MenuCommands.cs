@@ -58,7 +58,15 @@ internal sealed unsafe partial class EditorPresenter
                 case FileMenu: FileCommands(writable); break;
                 case ProjectMenu:
                     Note(ref label,BoundMessage(string.IsNullOrWhiteSpace(projectName)?"未打开项目":projectName.Trim(),60),Visual.Heading);
+                    Command(13,"新建项目…",new("project_new"),_launchProject is not null && !HasAuthoringDraft);
                     Command(10,"项目信息",new("project_info"));
+                    if (_authoring != null)
+                    {
+                        Command(14,"C# 行为与试跑…",new("script_open"),CanStartPlay);
+                        Command(15,"项目配置与联网试验…",new("project_profiles"),CanStartPlay);
+                    }
+                    else if (projectRoot == null && filePicker != null)
+                        Command(16,"恢复中断的项目变更…",new("project_recover"),CanStartPlay);
                     Command(11,"在新窗口打开项目…",new("project_open"),filePicker is not null && _launchProject is not null && !HasAuthoringDraft);
                     PluginManagerLink();
                     if (projectRoot is not null) RefreshAssetsLink();

@@ -154,7 +154,7 @@ internal sealed unsafe partial class EditorPresenter
             Add(GuiItemKind.ToolbarDivider,23,9,"");SetRect(x+4,13,1,22);x+=10;
             Menu(33,"Windows / DX11",null,0,118,0,0,false);
         }
-        Menu(34,"","preferences_toggle",0,34,4,0,preferences is not null && !HasAuthoringDraft);
+        Menu(34,"","preferences_toggle",0,34,4,_showPreferences?2:0,preferences is not null && !HasAuthoringDraft);
         Add(GuiItemKind.ToolbarEnd,0,0,"");
         void Menu(ulong id,string label,string? action,int index,float size,int icon,int role=0,bool enabled=true)
         {

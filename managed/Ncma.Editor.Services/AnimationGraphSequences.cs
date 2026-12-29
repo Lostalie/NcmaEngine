@@ -111,6 +111,7 @@ public sealed class AnimationGraphSequences:IDisposable
         if(section.GetString()=="summary")rows=rows.Skip(offset).Take(limit).ToArray();
         return new{caseId,graphId=graph,caseHash=Required(caseId).Hash,graphHash=result.GraphContentHash,eventHash=result.EventContentHash,publication=_lease!.Identity,resourcesPrepared=true,rootMotionSupported=result.RootMotionSupported,collisionExecuted=false,livePlay=false,section=section.GetString(),total,offset,nextOffset=offset+limit<total?(int?)(offset+limit):null,items=rows};
     }
+    internal void ResetSource() { Verify(); CloseSource(); }
     private void CloseSource(){foreach(Guid id in _cases.Keys)_retired.Add(id);_cases.Clear();_approvals.Clear();_results.Clear();_lease?.Dispose();_lease=null;_snapshot?.Dispose();_snapshot=null;_program=null;_pose=null;_roots=null;}
     public void Dispose(){if(_disposed)return;Verify();CloseSource();_disposed=true;}
 }

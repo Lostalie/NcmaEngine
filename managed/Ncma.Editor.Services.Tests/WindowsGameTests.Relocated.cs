@@ -9,15 +9,29 @@ internal static partial class WindowsGameTests
     // Only the freshly built example from this invocation is eligible. Never a supplied EXE.
     private static void Relocated(Example example, GamePayload payload, string extracted, string user, bool soak)
     {
+        RunRelocated(example.Base, example.ProjectId, "release", payload, extracted, user, soak,
+            (game,tick) =>
+            {
+                Check(game.GetProperty("cuesPlayed").GetUInt64() > 0 &&
+                    game.GetProperty("planeSteps").GetUInt64() == (example.Box ? tick : 0), "relocated session continuity");
+                Check(File.ReadAllBytes(Path.Combine(user, "Saves", "slot-00.sav")) is { Length: 33 } save &&
+                    save[32] == 3 && System.Security.Cryptography.SHA256.HashData(save.AsSpan(32)).AsSpan().SequenceEqual(save.AsSpan(0, 32)),
+                    "relocated save");
+            }, root => Replay(example, payload, root));
+    }
+
+    private static void RunRelocated(string evidence, Guid projectId, string profile, GamePayload payload,
+        string extracted, string user, bool soak, Action<JsonElement,ulong> inspect, Action<string> replay)
+    {
         string root = GamePayload.DirectoryPath(extracted);
-        Check(GamePayload.Verify(root, example.ProjectId, "release", payload.Identity).PlanHash == payload.PlanHash,
+        Check(GamePayload.Verify(root, projectId, profile, payload.Identity).PlanHash == payload.PlanHash,
             "relocated package");
         using var pins = new WorkflowPhysicalPins(2048, 4096);
         pins.File(Path.Combine(root, GamePayload.IndexName), payload.Identity);
         foreach (var file in payload.Files)
             pins.File(Path.GetFullPath(Path.Combine(root, file.Path)), file.Sha256, file.Size);
         // An empty unrelated CWD, no inherited developer overrides, keys, CLR hooks or project location.
-        string work = Directory.CreateDirectory(Path.Combine(example.Base, "独立 启动")).FullName;
+        string work = Directory.CreateDirectory(Path.Combine(evidence, "独立 启动")).FullName;
         string exe = Path.Combine(root, "NcmaPlayer.exe");
         var start = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = work };
         start.Environment.Clear();
@@ -34,7 +48,7 @@ internal static partial class WindowsGameTests
         double next = 0, running = 0;
         bool closed = false;
         GameReady? ready = null;
-        string trace = Path.Combine(example.Base, "observations.jsonl");
+        string trace = Path.Combine(evidence, "observations.jsonl");
         Console.WriteLine($"  relocated PID {proc.Id}; soak={soak}; samples={trace}");
         bool Close()
         {
@@ -114,22 +128,21 @@ internal static partial class WindowsGameTests
         double duration = timing.GetProperty("durationMs").GetDouble();
         ulong frames = data.GetProperty("renderedFrames").GetUInt64();
         ulong tick = data.GetProperty("tick").GetUInt64();
-        Check(data.GetProperty("projectId").GetGuid() == example.ProjectId &&
+        Check(data.GetProperty("projectId").GetGuid() == projectId &&
               data.GetProperty("sessionId").GetGuid() == ready.Session &&
               game.GetProperty("planHash").GetString() == payload.PlanHash &&
               data.GetProperty("reason").GetString() == "window_closed" &&
               data.GetProperty("exitCode").GetInt32() == 0 &&
               data.GetProperty("shutdownErrors").GetArrayLength() == 0 &&
+              game.GetProperty("dx11DebugLayerEnabled").ValueKind == JsonValueKind.False &&
+              game.GetProperty("nativeFailureCode").ValueKind == JsonValueKind.Null &&
               data.GetProperty("validationErrors").GetUInt64() == 0 &&
               data.GetProperty("validationWarnings").GetUInt64() == 0 &&
-              frames > ready.Frames && tick > ready.Ticks && game.GetProperty("cuesPlayed").GetUInt64() > 0 &&
-              game.GetProperty("planeSteps").GetUInt64() == (example.Box ? tick : 0), "relocated session continuity");
-        Check(File.ReadAllBytes(Path.Combine(user, "Saves", "slot-00.sav")) is { Length: 33 } save &&
-            save[32] == 3 && System.Security.Cryptography.SHA256.HashData(save.AsSpan(32)).AsSpan().SequenceEqual(save.AsSpan(0, 32)),
-            "relocated save");
-        _ = GamePayload.Verify(root, example.ProjectId, "release", payload.Identity);
+              frames > ready.Frames && tick > ready.Ticks, "relocated session continuity");
+        inspect(game,tick);
+        _ = GamePayload.Verify(root, projectId, profile, payload.Identity);
         Check(!Directory.EnumerateFileSystemEntries(work).Any(), "undeclared write under working directory");
-        using var receipt = File.Open(Path.Combine(example.Base, "relocated.json"), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        using var receipt = File.Open(Path.Combine(evidence, "relocated.json"), FileMode.CreateNew, FileAccess.Write, FileShare.None);
         JsonSerializer.Serialize(receipt, new
         {
             soak, runtimeOrigin, payload.Identity, payload.PlanHash, ready, ReportHash = CookGraph.Hash(reportBytes), frames, tick, timing,
@@ -139,7 +152,7 @@ internal static partial class WindowsGameTests
         if (!soak)
         {
             receipt.Flush(true);
-            Replay(example, payload, root);
+            replay(root);
             return;
         }
         var pauses = timing.GetProperty("pauses");

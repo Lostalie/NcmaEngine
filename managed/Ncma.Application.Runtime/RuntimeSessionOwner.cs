@@ -34,11 +34,17 @@ public sealed class RuntimeSessionOwner : IDisposable
         return source.Objects.SelectMany(o => o.Behaviours).Select(b =>
             b with { Exports = (ExportData[])b.Exports.Clone() }).ToArray();
     }
-    public int LoadGameplay(string path, ISceneContent source)
+    public int LoadGameplay(string path, ISceneContent source) =>
+        LoadGameplay(source, () => Catalog.LoadCandidate(path));
+
+    public int LoadTrustedGameplay(ReadOnlyMemory<byte> image, ISceneContent source) =>
+        LoadGameplay(source, () => Catalog.LoadTrustedImage(image));
+
+    private int LoadGameplay(ISceneContent source, Func<ScriptCatalogService.Candidate> open)
     {
         Verify(); if (_play is not null) throw new InvalidOperationException("Stop Play before loading gameplay.");
         var bindings = CopyBindings(source); _busy = true;
-        try { using var candidate = Catalog.LoadCandidate(path); int count = candidate.Count;
+        try { using var candidate = open(); int count = candidate.Count;
             foreach (var binding in bindings) _ = candidate.Instantiate(binding);
             Catalog.CommitCandidate(candidate); return count; }
         finally { _busy = false; }

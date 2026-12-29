@@ -81,13 +81,17 @@ public sealed partial class EditorRuntimeChanges
             // Consume before callbacks. Normal Stop also invalidates the service. The local copied
             // plan survives only this stack frame; no retained runtime reference is used after Stop.
             Invalidate();
-            using (document.ReadOnly()) owner.StopPlay();
+            using (document.ReadOnly()) owner.StopForApply();
             if (owner.Play is not null || !ReferenceEquals(owner.Edit, edit) || edit.State.Frozen ||
                 owner.Catalog.Snapshot.Generation != data.CatalogGeneration)
                 throw new EditRejectedException("runtime_change_stop_incomplete");
             return edit.ApplyOriginalBatch(prepared.Batch, Guid.NewGuid(), permissions);
         }
-        finally { _capturing = false; }
+        finally
+        {
+            try { owner.ReleaseReviewedGameplay(); }
+            finally { _capturing = false; }
+        }
     }
 
     private static Guid[] CopyBoundedIds(IReadOnlyList<Guid> values, bool allowEmpty)

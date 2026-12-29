@@ -76,7 +76,7 @@ internal sealed unsafe partial class EditorPresenter
                 ? "输入框会优先接收按键。请在编辑模式展开图层和检查器。保存 UI 后仍需单独审阅场景 HUD。"
                 : "输入框会优先接收按键。运行时请先停止再编辑。切换工作区可使用“窗口”，窄窗口请用“菜单”。");
         }
-        Note(ref label,"F10 打开菜单。左右切换分类，上下选择，Enter 执行，Esc 返回。",Visual.Default);
+        Note(ref label,"再点高亮的菜单项即可收起。F10 打开菜单，左右切换分类，上下选择，Enter 执行，Esc 返回。",Visual.Default);
         AddStyled(GuiItemKind.Button, 238, 4, "返回" + area, new("dialog_close"), visual:Visual.Full);
         End();
 

@@ -55,7 +55,7 @@ internal static partial class Program
             if (args.SequenceEqual(new[] { "--validate-package" })) return 0;
             startup?.Phase(StartupStage.Arguments);
             if (args.Length == 0) args = ["--editor"];
-            string? projectPath = null, plugins = null; bool smoke = false, cpuOnly = false, preview = false, editor = false, costs=false, simulationCosts=false, observeLoop=false, observeStages=false, observeMemory=false; ulong frames = ulong.MaxValue;
+            string? projectPath = null, plugins = null, authoringStamp = null; bool smoke = false, cpuOnly = false, preview = false, editor = false, costs=false, simulationCosts=false, observeLoop=false, observeStages=false, observeMemory=false; ulong frames = ulong.MaxValue;
             int? frameRateLimit=null;string? loopStreamPath=null;
             var flags = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 0; i < args.Length; i++) {
@@ -74,6 +74,7 @@ internal static partial class Program
                     case "--editor" when !editor: editor = true; break;
                     case "--cpu-only" when !cpuOnly: cpuOnly = true; break;
                     case "--project" when i + 1 < args.Length: projectPath = args[++i]; break;
+                    case "--authoring-stamp" when i + 1 < args.Length: authoringStamp = args[++i]; break;
                     case "--plugins" when i + 1 < args.Length: plugins = args[++i]; break;
                     case "--smoke-test" when !smoke: smoke = true; if (!flags.Contains("--frames")) frames = 8; break;
                     case "--frames" when i + 1 < args.Length && ulong.TryParse(args[++i], out ulong limit) && limit is > 0 and <= 1000000: frames = limit; break;
@@ -84,11 +85,12 @@ internal static partial class Program
             if (projectPath is null && !smoke && !preview && !editor) { Console.Error.WriteLine("project_required"); return 2; }
             if(observeMemory){memory=new();memory.Observe(MemoryCheckpoint.BeforeStartup);resourceMemory=new();resourceMemory.Observe(RendererMemoryCheckpoint.BeforeStartup,null);}
             startup?.Phase(StartupStage.Project);
-            ProjectContext? project = projectPath is null ? null : ProjectContext.Load(projectPath);
+            if (authoringStamp != null && projectPath == null) return 2;
+            EditorProject? project = projectPath is null ? null : EditorProject.Read(projectPath, authoringStamp);
             if (project is not null && project.Configuration.Renderer != "Direct3D11") {
                 Console.Error.WriteLine("renderer_unimplemented: " + project.Configuration.Renderer); return 3;
             }
-            if (project?.Configuration.Plugins.Length > 0) {
+            if (project?.Configuration.PluginOverrides > 0) {
                 Console.Error.WriteLine("project_plugin_overrides_unimplemented"); return 3;
             }
             // Release candidate explicitly chooses its sibling plugin directory; never cwd/PATH.
@@ -146,7 +148,7 @@ internal static partial class Program
         }
     }
 }
-internal sealed unsafe partial class CandidatePresentation(string plugins, ProjectContext? project, bool smoke, bool cpuOnly, bool preview,
+internal sealed unsafe partial class CandidatePresentation(string plugins, EditorProject? project, bool smoke, bool cpuOnly, bool preview,
     Func<Ncma.Assets.EnvironmentPresetLibrary>? environmentPresets = null, Ncma.Rendering.Scene.PostProcessModules? postProcessModules = null,
     Func<float,float,bool,RenderPipeline>? pipelineFactory = null, Ncma.Application.Runtime.SceneUiActions? uiActions = null, bool presentationCosts=false, bool simulationCosts=false, LoopCostCapture? loopCosts=null,int? frameRateLimit=null,PresentationStageCapture? stages=null,StartupCostCapture? startup=null,RendererMemoryCapture? resourceMemory=null) : IApplicationService, IFramePipeline
 {
@@ -337,7 +339,7 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
                 _sceneHud = new(_uiTextResources); _sceneHud.Prepare(_sceneHudPackage,_renderer!,plugins,new(1280,720,1,default),interactive:uiActions is not null);
             }
             startup?.Phase(StartupStage.Gameplay);
-            _editor.LoadGameplay(project.GameplayAssemblyPath);
+            if (project.GameplayAssemblyPath is { } gameplayPath) _editor.LoadGameplay(gameplayPath);
             foreach (var diagnostic in _editor.RenderAssets!.Diagnostics.Take(64))
                 _log.Write("warning", "render.asset." + diagnostic.Code, diagnostic.AssetId.ToString("D"), _correlation);
         }
@@ -347,6 +349,7 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
             _animationPreview = new(Path.Combine(plugins,"NcmaNative.dll"));
             _filePicker=new();
             _presenter = new(new EditorWorkspace(_editor), project?.GameplayAssemblyPath, project?.Root, _fbxPreview, _animationPreview,_preferences,SceneMeasurementMode ? null : _filePicker.Choose,_log,_assetWorkflow,workspaceStyle:true,projectName:project?.Configuration.Name,transientSceneMeasurement:SceneMeasurementMode);
+            if (project?.Authoring is { } authoring) _presenter.AttachAuthoring(authoring, _window.SetTitle, _userDataRoot);
             if (!SceneMeasurementMode) EditorProjectLauncher.Attach(_presenter,project?.Root);
             _presenter.AttachCharacters(characters);
             _presenter.AttachAnimationRuntime(graphRuntime);
@@ -418,6 +421,7 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
             if (_input.CancelInteraction) _presenter.CancelInteraction();
             else if (escape) _presenter.EscapeInteraction();
             else _presenter.Apply(_gui!.Events, _gui.OutputText);
+            _presenter.UpdateAuthoringTitle();
             return;
         }
         // Presentation diagnostics only; no scene/configuration mutation or authority in native GUI.
@@ -723,6 +727,7 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
         // Terminal close intent precedes AI drain. Retain resources, but never resume frames
         // or graphics recovery while an uncooperative request is still owned by this host.
         _graphicsShutdown=true;_graphicsReview=null;
+        _presenter?.DrainBehaviours();
         _presenter?.DrainGameExport();
         _presenter?.DrainPluginCompilation();
 #if NCMA_EXTENSIONS
@@ -782,6 +787,7 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Proje
         _window?.Dispose(); _window = null;
         _physics?.Dispose(); _physics = null;
         _loader.Dispose();
+        project?.Authoring?.Dispose();
         _log?.Dispose(); _log = null;
         _closed = true;
     }

@@ -27,6 +27,15 @@ internal sealed class WindowsAssetFile : IDisposable
         if (handle.IsInvalid) { handle.Dispose(); Fail(); }
         return new(handle, directory);
     }
+    // Rename only this directory, after checking its identity. No replace or
+    // recursive deletion. The caller holds the approved parent directory lease.
+    public static WindowsAssetFile ForDirectoryMove(string path)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        var handle = CreateFileW(NativePath(path), 0x10000u, 3u, IntPtr.Zero, 3u, 0x02200000u, IntPtr.Zero);
+        if (handle.IsInvalid) { handle.Dispose(); Fail(); }
+        return new(handle, directory: true);
+    }
     // Read-only import lease: forbids writes/deletes, but unlike transaction handles does not request
     // DELETE access, so native read-only fopen in the child can coexist without sharing violations.
     public static WindowsAssetFile OpenReadLease(string path)
@@ -118,31 +127,4 @@ internal sealed class WindowsAssetFile : IDisposable
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool FlushFileBuffers(SafeFileHandle handle);
-}
-
-internal sealed class AssetDirectoryLease : IDisposable
-{
-    private readonly List<WindowsAssetFile> _handles = [];
-    public AssetDirectoryLease(AssetProjectPaths paths, IEnumerable<string> relativePaths)
-    {
-        try
-        {
-            var directories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string relative in relativePaths)
-            {
-                string canonical = relative.StartsWith("out/asset-authoring/", StringComparison.Ordinal)
-                    ? AssetPaths.Validate(relative, "out/asset-authoring") : relative.StartsWith("out/assets/", StringComparison.Ordinal)
-                    ? AssetPaths.Validate(relative, "out/assets") : AssetPaths.Validate(relative);
-                string full = Path.Combine(paths.Root, canonical.Replace('/', Path.DirectorySeparatorChar));
-                for (DirectoryInfo? directory = new(Path.GetDirectoryName(full)!); directory is not null; directory = directory.Parent)
-                    directories.Add(directory.FullName);
-            }
-            foreach (string directory in directories.OrderBy(p => p.Length)) _handles.Add(WindowsAssetFile.Open(directory, directory: true));
-            foreach (string relative in relativePaths)
-                if (relative.StartsWith("out/asset-authoring/", StringComparison.Ordinal)) paths.ResolveCache(relative);
-                else if (relative.StartsWith("out/assets/", StringComparison.Ordinal)) paths.ResolveDerived(relative); else paths.Resolve(relative);
-        }
-        catch { Dispose(); throw; }
-    }
-    public void Dispose() { for (int i = _handles.Count - 1; i >= 0; i--) _handles[i].Dispose(); _handles.Clear(); }
 }

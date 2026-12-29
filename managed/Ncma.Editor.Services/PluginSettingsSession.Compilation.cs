@@ -33,7 +33,7 @@ public sealed partial class PluginSettingsSession
 
     public void CancelCompilation()
     {
-        Verify();
+        VerifyOwner();
         CompilationReview = null;
         compilerJob?.Stop();
     }
@@ -63,7 +63,7 @@ public sealed partial class PluginSettingsSession
 
     public void PumpCompilation()
     {
-        Verify();
+        VerifyOwner();
         if (compilerJob is not { } job || !job.Pump()) return;
         job.Release();
         compilerJob = null;

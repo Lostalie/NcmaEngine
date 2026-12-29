@@ -24,7 +24,7 @@ public sealed class AssetCatalogScanner
         while (queue.Count > 0)
         {
             string directory = queue.Dequeue(); AssetProjectPaths.RejectReparse(directory);
-            string probe = Path.GetRelativePath(_paths.Root, Path.Combine(directory, ".probe")).Replace('\\', '/');
+            string probe = _paths.Sources.Logical(Path.Combine(directory, ".probe"));
             using var lease = new Storage.AssetDirectoryLease(_paths, [probe]);
             var bounded = new List<string>();
             foreach (string entry in Directory.EnumerateFileSystemEntries(directory))
@@ -36,7 +36,7 @@ public sealed class AssetCatalogScanner
             foreach (string entry in bounded)
             {
                 AssetProjectPaths.RejectReparse(entry);
-                string relative = Path.GetRelativePath(_paths.Root, entry).Replace('\\', '/');
+                string relative = _paths.Sources.Logical(entry);
                 AssetPaths.Validate(relative);
                 if (!cases.Add(relative)) throw new ArgumentException("Case-colliding asset tree.");
                 if (relative.EndsWith(".ncmeta.journal", StringComparison.Ordinal))

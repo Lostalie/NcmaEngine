@@ -23,7 +23,7 @@ public sealed class EnvironmentAuthoringCatalog
             using var parents=new AssetDirectoryLease(paths,[probe]);
             foreach(var file in Directory.EnumerateFileSystemEntries(System.IO.Path.GetDirectoryName(paths.Resolve(probe))!)) {
                 if(++count>AssetCatalogScanner.MaxEntries)throw new ArgumentException("Environment catalog entry budget.");
-                string relative=System.IO.Path.GetRelativePath(paths.Root,file).Replace('\\','/');paths.Resolve(relative);
+                string relative=paths.Sources.Logical(file);paths.Resolve(relative);
                 if(!names.Add(relative))throw new ArgumentException("Environment catalog case collision.");
                 if(Directory.Exists(file)){queue.Enqueue(relative+"/.probe");continue;}
                 if(relative.EndsWith(".journal",StringComparison.Ordinal))throw new EditCommandRejectedException("asset_recovery_required");

@@ -19,11 +19,16 @@ internal sealed class RuntimeReadPin : IDisposable
             if ((File.GetAttributes(d.FullName) & FileAttributes.ReparsePoint) != 0) throw new ArgumentException("Asset root traverses a reparse point.");
         return root;
     }
-    internal RuntimeReadPin(string root, string relative, bool derived = false, bool directory = false, bool deploymentManifest = false)
+    internal RuntimeReadPin(string root, string relative, bool derived = false, bool directory = false, bool deploymentManifest = false, ProjectAssetFolder? sources = null)
     {
         if (deploymentManifest) {
             if (directory || derived || relative != "deployment-manifest.json") throw new ArgumentException("Exact runtime deployment manifest required.");
         } else if (!(directory && relative == "assets")) AssetPaths.Validate(relative, derived ? "out/assets" : "assets");
+        if (sources != null)
+        {
+            if (deploymentManifest || derived) throw new ArgumentException("Not a loose asset path.");
+            relative = sources.Physical(relative);
+        }
         string full = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
         try
         {

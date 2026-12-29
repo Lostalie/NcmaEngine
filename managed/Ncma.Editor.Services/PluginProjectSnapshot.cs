@@ -20,7 +20,8 @@ internal sealed class PluginProjectSnapshot
 
     internal PluginProjectSnapshot(string path, bool scan, byte[]? proposal = null,
         (byte[] Project, byte[] Settings)? selection = null, Action<string, byte[]>? capture = null,
-        bool export = false)
+        bool export = false, IReadOnlyDictionary<string, byte[]>? documents = null,
+        IReadOnlySet<string>? absent = null)
     {
         var hashes = new SortedDictionary<string, string>(StringComparer.Ordinal);
         byte[]? settings = null;
@@ -28,6 +29,8 @@ internal sealed class PluginProjectSnapshot
         long total = 0;
         Files = new(path)
         {
+            DocumentPreview = documents,
+            AbsentDocuments = absent,
             ProposedSettings = proposal,
             UseDefaultRelease = export,
             SelectionPreview = selection,

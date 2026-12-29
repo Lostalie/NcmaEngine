@@ -916,7 +916,23 @@ if(NCMA_BUILD_TESTS)
                 set_tests_properties(NcmaWindowsGame.Soak PROPERTIES TIMEOUT 4800 RUN_SERIAL TRUE LABELS "M9;WindowsProduct;Long")
             endif()
             set(_m9cfg "$<IF:$<CONFIG:Debug>,Debug,Release>")
+            add_test(NAME NcmaEditorServiceTests.M10Workspace COMMAND "${DOTNET_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/${_m9cfg}/net8.0/Ncma.Editor.Services.Tests.dll"
+                "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m10" --m10-workspace-tests)
+            set_tests_properties(NcmaEditorServiceTests.M10Workspace PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE LABELS "M10")
+            add_test(NAME NcmaEditorServiceTests.M10Host COMMAND "${DOTNET_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/${_m9cfg}/net8.0/Ncma.Editor.Services.Tests.dll"
+                "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m2/plugins" --m10-host-tests)
+            set_tests_properties(NcmaEditorServiceTests.M10Host PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE LABELS "M10;WindowsProduct")
             foreach(_mode IN ITEMS FrameworkDependent SelfContained)
+                set(_m10product "NcmaWindowsGame.M10.${_mode}")
+                add_test(NAME "${_m10product}" COMMAND "${DOTNET_EXECUTABLE}"
+                    "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/${_m9cfg}/net8.0/Ncma.Editor.Services.Tests.dll"
+                    "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m9" --m10-game-tests "${_mode}" Starter
+                    "${CMAKE_SOURCE_DIR}/managed/Ncma.Player.App/bin/${_m9cfg}/net8.0"
+                    "${CMAKE_SOURCE_DIR}/managed/Ncma.CodeGen/bin/${_m9cfg}/netstandard2.0"
+                    "${NCMA_M9_RUNTIME_ASSETS}" "${NCMA_M9_OFFLINE_FEED}")
+                set_tests_properties("${_m10product}" PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE LABELS "M10;WindowsProduct")
                 # Rebuild the test game, then run only the isolated startup refusals.
                 # The incompatible native fixture is never part of an SDK or shipping archive.
                 set(_refusal "NcmaWindowsGame.${_mode}.Refusals")

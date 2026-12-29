@@ -256,6 +256,47 @@ int main(int argc, char** argv)
         items=original;
         std::cout<<"PASS scene grid button in full and compact headers at 2x\n";
     }
+    // Hold the mouse across frames. A floating window must not steal the
+    // toolbar's active ID between mouse-down and the release that commits it.
+    {
+        std::array<NcmaGuiItemV1,6> menu{};
+        auto& bar=menu[0];bar.kind=NCMA_GUI_TOOLBAR_BEGIN;bar.widget_high=23;bar.widget_low=1;
+        bar.enabled=1;bar.rect[2]=300;bar.rect[3]=48;
+        for (int i=1;i<=2;++i) {
+            auto& button=menu[i];button.kind=NCMA_GUI_MENU_BUTTON;button.enabled=1;
+            button.widget_high=24;button.widget_low=9+i;button.label_length=5;
+            button.rect[0]=8.f+52.f*(i-1);button.rect[1]=7;button.rect[2]=48;button.rect[3]=34;
+            button.minimum=i==1?2:0;button.maximum=2;
+        }
+        menu[3].kind=NCMA_GUI_TOOLBAR_END;
+        auto& popup=menu[4];popup=items[0];popup.widget_low=91;popup.value=2;
+        popup.rect[1]=48;popup.rect[3]=140;
+        menu[5].kind=NCMA_GUI_PANEL_END;
+        frame.item_count=static_cast<uint32_t>(menu.size());frame.view_generation++;
+        auto tick=[&]{
+            assert(Begin(gm,g,&state,1.0/60,&capture,&error)==NCMA_OK);
+            assert(Draw(gm,g,&frame,menu.data(),reinterpret_cast<const uint8_t*>(labels.data()),
+                guiEvents.data(),256,&count,outputText.data(),65536,&stats,&error)==NCMA_OK);
+            frame.frame++;
+        };
+        auto click=[&](float x,uint64_t expected) {
+            io.AddMousePosEvent(x,22);tick();tick();
+            io.AddMouseButtonEvent(0,true);tick();tick();assert(count==0);
+            io.AddMouseButtonEvent(0,false);tick();
+            if (expected) assert(count==1 && guiEvents[0].widget_high==24 && guiEvents[0].widget_low==expected && guiEvents[0].phase==3);
+            else assert(count==0);
+        };
+        popup.minimum=popup.maximum=static_cast<int>(NcmaWorkspace::Visual::Popover);
+        click(32,10);click(84,11);
+        io.AddMousePosEvent(32,22);tick();io.AddMouseButtonEvent(0,true);tick();
+        io.AddMousePosEvent(84,22);tick();io.AddMouseButtonEvent(0,false);tick();assert(count==0);
+        std::cout<<"PASS held clicks to close and switch a floating menu at 2x\n";
+        popup.minimum=popup.maximum=static_cast<int>(NcmaWorkspace::Visual::Dialog);
+        click(32,0);
+        bar.value=1;
+        click(32,10);click(84,0);
+        std::cout<<"PASS menu bar isolation with protected and dismissible dialogs at 2x\n";
+    }
     // One-shot focus must work without clicking, replace the old UTF-8 field,
     // and relinquish the keyboard on Enter. Run at the actual 2x DPI.
     for (auto hint : {NcmaWorkspace::Visual::FocusText,NcmaWorkspace::Visual::FocusSearch}) {

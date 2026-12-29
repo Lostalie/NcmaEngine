@@ -7,12 +7,13 @@ public sealed class AssetProjectPaths
         ArgumentException.ThrowIfNullOrWhiteSpace(projectRoot);
         Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(projectRoot));
         ValidateRoot();
+        Sources = new(Root);
     }
+    public ProjectAssetFolder Sources { get; }
     public string Root { get; }
     public string Resolve(string relative, bool requireFile = false)
     {
-        AssetPaths.Validate(relative);
-        return ResolveValidated(relative, requireFile);
+        return ResolveValidated(Sources.Physical(relative), requireFile);
     }
     internal string ResolveCache(string relative, bool requireFile = false)
     {

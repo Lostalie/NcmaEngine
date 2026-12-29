@@ -36,7 +36,7 @@ public sealed partial class PluginSettingsSession
 
     public void CancelInstallation()
     {
-        Verify();
+        VerifyOwner();
         InstallationReview = null;
     }
 

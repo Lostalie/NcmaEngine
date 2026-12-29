@@ -9,21 +9,31 @@ namespace Ncma.Editor.App;
 
 internal sealed unsafe partial class EditorPresenter
 {
-    private enum Destination { New, Open, Close }
-    private sealed record SceneReview(EditorViewStamp Stamp, Destination Next, string? Path);
+    private enum Destination { New, Open, Close, Profile }
+    private sealed record SceneReview(EditorViewStamp Stamp, Destination Next, string? Path, string? ProfileId, AuthoringStamp? Project);
     private SceneReview? _sceneReview;
     private EditorViewStamp? _closeApproved;
     private string _fileProblem = "";
     internal bool SceneCloseReady => _menuExit || _closeApproved is not null;
-    private bool WorkspaceDialogOpen => _showGuide || _showProjectInfo || _sceneReview is not null || _showSceneFiles || ReviewingUiFile;
+    private bool WorkspaceDialogOpen => _profilesDialog || _scriptDialog || _newProject || _showGuide || _showProjectInfo || _sceneReview is not null || _showSceneFiles || ReviewingUiFile;
     private bool CanSaveScene => workspace.Owner.Play is null && !workspace.HasDraft &&
         workspace.Owner.Edit!.State is { Frozen:false, EditBusy:false, HistoryInvalidated:false } state &&
         (state.FilePath is not null || filePicker is not null);
 
     private void DismissWorkspaceDialog()
     {
+        if (_profilesDialog)
+        {
+            _experiment?.Dispose();
+            _changes?.Cancel();
+            _restoreProject = null;
+            _profilesDialog = false;
+        }
         if (ReviewingUiFile) CancelUiFileReview();
-        _showProjectInfo = _showGuide = _showSceneFiles = false;
+        _newProject = _showProjectInfo = _showGuide = _showSceneFiles = false;
+        if (_scriptDialog) _behaviours?.Dismiss();
+        _scriptDialog = false;
+        _creation = null;
         _sceneReview = null;
         _fileProblem = "";
         _focusRequest = null;
@@ -68,11 +78,11 @@ internal sealed unsafe partial class EditorPresenter
         return true;
     }
 
-    private void RequestSceneChange(Destination next, string? path = null)
+    private void RequestSceneChange(Destination next, string? path = null, string? profile = null)
     {
         ClosePopovers();
         DismissWorkspaceDialog();
-        var request = new SceneReview(workspace.Stamp, next, path);
+        var request = new SceneReview(workspace.Stamp, next, path, profile, _authoring?.Stamp);
         if (workspace.Owner.Edit!.State.Dirty) _sceneReview = request;
         else ContinueSceneChange(request, false);
     }
@@ -83,6 +93,11 @@ internal sealed unsafe partial class EditorPresenter
         // Only the current stamp can be used after our own successful save.
         switch (review.Next)
         {
+            case Destination.Profile:
+                if (_authoring == null || review.Project != _authoring.Stamp)
+                    throw new InvalidOperationException("项目已变化。");
+                SwitchTo(review.ProfileId!, discard);
+                break;
             case Destination.Close: _closeApproved = workspace.Stamp; break;
             case Destination.New:
                 workspace.New(workspace.Stamp, discard);
@@ -164,6 +179,11 @@ internal sealed unsafe partial class EditorPresenter
             Feedback("请先关闭当前审阅窗口，再退出编辑器", true);
             return false;
         }
+        if (UnsavedPlugins)
+        {
+            Feedback("插件选择尚未保存，请在插件管理器中应用或撤销草稿。", true);
+            return false;
+        }
         if (UiCloseReviewRequired) { ReviewUiClose(); return false; }
         if (!workspaceStyle || transientSceneMeasurement) return true;
         if (_graphAuthor?.HasDraft == true)
@@ -185,8 +205,11 @@ internal sealed unsafe partial class EditorPresenter
         return false;
     }
 
-    private bool ApplyWorkspaceDialog(ActionView action, GuiEvent e)
+    private bool ApplyWorkspaceDialog(ActionView action, GuiEvent e, string text)
     {
+        if (_profilesDialog) { ProfileCommand(action, e); return true; }
+        if (_scriptDialog) { ScriptCommand(action, e, text); return true; }
+        if (_newProject) { CreationCommand(action, e, text); return true; }
         if (ReviewingUiFile)
         {
             if (action.Kind=="dialog_close" && e.Phase==3) DismissWorkspaceDialog();
@@ -233,7 +256,7 @@ internal sealed unsafe partial class EditorPresenter
         if (_sceneReview is { } review)
         {
             bool current = review.Stamp == workspace.Stamp;
-            string next = review.Next switch { Destination.New => "新建场景", Destination.Open => "打开场景", _ => "关闭编辑器" };
+            string next = review.Next switch { Destination.New => "新建场景", Destination.Open => "打开场景", Destination.Profile => "切换配置", _ => "关闭编辑器" };
             BeginDialog(231, "保存场景更改？", 488, 248);
             string name = Path.GetFileName(_page!.State.FilePath) ?? DisplaySceneName();
             AddStyled(GuiItemKind.Label,3,label++,$"“{BoundMessage(name,72)}”有未保存的更改。",
@@ -268,7 +291,11 @@ internal sealed unsafe partial class EditorPresenter
         }
         else if (_uiMode && _ui?.Review is { } file) BuildUiFileReview(file,ref label);
         else if (_showGuide) WorkspaceGuide(ref label);
+        else if (_profilesDialog) ProfilesDialog(ref label);
+        else if (_scriptDialog) ScriptDialog(ref label);
+        else if (_newProject) NewProjectDialog(ref label);
         else if (_showProjectInfo) ProjectInfo(ref label);
+        BindMenuWindow();
         // A focus request belongs to one presentation only, even if its field disappeared.
         _focusRequest = null;
     }

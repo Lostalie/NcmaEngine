@@ -68,8 +68,21 @@ internal sealed class ProjectFiles
     // For the two-document first-registration preview only. Real source bytes
     // are independently checked before approving and again before writing.
     internal (byte[] Project, byte[] Settings)? SelectionPreview { get; init; }
+    // Editor-owned, in-memory candidate documents only. No permissions,
+    // executable paths or replacement rights derive from a preview.
+    internal IReadOnlyDictionary<string, byte[]>? DocumentPreview { get; init; }
+    // An interrupted editor transaction can already have published a new
+    // profile. Exclude it while reading the pre-transaction snapshot.
+    internal IReadOnlySet<string>? AbsentDocuments { get; init; }
     internal byte[] Read(string relative, Field at, int limit)
     {
+        if (AbsentDocuments?.Contains(relative) == true) throw at.Error("path_missing");
+        if (DocumentPreview != null && DocumentPreview.TryGetValue(relative, out var candidate))
+        {
+            if (candidate.Length > limit) throw at.Error("file_budget");
+            OnRead?.Invoke(relative, candidate);
+            return candidate;
+        }
         if (SelectionPreview is { } preview && (relative == ProjectFile || relative == "Settings/Plugins.json"))
         {
             byte[] proposed = relative == ProjectFile ? preview.Project : preview.Settings;
@@ -129,8 +142,15 @@ internal sealed class ProjectFiles
                 RejectLink(entry, field);
                 if (!entry.EndsWith(".ncexport", StringComparison.Ordinal) || Directory.Exists(entry))
                     throw field.Error("unexpected_profile_entry");
-                paths.Add(folder + "/" + Path.GetFileName(entry));
+                string name = folder + "/" + Path.GetFileName(entry);
+                if (AbsentDocuments?.Contains(name) != true) paths.Add(name);
             }
+            if (DocumentPreview != null)
+                foreach (string name in DocumentPreview.Keys.Where(n => n.StartsWith(folder + "/", StringComparison.Ordinal)))
+                {
+                    if (!paths.Contains(name, StringComparer.Ordinal)) paths.Add(name);
+                    if (paths.Count > 128) throw field.Error("profile_budget");
+                }
             return paths.Order(StringComparer.Ordinal).ToArray();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

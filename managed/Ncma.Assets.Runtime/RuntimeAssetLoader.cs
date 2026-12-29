@@ -25,12 +25,13 @@ public static class RuntimeAssetLoader
             string root = RuntimeReadPin.Root(projectRoot);
             var records = new List<AssetRecord>(); var authored = new Dictionary<Guid, RuntimeAsset>();
             var environments = new Dictionary<Guid, EnvironmentAssetDescriptor>(); long retained = 0;
-            foreach (string path in Scan(root, cancellation))
+            var sources = new ProjectAssetFolder(root);
+            foreach (string path in Scan(root, sources, cancellation))
             {
                 if (path.EndsWith(".journal", StringComparison.Ordinal)) throw new ArgumentException("Runtime assets require completed authoring recovery.");
                 bool environment = path.EndsWith(".ncenv", StringComparison.Ordinal);
                 if (!environment && !path.EndsWith(".ncmeta", StringComparison.Ordinal) && !path.EndsWith(".ncmaterial", StringComparison.Ordinal) && !path.EndsWith(".ncmatset", StringComparison.Ordinal) && !path.EndsWith(".ncmaanim", StringComparison.Ordinal)) continue;
-                using var file = new RuntimeReadPin(root, path); byte[] bytes = file.Read(environment ? EnvironmentAssetDescriptor.MaxBytes : AssetRecordCodec.MaxBytes, cancellation);
+                using var file = new RuntimeReadPin(root, path, sources:sources); byte[] bytes = file.Read(environment ? EnvironmentAssetDescriptor.MaxBytes : AssetRecordCodec.MaxBytes, cancellation);
                 Charge(bytes.Length);
                 if (environment) {
                     var descriptor = EnvironmentAssetDescriptor.Decode(bytes);
@@ -138,22 +139,22 @@ public static class RuntimeAssetLoader
         }
         catch { foreach (var pin in pins) pin.Dispose(); throw; }
     }
-    private static IEnumerable<string> Scan(string root, CancellationToken cancellation)
+    private static IEnumerable<string> Scan(string root, ProjectAssetFolder sources, CancellationToken cancellation)
     {
-        if (!Directory.Exists(Path.Combine(root, "assets"))) yield break;
+        if (!Directory.Exists(sources.DirectoryPath)) yield break;
         var directories = new Queue<string>(); directories.Enqueue("assets"); int entries = 0;
         var cases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         while (directories.TryDequeue(out string? relative))
         {
             cancellation.ThrowIfCancellationRequested();
-            using var lease = new RuntimeReadPin(root, relative, directory: true);
-            var children = Directory.EnumerateFileSystemEntries(Path.Combine(root, relative)).Take(MaxEntries - entries + 1).ToArray();
+            using var lease = new RuntimeReadPin(root, relative, directory: true, sources:sources);
+            var children = Directory.EnumerateFileSystemEntries(Path.Combine(root, sources.Physical(relative))).Take(MaxEntries - entries + 1).ToArray();
             if (children.Length > MaxEntries - entries) throw new ArgumentException("Runtime asset scan entry budget.");
             Array.Sort(children, StringComparer.Ordinal);
             foreach (string path in children)
             {
                 if (++entries > MaxEntries) throw new ArgumentException("Runtime asset scan entry budget.");
-                string child = Path.GetRelativePath(root, path).Replace('\\', '/'); AssetPaths.Validate(child);
+                string child = sources.Logical(path);
                 if (!cases.Add(child) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) throw new ArgumentException("Runtime assets reject casing collisions and reparse points.");
                 if (Directory.Exists(path)) directories.Enqueue(child); else yield return child;
             }

@@ -209,13 +209,54 @@ public sealed class EditorSessionOwner : IDisposable
     public int LoadGameplay(string path)
     {
         Verify();
+        if (authoring) throw new InvalidOperationException("authoring_execution_review_required");
         if (_play is not null) throw new InvalidOperationException("Stop Play before loading gameplay.");
         _domainProposals?.HostInvalidate();
         int count;
         using (_document.ReadOnly()) count = _runtime.LoadGameplay(path, _document.CaptureSnapshot());
         RefreshCatalog(); return count;
     }
+    private bool authoring;
+    private bool reviewedCatalog;
+    internal void RequireAuthoringApprovals()
+    {
+        Verify();
+        if (_play != null || authoring) throw new InvalidOperationException("authoring_session_in_use");
+        authoring = true;
+    }
+
+    internal PlaySession StartReviewedGameplay(ReadOnlyMemory<byte> image)
+    {
+        Verify();
+        if (!authoring || _play != null) throw new InvalidOperationException("authoring_execution_state");
+        _domainProposals?.HostInvalidate();
+        try
+        {
+            using (_document.ReadOnly()) _runtime.LoadTrustedGameplay(image, _document.CaptureSnapshot());
+            reviewedCatalog = true;
+            RefreshCatalog();
+            return StartCore();
+        }
+        finally { ReleaseReviewedGameplay(); }
+    }
+
+    // Retain the executable catalogue only while Play (including a failed
+    // close) still owns it. The next run has to consume a new review.
+    internal void ReleaseReviewedGameplay()
+    {
+        if (!reviewedCatalog || _runtime.Play != null) return;
+        Catalog.Clear();
+        reviewedCatalog = false;
+        RefreshCatalog();
+    }
+
     public PlaySession StartPlay()
+    {
+        if (authoring) throw new InvalidOperationException("请先复核当前项目的 C# 代码并授权试跑。");
+        return StartCore();
+    }
+
+    private PlaySession StartCore()
     {
         Verify();
         if (_play is not null) throw new InvalidOperationException("Stop current Play first.");
@@ -260,6 +301,7 @@ public sealed class EditorSessionOwner : IDisposable
     public int ReloadGameplay(string path)
     {
         Verify();
+        if (authoring) throw new InvalidOperationException("authoring_execution_review_required");
         _domainProposals?.HostInvalidate();
         _busy = true;
         try { if(_play is not null)_beforePlayStop?.Invoke();
@@ -268,6 +310,14 @@ public sealed class EditorSessionOwner : IDisposable
         finally { try { _playDependencies = null; _edit?.SetBehaviourCatalog(Describe(Catalog.Snapshot)); } finally { _busy = false; } }
     }
     public void StopPlay()
+    {
+        try { StopForApply(); }
+        finally { ReleaseReviewedGameplay(); }
+    }
+
+    // Keep the current generation available to the original-batch guard
+    // through Stop + Apply only. Both callers release it in a finally block.
+    internal void StopForApply()
     {
         Verify();
         _domainProposals?.HostInvalidate();

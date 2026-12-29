@@ -199,7 +199,10 @@ internal sealed unsafe partial class EditorPresenter
         _bindingOffset = Math.Clamp(_bindingOffset,0,Math.Max(0,(selected.Behaviours.Length-1)/8*8));
         if (workspaceStyle)
         {
-            if (catalog.Types.Length == 0 && selected.Behaviours.Length == 0)
+            if (_behaviours != null)
+                AddStyled(GuiItemKind.Button,244,20,"创建或绑定 C# 行为…",new("script_open",selected.Id),
+                    enabled:writable,visual:Visual.Primary);
+            else if (catalog.Types.Length == 0 && selected.Behaviours.Length == 0)
                 Note(ref labelId, "暂无可绑定的 C# 脚本。");
         }
         if (!workspaceStyle || selected.Behaviours.Length > 8)
@@ -225,6 +228,7 @@ internal sealed unsafe partial class EditorPresenter
             BuildDeclaredExports(selected.Id, binding, catalog, exportOffset, writable, ref control, ref labelId);
             Button(control++, "Remove binding", "transaction", writable, selected.Id, new { op = "remove_binding", objectId = selected.Id, bindingId = binding.Id });
         }
+        if (_behaviours != null) return;
         _catalogOffset = Math.Clamp(_catalogOffset,0,Math.Max(0,(catalog.Types.Length-1)/8*8));
         if (!workspaceStyle || catalog.Types.Length > 8)
         {

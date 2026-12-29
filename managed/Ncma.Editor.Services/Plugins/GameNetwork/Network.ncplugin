@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2, "id": "game.network", "displayName": "游戏联网",
+  "version": "1.0.0", "minimumHostApi": "1.0.0", "platforms": ["Windows"], "license": "Project",
+  "modules": [
+    {"id": "net.transport", "scope": "Runtime", "buildUnit": "game.net.transport"},
+    {"id": "net.session", "scope": "Runtime", "buildUnit": "game.net.session", "dependencies": ["net.transport"]},
+    {"id": "net.sync", "scope": "Runtime", "buildUnit": "game.net.sync", "dependencies": ["net.session"]},
+    {"id": "net.inspector", "scope": "Editor", "buildUnit": "game.net.inspector", "dependencies": ["net.session"]}
+  ]
+}

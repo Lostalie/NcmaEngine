@@ -29,7 +29,7 @@ public sealed partial class PluginSettingsSession
 
     public void CancelSelection()
     {
-        Verify();
+        VerifyOwner();
         SelectionReview = null;
     }
 
@@ -136,6 +136,7 @@ public sealed partial class PluginSettingsSession
             var result = new PluginSelectionReceipt(check.Id, published.Saved.ProjectId, installed.Plan.PluginId,
                 installed.RelativeManifest, before.Revision, published.Revision, check.Fingerprint,
                 installed.ReceiptSha256, RecoveryName);
+            AdoptSelection(published);
             snapshot = published;
             Draft = Saved;
             prior = null;

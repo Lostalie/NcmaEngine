@@ -108,7 +108,7 @@ internal sealed class ExportScriptModel
         }
     }
 
-    internal void Validate(RuntimeSceneSnapshot scene)
+    internal void Validate(ISceneContent scene)
     {
         foreach (var obj in scene.Objects)
             foreach (var binding in obj.Behaviours)

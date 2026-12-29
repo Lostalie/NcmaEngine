@@ -7,6 +7,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Plugins/GameNetwork/Network.ncplugin" LogicalName="Ncma.Game.Network.ncplugin" />
+    <Compile Include="../Ncma.Assets.Authoring/Storage/WindowsAssetFile.cs" Link="Storage/WindowsAssetFile.cs" />
     <ProjectReference Include="../Ncma.ProjectModel/Ncma.ProjectModel.csproj" />
     <ProjectReference Include="../Ncma.Characters/Ncma.Characters.csproj" />
     <ProjectReference Include="../Ncma.Ui.Rendering/Ncma.Ui.Rendering.csproj" />

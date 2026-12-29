@@ -8,7 +8,9 @@ param(
     [string]$CMakeExecutable,
     [string]$DependenciesRoot,
     [string]$ExpectedDependenciesSha256,
-    [string]$DotnetExecutable
+    [string]$DotnetExecutable,
+    # Leave the deployment candidate pointers untouched for isolated verification.
+    [switch]$IsolatedIndex
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -266,7 +268,8 @@ if ($IncludeAI) {
     foreach ($pair in @(@($editor,$false),@($editorAi,$true))) {
         Assert-AiCandidateManifest $packageWorkspace $pair[0] $Configuration $pair[1] $packageInputHash (Get-DeploymentHash (Join-Path $pair[0] 'deployment-manifest.json'))
     }
-    $aiIndex = Join-Path $packageWorkspace "out/verification/m8-4/$Configuration/packages.json"
+    $aiIndex = if ($IsolatedIndex) { Join-Path $packageBase 'ai-packages.json' }
+        else { Join-Path $packageWorkspace "out/verification/m8-4/$Configuration/packages.json" }
     $null = Assert-DeploymentPath $packageWorkspace $aiIndex
     $aiPending = Join-Path $packageBase 'ai-packages.pending.json'
     $aiProducts = @{}
@@ -314,7 +317,8 @@ if ($IncludeExtensions) {
         sourceInputsFile=(Join-Path $packageBase 'build-inputs.json');products=$extensionProducts;tested=$false;production=$false}|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
     Write-Host "[Ncma] Unaccepted extension candidates: $extensionIndex"
 }
-$packageIndex = Join-Path $packageWorkspace "out\verification\m2-7\$Configuration\packages.json"
+$packageIndex = if ($IsolatedIndex) { Join-Path $packageBase 'packages.json' }
+    else { Join-Path $packageWorkspace "out\verification\m2-7\$Configuration\packages.json" }
 Assert-PlainPath $packageIndex
 New-Item -ItemType Directory -Path (Split-Path -Parent $packageIndex) -Force | Out-Null
 if ($pinnedProducts -and (Test-Path -LiteralPath $packageIndex)) { Copy-Exact $packageIndex (Join-Path $packageBase 'previous-default-packages.json') }

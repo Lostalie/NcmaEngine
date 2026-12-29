@@ -13,6 +13,19 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
     private PlatformPrecisionWait? _precisionWait;
     internal Ncma.Application.FramePacer? Pacer { get; private set; }
     private RendererSession? _renderer;
+    internal bool? Dx11DebugLayerEnabled => _renderer?.Dx11DebugLayerEnabled;
+
+    private RendererSession CreateRenderer(uint width, uint height)
+    {
+        // This is an export-time choice, not a retry after a failed device creation.
+#if NCMA_SHIPPING && NCMA_DISTRIBUTABLE
+        const bool validation = false;
+#else
+        const bool validation = true;
+#endif
+        return new(_loader.Modules.Single(m => m.Kind == ModuleKind.Renderer), _window!,
+            width, height, validation: validation, pureUi: flat);
+    }
     internal void ObserveResourceMemory(RendererMemoryCheckpoint checkpoint)=>resourceMemory?.Observe(checkpoint,_renderer);
     private RendererWindowSurface? _windowSurface;
     public RenderWindowStatus? SurfaceStatus=>_windowSurface?.Status;
@@ -65,7 +78,7 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
         _state = _window.State;
         var initial=new PlayerWindowSize(_state.FramebufferWidth,_state.FramebufferHeight);initial.Validate();
         _output=new(requested,initial,windowMode);
-        _renderer = new(_loader.Modules.Single(m => m.Kind == ModuleKind.Renderer), _window, initial.Width, initial.Height, pureUi: flat);
+        _renderer = CreateRenderer(initial.Width, initial.Height);
         _windowSurface=new(_renderer);
         shaderFiles?.InstallSelection(_renderer,()=>!_disposed);
         if(shadowLibrary is not null)_highShadows=shadowLibrary.Prepare(_renderer,shaderFiles??throw new ArgumentException("High shadows require checked scene shader files."),()=>!_disposed);

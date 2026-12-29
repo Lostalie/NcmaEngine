@@ -413,19 +413,24 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
             textWritten += length;
         };
         ImVec2 canvasOrigin{}, canvasSize{};bool overlayCanvas=false;
-        bool splitterPanel=false;
+        bool splitterPanel=false, menuHeld=false;
+        float dialogMenuHeight=0;
         NcmaWorkspace::VectorFields vectors;
         NcmaWorkspace::InspectorRow inspector;
         for (uint32_t i = 0; i < frame->item_count; i++) {
             const auto& item = items[i];
             if(item.kind==NCMA_GUI_TOOLBAR_BEGIN) {
+                // Value 1 opts the top bar into a dialog's own close action.
+                // Confirmation dialogs and secondary toolbars stay locked.
+                const bool dialogMenu=dialogOpen && item.rect[1]==0 && item.value==1;
+                if (dialogMenu) dialogMenuHeight=item.rect[3];
                 ImGui::PushStyleColor(ImGuiCol_WindowBg,IM_COL32(11,20,32,255));
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0,0});ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,0);
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,0);
                 ImGui::SetNextWindowPos({item.rect[0],item.rect[1]},ImGuiCond_Always);ImGui::SetNextWindowSize({item.rect[2],item.rect[3]},ImGuiCond_Always);
                 std::string name="###toolbar:"+std::to_string(item.widget_high)+":"+std::to_string(item.widget_low);
                 panelVisible=ImGui::Begin(name.c_str(),nullptr,ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse|ImGuiWindowFlags_NoSavedSettings|
-                    (gui->theme==3 && (dialogOpen || (popoverOpen && item.rect[1]>0)) ? ImGuiWindowFlags_NoInputs : ImGuiWindowFlags_None));
+                    (gui->theme==3 && ((dialogOpen && !dialogMenu) || (popoverOpen && item.rect[1]>0)) ? ImGuiWindowFlags_NoInputs : ImGuiWindowFlags_None));
                 ImGui::GetWindowDrawList()->AddLine({item.rect[0],item.rect[1]+item.rect[3]-1},{item.rect[0]+item.rect[2],item.rect[1]+item.rect[3]-1},IM_COL32(40,61,81,255));continue;
             }
             if(item.kind==NCMA_GUI_TOOLBAR_END){ImGui::End();ImGui::PopStyleVar(3);ImGui::PopStyleColor();continue;}
@@ -445,7 +450,9 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
                 const bool dialog=workspace && item.value==2 && NcmaWorkspace::Hint(item)==NcmaWorkspace::Visual::Dialog;
                 if (workspace && ((dialogOpen && !dialog) || (popoverOpen && !dialogOpen && NcmaWorkspace::Hint(item)!=NcmaWorkspace::Visual::Popover)))
                     flags|=ImGuiWindowFlags_NoInputs;
-                else if (workspace && item.value==2) ImGui::SetNextWindowFocus();
+                // Refocusing a floating panel while a menu is pressed clears
+                // ImGui's active ID before the button receives mouse-up.
+                else if (workspace && item.value==2 && !menuHeld) ImGui::SetNextWindowFocus();
                 if (splitterPanel || status) flags|=ImGuiWindowFlags_NoTitleBar;
                 if (splitterPanel) flags|=ImGuiWindowFlags_NoBackground;
                 if (titled) ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{8,std::clamp((34.f-ImGui::GetFontSize())*.5f,0.f,7.f)});
@@ -459,7 +466,7 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
                 panelVisible=ImGui::Begin(name.c_str(),nullptr,flags);
                 if (dialog) {
                     ImGui::PopStyleVar();
-                    if (panelVisible) NcmaWorkspace::DialogBackdrop();
+                    if (panelVisible) NcmaWorkspace::DialogBackdrop(dialogMenuHeight);
                 }
                 if (status) { ImGui::PopStyleColor(); ImGui::PopStyleVar(3); }
                 if (titled) {
@@ -515,7 +522,8 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
                 continue;
             }
             ImGui::PushID(reinterpret_cast<const char*>(&item.widget_high), reinterpret_cast<const char*>(&item.widget_high) + 16);
-            ImGui::BeginDisabled(!item.enabled&&item.kind!=NCMA_GUI_IMAGE&&item.kind!=NCMA_GUI_CACHED_IMAGE);
+            const bool blockedByDialog=gui->theme==3 && dialogOpen && item.kind==NCMA_GUI_MENU_BUTTON && item.minimum!=2;
+            ImGui::BeginDisabled(blockedByDialog || (!item.enabled&&item.kind!=NCMA_GUI_IMAGE&&item.kind!=NCMA_GUI_CACHED_IMAGE));
             std::string label = labels[i] + "###value";
             const Id widget{item.widget_high, item.widget_low};
             double value = item.value;
@@ -553,7 +561,9 @@ uint32_t NCMA_CALL Draw(uint64_t context, uint64_t handle, const NcmaGuiFrameV1*
                 case NCMA_GUI_TOOLBAR_BUTTON:
                     if(NcmaToolbar::Button("##tool",labels[i],values[i],item))emit(item,3,value);break;
                 case NCMA_GUI_MENU_BUTTON:
-                    if(NcmaToolbar::MenuButton("##menu",labels[i],values[i],item))emit(item,3,value);break;
+                    if(NcmaToolbar::MenuButton("##menu",labels[i],values[i],item))emit(item,3,value);
+                    menuHeld |= ImGui::IsItemActive();
+                    break;
                 case NCMA_GUI_MENU_BRAND: {
                     auto* d=ImGui::GetWindowDrawList();const float x=item.rect[0],y=item.rect[1],height=item.rect[3];
                     d->PushClipRect({x,y},{x+item.rect[2],y+height},true);

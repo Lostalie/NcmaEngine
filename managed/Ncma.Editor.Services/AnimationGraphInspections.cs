@@ -90,6 +90,16 @@ public sealed class AnimationGraphInspections
         _grant = displayed with { Dependencies = (Guid[])displayed.Dependencies.Clone(), Audience = (Guid[])displayed.Audience.Clone() };
         _grantEndpoint = _workspace.Owner.Endpoint; _grantStart = _time.GetTimestamp();
     }
+    internal void ResetSource()
+    {
+        Revoke();
+        _snapshot = null;
+        _hash = _relative = "";
+        _dependencies = [];
+        _rows.Clear();
+        _publication = checked(_publication + 1);
+    }
+
     public void Revoke() { _ = Edit.State; if(_grant is not null)PermissionRevision=checked(PermissionRevision+1);_grant = null; _grantEndpoint = null; }
     internal bool RetainsGrant()
     {

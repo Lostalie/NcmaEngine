@@ -144,14 +144,28 @@ public sealed partial class ScriptCatalogService : IDisposable
 
     public Candidate LoadCandidate(string assemblyPath)
     {
-        Verify();
         string path = Path.GetFullPath(assemblyPath);
+        using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return ReadCandidate(path, stream);
+    }
+
+    // Explicitly trusted host images have no adjacent dependency directory.
+    // Load the reviewed bytes, never rediscover a DLL or .deps.json on disk.
+    public Candidate LoadTrustedImage(ReadOnlyMemory<byte> image)
+    {
+        if (image.Length is < 1 or > 4194304) throw new ArgumentException("Gameplay image exceeds budget.");
+        using var stream = new MemoryStream(image.ToArray(), writable: false);
+        return ReadCandidate(null, stream);
+    }
+
+    private Candidate ReadCandidate(string? path, Stream stream)
+    {
+        Verify();
         _busy = true;
         GameplayLoadContext? context = null;
         try
         {
             context = new(path);
-            using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var assembly = context.LoadFromStream(stream);
             var types = assembly.GetTypes().Where(t => typeof(Behaviour).IsAssignableFrom(t) && !t.IsAbstract && !t.ContainsGenericParameters)
                 .OrderBy(t => t.FullName, StringComparer.Ordinal).Select(DescribeType).ToArray();
@@ -257,9 +271,9 @@ public sealed partial class ScriptCatalogService : IDisposable
         return instance;
     }
 
-    internal sealed class GameplayLoadContext(string path) : AssemblyLoadContext(isCollectible: true)
+    internal sealed class GameplayLoadContext(string? path) : AssemblyLoadContext(isCollectible: true)
     {
-        private readonly AssemblyDependencyResolver _resolver = new(path);
+        private readonly AssemblyDependencyResolver? _resolver = path == null ? null : new(path);
         protected override Assembly? Load(AssemblyName name)
         {
             foreach (var shared in new[] { typeof(Behaviour).Assembly, typeof(Ncma.Runtime.World).Assembly,
@@ -272,14 +286,14 @@ public sealed partial class ScriptCatalogService : IDisposable
                         throw new ArgumentException("Shared gameplay assembly identity mismatch.");
                     return shared;
                 }
-            string? resolved = _resolver.ResolveAssemblyToPath(name);
+            string? resolved = _resolver?.ResolveAssemblyToPath(name);
             if (resolved is null) return null;
             using var stream = File.Open(resolved, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             return LoadFromStream(stream);
         }
         protected override nint LoadUnmanagedDll(string name)
         {
-            string? resolved = _resolver.ResolveUnmanagedDllToPath(name);
+            string? resolved = _resolver?.ResolveUnmanagedDllToPath(name);
             return resolved is null ? 0 : LoadUnmanagedDllFromPath(resolved);
         }
     }

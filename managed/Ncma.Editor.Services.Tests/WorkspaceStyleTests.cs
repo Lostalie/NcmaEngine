@@ -23,6 +23,7 @@ internal static unsafe partial class WorkspaceStyleTests
         foreach (var test in EnvironmentInspectorTests.Cases(output)) yield return test;
         yield return ("Command anchors, preferences and Play controls", () => Commands(output));
         yield return ("Menu bar, compact sections, keyboard and input guards", MenuBar);
+        yield return ("Menu reclick closes only its dropdown or dismissible window", () => MenuReclick(output));
         yield return ("Menu editing, Play lifecycle, local layout and guarded exit", () => MenuOperations(output));
         yield return ("Project menu validates paths and never replaces the current document", () => ProjectMenu(output));
         yield return ("Asset browser, import and exact read pages", () => Assets(output));

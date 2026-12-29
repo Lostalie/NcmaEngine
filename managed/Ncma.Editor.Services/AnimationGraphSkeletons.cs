@@ -64,6 +64,7 @@ public sealed class AnimationGraphSkeletons:IDisposable
         if(!input.GetProperty("offset").TryGetInt32(out int offset)||!input.GetProperty("limit").TryGetInt32(out int limit))throw new ArgumentException("Integer bone page.");
         return new{graphId=_prepared.Graph,graphHash=_graphHash,publication=_lease!.Identity,resourcesPrepared=true,livePlay=false,poseMemory=false,page=Page(offset,limit)};
     }
+    internal void ResetSource() { Verify(); Close(); }
     private void Close(){_approval=null;_layout=null;_resources=[];_lease?.Dispose();_lease=null;_snapshot?.Dispose();_snapshot=null;}
     public void Dispose(){if(_disposed)return;Verify();Close();_disposed=true;}
 }

@@ -60,6 +60,7 @@ public sealed partial class PlayerRunner
         string? digest = null; string phase = "configuration"; var errors = new List<string>(); PlayerModule[] modules = [];
         string checkpoint = "startup";
         string? gameFailure = null, gameSite = null;
+        bool? dx11DebugLayerEnabled = null;
         PresentationCostReport? costs=null;
         Ncma.Characters.SceneSimulationCostReport? simulationCosts=null;
         LoopCostCapture? loopCosts=null;
@@ -291,6 +292,7 @@ public sealed partial class PlayerRunner
         finally
         {
             try {
+            dx11DebugLayerEnabled = presentation?.Dx11DebugLayerEnabled;
             costs=presentation?.LastPresentationCosts;
             output=presentation?.CaptureOutput();
             LastPresentationFailure=presentation?.FirstGraphicsFailure??presentation?.SurfaceStatus?.Failure;
@@ -313,7 +315,11 @@ public sealed partial class PlayerRunner
         if (game is not null) report = report with { Game = new(game.Content.Identity.PlanHash,
             game.Services.CuesPlayed, game.Services.CuesDropped, game.Services.SavesCommitted,
             game.Modules, game.Native, game.Types, game.AllowedSolvers, game.ActiveSolvers, game.Services.Plane?.Steps ?? 0,
-            game.Services.Plane?.Bodies ?? 0, game.Services.LandedHits, game.Cadence(), gameFailure, gameSite) };
+            game.Services.Plane?.Bodies ?? 0, game.Services.LandedHits, game.Cadence(), gameFailure, gameSite)
+        {
+            Dx11DebugLayerEnabled = dx11DebugLayerEnabled,
+            NativeFailureCode = LastNativeFailureDiagnostic?.NativeCode is int code ? $"0x{unchecked((uint)code):X8}" : null
+        } };
         try { PlayerReports.Write(options.Report, report); }
         catch { report = report with { ReportError = "report_write_failed", ExitCode = exit == 0 ? 9 : exit,
             Reason = exit == 0 ? "report_write_failed" : reason }; }
