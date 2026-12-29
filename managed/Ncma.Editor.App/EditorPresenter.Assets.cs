@@ -41,6 +41,13 @@ internal sealed unsafe partial class EditorPresenter
         if (workspaceStyle)
         {
             Tab(AssetTab.Browse, "浏览"); Line();
+            if (_prefabs != null)
+            {
+                AddStyled(GuiItemKind.Button, 17, 35, "预制体", new("asset_prefabs"), enabled:writable, visual:Visual.Tab);
+                Line();
+                AddStyled(GuiItemKind.Button, 17, 36, "预览与引用", new("asset_shelf"), enabled:writable, visual:Visual.Tab);
+                Line();
+            }
             Tab(AssetTab.Import, _assetWorkflow.Job is null ? "导入 FBX" : "导入任务"); Line();
             Tab(AssetTab.Access, "MCP 读取");
             void Tab(AssetTab tab, string label) => AddStyled(GuiItemKind.Button, 17, 30+(ulong)tab, label,
@@ -171,6 +178,8 @@ internal sealed unsafe partial class EditorPresenter
         if(_assetRevision!=workspace.Owner.Assets!.Clock.Revision)throw new InvalidOperationException("stale_asset_view");
         if(ApplyAssetReadAction(action,value))return true;
         switch(action.Kind) {
+            case "asset_prefabs": OpenPrefabDialog(); break;
+            case "asset_shelf": OpenAssetShelf(); break;
             case "asset_tab":
                 _assetTab=(AssetTab)action.Index;
                 _assetOffset=0;

@@ -40,6 +40,9 @@ internal sealed class EditorProject
             if (expected != null) throw new InvalidDataException("项目版本已变化，已拒绝加载程序集。");
             return new(ProjectContext.Load(path));
         }
+        Ncma.Assets.Authoring.PrefabFiles.RecoverPending(path, () =>
+            Ncma.Scene.Rendering.RenderPrefabPolicy.Create(Ncma.Runtime.CompositionRegistry.Build(
+                global::Ncma.Characters.Generated.ComponentModule.Module)));
         var source = new AuthoringSession(path);
         if (expected != null && expected != source.StartupFingerprint)
         {

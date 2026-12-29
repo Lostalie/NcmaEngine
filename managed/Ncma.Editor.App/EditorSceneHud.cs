@@ -121,10 +121,12 @@ internal sealed unsafe partial class CandidatePresentation
     // Internal test observer only. Capture the final GUI-composited viewport, not merely
     // the 3D target: a separate target capture cannot prove that the HUD reaches the user.
     private Action<byte[],uint,uint>? _verificationComposite;
-    internal void CaptureNextCompositeViewportForVerification(Action<byte[],uint,uint> capture)
+    private bool _verificationFullWindow;
+    internal void CaptureNextCompositeViewportForVerification(Action<byte[],uint,uint> capture, bool fullWindow = false)
     {
         ArgumentNullException.ThrowIfNull(capture);
         if (_verificationComposite is not null) throw new InvalidOperationException("Composite capture already pending.");
+        _verificationFullWindow = fullWindow;
         _verificationComposite=capture;
     }
     private void CaptureVerificationComposite()
@@ -139,8 +141,10 @@ internal sealed unsafe partial class CandidatePresentation
         uint h=(uint)Math.Ceiling(area.Height*height/Math.Max(_state.Height,1));
         if (x>=width||y>=height||w==0||h==0||w>width-x||h>height-y) throw new InvalidOperationException("Viewport capture bounds.");
         var full=new byte[checked((int)(width*height*4))];_renderer!.Capture(full);
+        var callback=_verificationComposite;_verificationComposite=null;
+        if (_verificationFullWindow) { callback(full, width, height); return; }
         var cropped=new byte[checked((int)(w*h*4))];
         for(uint row=0;row<h;row++)full.AsSpan(checked((int)(((y+row)*width+x)*4)),checked((int)(w*4))).CopyTo(cropped.AsSpan(checked((int)(row*w*4))));
-        var callback=_verificationComposite;_verificationComposite=null;callback(cropped,w,h);
+        callback(cropped,w,h);
     }
 }

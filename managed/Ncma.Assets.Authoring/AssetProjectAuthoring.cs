@@ -8,6 +8,14 @@ public sealed class AssetProjectAuthoring : IDisposable
 {
     private readonly int _thread = Environment.CurrentManagedThreadId;
     private readonly AssetProjectPaths _paths;
+    private readonly EditSession _edit;
+    private readonly Action<string>? _fault;
+    public PrefabFiles EnablePrefabs(Ncma.Scene.Prefabs.PrefabPolicy policy, Func<bool> current,
+        Func<Ncma.Scene.SceneDocumentSnapshot, Ncma.Scene.Prefabs.PrefabDocument?, Ncma.Scene.Prefabs.PrefabInstances, IDisposable> validate)
+    {
+        Verify();
+        return new(_paths, ProjectId, _edit, policy, Clock, Verify, current, validate, _fault);
+    }
     private readonly WindowsAssetFile _lock;
     private readonly AssetDirectoryLease _lockParents;
     private readonly AssetChangeQueue _changes;
@@ -38,7 +46,7 @@ public sealed class AssetProjectAuthoring : IDisposable
         if (state.UndoCount != 0 || state.RedoCount != 0 || state.Frozen || state.EditBusy || state.HistoryInvalidated ||
             edit.Describe().Any(d => d.Name is AssetMetadataCommands.CapabilityName or AssetFileCommands.CapabilityName or AssetImportCommands.CapabilityName or MaterialCommands.CapabilityName or UiCommands.CapabilityName or AnimationGraphCommands.CapabilityName))
             throw new InvalidOperationException("Asset composition requires a fresh idle edit session.");
-        _paths = new(root); ProjectId = projectId; Generation = generation;
+        _paths = new(root); ProjectId = projectId; Generation = generation; _edit = edit; _fault = faultInjection;
         _paths.EnsureCacheDirectory("out/asset-authoring");
         const string lockPath = "out/asset-authoring/project.lock";
         _lockParents = new(_paths, [lockPath]);

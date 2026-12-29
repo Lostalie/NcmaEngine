@@ -158,6 +158,7 @@ internal sealed unsafe partial class CandidatePresentation
         while(_hudRetained.Count!=0){_hudRetained[0].Dispose();_hudRetained.RemoveAt(0);}
         _uiPreview?.Dispose();_uiPreview=null;
         _pendingViewportTarget?.Dispose();_pendingViewportTarget=null;
+        _assetPreview?.Dispose(); _assetPreview = null;
         _viewportTarget?.Dispose();_viewportTarget=null;
         _sceneCache?.Dispose();_sceneCache=null;
         _renderService?.Dispose();_renderService=null;

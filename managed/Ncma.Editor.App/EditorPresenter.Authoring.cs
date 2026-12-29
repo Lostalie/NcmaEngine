@@ -18,6 +18,7 @@ internal sealed unsafe partial class EditorPresenter
     {
         if (_authoring != null || !string.Equals(session.Root, projectRoot, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("项目窗口与项目根目录不匹配。");
+        if (workspace.Owner.Assets != null) _prefabs = new EditorPrefabLibrary(session, workspace);
         _behaviours = new(session, workspace, userDataRoot);
         _changes = new(session, workspace, _behaviours);
         _experiment = new(session, workspace, _behaviours);

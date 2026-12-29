@@ -71,6 +71,7 @@ internal static partial class WindowsGameTests
             };
             if (frame is 10 or 60)
             {
+                product.VerifyLoaded?.Invoke(play);
                 var world = play.Scene.World;
                 float x = world.Get<TransformData>(world.FindEntity(product.Actor)).Position.X;
                 if (frame == 10) start = x; else last = x;

@@ -11,9 +11,20 @@ public sealed class AssetProjectPaths
     }
     public ProjectAssetFolder Sources { get; }
     public string Root { get; }
+    // Only a scoped local Prefab transaction may lease its one selected flat scene.
+    internal string? SceneTarget { get; init; }
+    internal string Physical(string relative)
+    {
+        if (SceneTarget != null && (relative == SceneTarget ||
+            relative.StartsWith(SceneTarget + ".", StringComparison.Ordinal) &&
+            relative[(SceneTarget.Length + 1)..].Split('.') is [var id, "before" or "after"] &&
+            Guid.TryParseExact(id, "N", out _)))
+            return AssetPaths.Validate(relative, "Scenes");
+        return Sources.Physical(relative);
+    }
     public string Resolve(string relative, bool requireFile = false)
     {
-        return ResolveValidated(Sources.Physical(relative), requireFile);
+        return ResolveValidated(Physical(relative), requireFile);
     }
     internal string ResolveCache(string relative, bool requireFile = false)
     {

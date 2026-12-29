@@ -190,23 +190,26 @@ public sealed partial class EditSession
     private CapabilityResult Commit(CapabilityRequest request, string fingerprint, SceneDocumentSnapshot candidate,
         byte[] before, string label, string capability, Guid? target, Guid? selection,
         FileContext? replacementFile = null, CapabilityPermissions? permissions = null, ParticipantEntry? participant = null, CapabilityRequest? impactRequest = null,
-        Guid[]? destructiveTargets = null, string? expectedAfterHash = null, CommandImpact? requiredImpact = null)
+        Guid[]? destructiveTargets = null, string? expectedAfterHash = null, CommandImpact? requiredImpact = null, bool savesCurrentFile = false)
     {
         byte[] after = [];
         Action install = _document.PrepareRestore(candidate, request.ExpectedRevision, normalized => after = SceneDocumentCodec.Encode(normalized));
         if (expectedAfterHash is not null && Hash(after) != expectedAfterHash) throw new EditRejectedException("batch_normalization_changed");
         var deleted = destructiveTargets is null ? [] : (Guid[])destructiveTargets.Clone();
         permissions ??= CapabilityPermissions.ReadOnly;
-        var impact = RequestedImpact(impactRequest ?? request, Impact(before, after, _selection, selection, replacementFile is not null));
+        var actual = Impact(before, after, _selection, selection, replacementFile is not null);
+        var impact = RequestedImpact(impactRequest ?? request, actual);
         if (requiredImpact is not null) impact = MergeImpact(impact, requiredImpact);
         if (!permissions.Allows(capability, target) || !permissions.InScope(impact) || !DestructiveAllowed(permissions, deleted)) throw new EditRejectedException("scope_denied");
         if (before.AsSpan().SequenceEqual(after) && (replacementFile is null || replacementFile == _file) &&
             (participant is null || participant.Memento.Before.AsSpan().SequenceEqual(participant.Memento.After)))
             return Remember(request, fingerprint, Result(request, "ok", "no_change", false, new { history = State }), capability, target, impact, participant, deleted);
+        if (replacementFile == null && !savesCurrentFile)
+            RequireOrdinaryEdit(before, after, _selection == selection ? actual.Objects : null);
         string hash = Hash(after);
-        FileContext file = replacementFile ?? _file;
+        FileContext file = savesCurrentFile ? new(_file.Path, hash) : replacementFile ?? _file;
         var entry = new Entry(before, after, label, capability, target, _selection, selection,
-            replacementFile is null ? null : _file, replacementFile, impact, participant) { DestructiveTargets = deleted };
+            replacementFile is null && !savesCurrentFile ? null : _file, savesCurrentFile ? file : replacementFile, impact, participant) { DestructiveTargets = deleted };
         if (entry.Bytes > MaxHistoryBytes) throw new ArgumentException("Command exceeds history budget.");
         var history = _history.Take(_cursor).Append(entry).ToArray();
         int bytes = history.Sum(e => e.Bytes);
@@ -244,6 +247,12 @@ public sealed partial class EditSession
         int cursor = _cursor + (undo ? -1 : 1);
         var selection = undo ? entry.BeforeSelection : entry.AfterSelection;
         var file = (undo ? entry.BeforeFile : entry.AfterFile) ?? _file;
+        if (entry.Participant?.Owner is ISavedProjectParticipant project)
+        {
+            if (!ReferenceEquals(project, savedProject) || _file.Path != file.Path ||
+                !permissions.Allows("ncma.scene.transaction")) throw new EditRejectedException("history_scope_denied");
+        }
+        else if (!entry.Impact.DocumentReplacement) RequireOrdinaryEdit(undo ? entry.After : entry.Before, after);
         ulong next = checked(Revision + 1);
         var result = Result(request, "ok", "ok", true, new { history = StateFor(next, _history, cursor, hash, file, selection) }, next);
         var cache = PrepareCache(request.RequestId, new(fingerprint, result, entry.Capability, entry.Target, entry.Impact, entry.Participant) { DestructiveTargets = entry.DestructiveTargets });

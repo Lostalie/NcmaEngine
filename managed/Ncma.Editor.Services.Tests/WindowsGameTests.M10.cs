@@ -6,11 +6,11 @@ using Ncma.Export;
 internal static partial class WindowsGameTests
 {
     private sealed record Edition(string Evidence, GamePayload Payload, GameArchive Archive, string Slot,
-        string User, string Installed, Guid Actor);
+        string User, string Installed, Guid Actor, Action<Ncma.Gameplay.PlaySession>? VerifyLoaded = null);
 
     private static bool DevelopmentOnly(string p) =>
         Path.GetExtension(p) is ".cs" or ".ps1" or ".py" or ".pdb" or ".nca" or ".ncmaanim" or ".ncmascene" or
-            ".ncmeta" or ".ncmaproject" or ".ncplugin" or ".ncexport" or ".fbx" or ".nupkg" or ".pem" or ".key" ||
+            ".ncmeta" or ".ncprefab" or ".ncinstances" or ".ncmaproject" or ".ncplugin" or ".ncexport" or ".fbx" or ".nupkg" or ".pem" or ".key" ||
         new[] { "Ncma.Editor", "NcmaImport", "Ncma.CodeGen", "Ncma.Ai", "Ncma.Mcp", "Ncma.Game.Network",
             "game.network", "game.net.", "net.inspector", "net.transport", "net.session", "net.sync", "LoopbackPair" }
                 .Any(s => p.Contains(s,StringComparison.OrdinalIgnoreCase));
@@ -76,6 +76,7 @@ internal static partial class WindowsGameTests
         var plan = session.Preflight(new(id,target,RuntimeMode:mode));
         var scene = demo ? "Scenes/Demo.ncmascene" : StarterProject.Main;
         bool registered = File.Exists(f.Project.Full(NetworkPackage.Manifest));
+        Check(plan.CanBuild, "preflight rejected " + JsonSerializer.Serialize(plan.Diagnostics));
         Check(plan.Profile.StartupScene.Value == scene && plan.Profile.Scenes.Value.SequenceEqual([scene]) &&
             plan.Profile.DataSlot == slot && plan.Profile.Configuration.Value == "Release" &&
             plan.Profile.ExcludePlugins.Value.Contains(NetworkPackage.Id) == registered &&

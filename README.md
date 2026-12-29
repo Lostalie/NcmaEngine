@@ -6,9 +6,11 @@ NcmaEngine 是面向动作游戏和交互内容制作的 C# 引擎。编辑器�
 | --- | --- |
 | 第一次打开编辑器 | [灯塔岛练习](docs/EDITOR_WORKSPACE_UX.md#灯塔岛练习) · [工作区操作](docs/EDITOR_WORKSPACE_UX.md) · [菜单栏功能清单与快捷键](docs/EDITOR_MENUS.md) |
 | 理解引擎 | [引擎架构](docs/ARCHITECTURE.md) · [场景从编辑到运行](docs/ARCHITECTURE.md#场景的一生) · [跟一次脚本调用](docs/ARCHITECTURE.md#跟一次真实的脚本调用) |
-| 确定开发顺序 | [M9.6 当前验收](docs/ROADMAP.md#接下来的验收顺序) · [M10～M15 功能路线](docs/ROADMAP.md#m9-之后的版本路线) · [M10 项目工作区计划](docs/M10_IMPLEMENTATION_PLAN.md) |
+| 确定开发顺序 | [M9.6 当前验收](docs/ROADMAP.md#接下来的验收顺序) · [M10～M15 功能路线](docs/ROADMAP.md#m9-之后的版本路线) · [M11 资产与预制体计划](docs/M11_IMPLEMENTATION_PLAN.md) · [M12 关卡与游戏流程计划](docs/M12_IMPLEMENTATION_PLAN.md) · [M13 性能诊断与按需打包计划](docs/M13_IMPLEMENTATION_PLAN.md) · [M14 图形后端计划](docs/M14_IMPLEMENTATION_PLAN.md) |
 | 设计可选能力 | [计算内核与项目插件](docs/ARCHITECTURE.md#底层插件与开发层插件) · [联网插件](docs/NETWORKING.md) · [M10 组合与验收](docs/M10_IMPLEMENTATION_PLAN.md#插件分层与联网) |
 | 准备改代码 | [实现与用例索引](docs/ARCHITECTURE.md#改动入口) · [源码导航](#源码导航) · [构建说明](docs/BUILDING.md) |
+
+**M11 资产与预制体正在开发。** 在开发版的资源浏览器中打开“预览与引用”或“预制体”。[两盏路灯练习](docs/M11_WORKSPACE.md)演示如何只给其中一盏改色、一起更新模型，再一次撤销。[查看验证范围](docs/M11_VERIFICATION.md)。
 
 **[M10 项目工作区](docs/M10_WORKSPACE.md)已通过本机自动验证，人工签收待完成。** 从“项目 → 新建项目…”创建 v2 工程。按住 A / D 移动，分别用 Demo 和 Release 导出游戏。开发层插件由项目选择，内置联网示例提供可选本机回环。底层计算内核由引擎管理。详见[验证范围与待办](docs/M10_VERIFICATION.md)。
 

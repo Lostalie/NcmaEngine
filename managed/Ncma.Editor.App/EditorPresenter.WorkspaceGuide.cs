@@ -148,7 +148,9 @@ internal sealed unsafe partial class EditorPresenter
         var state = workspace.Owner.Edit!.State;
         if (workspaceStyle && (redo ? state.RedoCount : state.UndoCount) == 0)
         { Feedback(redo ? "暂无可重做的操作" : "暂无可撤销的操作", true); return; }
+        bool projectFiles = workspace.Owner.Edit!.IsSavedProjectHistory(redo);
         workspace.History(workspace.Stamp, redo);
+        if (projectFiles) _refreshRenderAssets = true;
         if (_uiMode) SynchronizeUi();
         if (_graphMode) SynchronizeGraph();
         Feedback(((redo ? "已重做  " : "已撤销  ") + HistoryLabel(redo ? state.RedoLabel : state.UndoLabel)).TrimEnd());

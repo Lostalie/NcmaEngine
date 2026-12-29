@@ -189,6 +189,7 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Edito
     private RenderConfiguration _configuration;
     private EditorSessionOwner? _editor;
     private EditorAssetWorkflow? _assetWorkflow;
+    private AssetPreviewRenderer? _assetPreview;
     private EditorPresenter? _presenter;
 #if NCMA_AI
     private Ncma.Editor.Modules.AiAuthoringWorkspace? _aiAuthoring;
@@ -582,7 +583,15 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Edito
             if(uiActive&&_renderer is not null&&drawable){
                 if(_uiPreview!.Prepared&&!_uiPreview.RecoveryRequired&&_uiPreview.Acquire(frame.FrameId) is {} token)description=_presenter.AttachUiImage(token);
             }
-            if(!uiActive&&!graphActive&&!ReferencePreview&&_renderer is not null) {
+            bool shelfActive = _presenter.AssetPreviewActive;
+            if (shelfActive && _presenter.AssetPageReady && _renderer != null && drawable)
+            {
+                _assetPreview ??= new(_renderer);
+                description = _presenter.AttachAssetPreview(_assetPreview, frame.FrameId,
+                    (float)_state.FramebufferWidth/Math.Max(_state.Width,1), (float)_state.FramebufferHeight/Math.Max(_state.Height,1));
+            }
+            else if (!shelfActive || !_presenter.AssetPageReady) { _assetPreview?.Dispose(); _assetPreview = null; }
+            if(!shelfActive&&!uiActive&&!graphActive&&!ReferencePreview&&_renderer is not null) {
                 if(drawable) {
                     var area=_presenter.Viewport;
                     uint targetWidth=Math.Clamp((uint)Math.Ceiling(area.Width*_state.FramebufferWidth/Math.Max(_state.Width,1)),1,4096);
@@ -628,11 +637,11 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Edito
                 else _configuration=configurations==1?selectedConfig:RenderConfiguration.Default(_editor.Edit.SessionId);
                 _configurationRevision=configurationWorld.Revision; _configurationWorld=configurationWorld.Identity;
             }
-            if(_presenter?.UiWorkspaceActive==true||_presenter?.GraphWorkspaceActive==true){
+            if(_presenter?.UiWorkspaceActive==true||_presenter?.GraphWorkspaceActive==true||_presenter?.AssetPreviewActive==true){
                 _retainedViewport=null;
                 // A 3D graph-preview target submission already began/cleared the same renderer frame.
                 // GUI composes its target into that frame; never submit a second frame or wait for it.
-                if(_presenter?.GraphPreviewSubmitted!=true){_renderService!.Configure(ClearConfiguration(_configuration),_state.FramebufferWidth,_state.FramebufferHeight);_renderService.Submit(frame.FrameId,0,0);}
+                if(!(_presenter!.AssetPreviewActive ? _presenter.AssetPageSubmitted : _presenter.GraphPreviewSubmitted)){_renderService!.Configure(ClearConfiguration(_configuration),_state.FramebufferWidth,_state.FramebufferHeight);_renderService.Submit(frame.FrameId,0,0);}
             } else if (!ReferencePreview) {
                 // Runtime World guards do not protect the separate authoring document.
                 // Trusted graph/environment callbacks must not mutate either authority.
@@ -727,6 +736,7 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Edito
         // Terminal close intent precedes AI drain. Retain resources, but never resume frames
         // or graphics recovery while an uncooperative request is still owned by this host.
         _graphicsShutdown=true;_graphicsReview=null;
+        _presenter?.CloseAssetShelf();
         _presenter?.DrainBehaviours();
         _presenter?.DrainGameExport();
         _presenter?.DrainPluginCompilation();
@@ -778,6 +788,7 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Edito
         _uiTextResources.Dispose();
         _pendingViewportTarget?.Dispose(); _pendingViewportTarget = null;
         _retainedViewport=null;
+        _assetPreview?.Dispose(); _assetPreview = null;
         _viewportTarget?.Dispose(); _viewportTarget = null;
         _renderService?.Dispose(); _renderService = null;
         ObserveResourceMemory(RendererMemoryCheckpoint.BeforeRendererClose);

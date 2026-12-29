@@ -110,6 +110,10 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
         {
             _ when message.Contains("font lacks required shaped glyphs",StringComparison.OrdinalIgnoreCase)
                 => "字体缺少所需字形，请在 UI 资源中添加支持该文字的字体",
+            "requires_project_transaction" => "这是预制体实例。请在资源浏览器的“预制体”中修改，或先解除关联。",
+            "prefab_save_as_requires_unpack" => "场景仍有关联的预制体。请先解除关联，再另存为新场景。",
+            "prefab_scene_stale" => "场景文件在外部发生了变化，请重新核对后再保存。",
+            "prefab_instances_changed" => "实例文件已被外部修改，请核对并重开工程。",
             "ui_document_conflict" => "UI 文件已被外部修改，请重新打开并核对内容",
             "ui_review_stale" or "ui_review_stale_or_busy" => "文件状态已变化，请重新审阅",
             "stale_view" or "revision_conflict" => "场景已更新，请检查当前选择并重试",
@@ -224,6 +228,7 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
         bool writable = !_page.State.Frozen && !_page.State.HistoryInvalidated;
         float w = Math.Max(1, width), h = Math.Max(1, height), side = Math.Min(preferences?.Current.SideWidth??300, w * .35f), toolbar = Math.Min(preferences?.Current.ToolbarHeight??185, h * .3f);
         bool header=toolbarStyle&&w>=520&&toolbar>=104;
+        if (workspaceStyle && AssetPreviewActive) return BuildShelf(frameId,w,h);
         if(workspaceStyle){ArrangeWorkspace(w,h);WorkspaceToolbar(w);}
         else if(header)Toolbar(w);
         if(workspaceStyle&&_uiMode&&_ui is not null)return BuildUi(frameId);
@@ -253,7 +258,14 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
         else Panel(3, "Inspector / 检查器", w - side, toolbar, side, h - toolbar);
         if (_page.Selected is { } selected)
         {
-            BuildSelectedInspector(selected, catalog, writable, ref labelId);
+            bool linked = _prefabs?.IsMember(_page.State.FilePath, selected.Id) == true;
+            if (linked)
+            {
+                AddStyled(GuiItemKind.Button,17,37,"预制体  ·  当前实例",new("asset_prefabs"),
+                    enabled:writable,visual:Visual.Primary);
+                Note(ref labelId,"在实例中改材质和模型。解除关联后可直接编辑。");
+            }
+            BuildSelectedInspector(selected, catalog, writable && !linked, ref labelId);
         }
         else if (workspaceStyle)
         {

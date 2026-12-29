@@ -30,7 +30,7 @@ internal sealed class AssetDiskTransaction(AssetProjectPaths paths, Action<strin
     private Journal? _journal;
 
     public static byte[] Encode(DiskImage[] images) => JsonSerializer.SerializeToUtf8Bytes(images, Json);
-    public static DiskImage[] Decode(byte[] bytes)
+    public static DiskImage[] Decode(byte[] bytes, bool prefab = false)
     {
         if (bytes.Length > MaxJournalBytes) throw new ArgumentException("Asset memento exceeds budget.");
         RejectDuplicates(bytes);
@@ -39,7 +39,9 @@ internal sealed class AssetDiskTransaction(AssetProjectPaths paths, Action<strin
             throw new ArgumentException("Invalid asset file set.");
         foreach (var image in images)
         {
-            AssetPaths.Validate(image.Path);
+            if (prefab && image.Path.StartsWith("Scenes/", StringComparison.Ordinal))
+                PrefabFiles.RequireScene(image.Path);
+            else AssetPaths.Validate(image.Path);
             if (image.Hash is null) { if (image.Data is not null || image.Blob is not null) throw new ArgumentException("Invalid absent image."); }
             else
             {
@@ -54,15 +56,15 @@ internal sealed class AssetDiskTransaction(AssetProjectPaths paths, Action<strin
     }
     public static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
     public static DiskImage Inline(string path, byte[]? bytes) => new(path, bytes, null, bytes is null ? null : Hash(bytes));
-    public static (DiskImage[] Before, DiskImage[] After) States(ParticipantMemento memento, bool forward)
+    public static (DiskImage[] Before, DiskImage[] After) States(ParticipantMemento memento, bool forward, bool prefab = false)
     {
-        var a = Decode(memento.Before); var b = Decode(memento.After);
+        var a = Decode(memento.Before, prefab); var b = Decode(memento.After, prefab);
         if (!a.Select(i => i.Path).SequenceEqual(b.Select(i => i.Path))) throw new ArgumentException("Mismatched asset file paths.");
         return forward ? (a, b) : (b, a);
     }
     public void Validate(ParticipantMemento memento, bool forward)
     {
-        var (before, _) = States(memento, forward);
+        var (before, _) = States(memento, forward, paths.SceneTarget != null);
         using var directories = new AssetDirectoryLease(paths, before.Select(i => i.Path));
         foreach (var image in before)
         {
@@ -74,7 +76,7 @@ internal sealed class AssetDiskTransaction(AssetProjectPaths paths, Action<strin
     public void Publish(ParticipantMemento memento, bool forward, string journalPath)
     {
         if (_journal is not null) throw new InvalidOperationException("A publication is already pending.");
-        var (before, after) = States(memento, forward); Guid id = Guid.NewGuid();
+        var (before, after) = States(memento, forward, paths.SceneTarget != null); Guid id = Guid.NewGuid();
         _directories = new(paths, before.Select(i => i.Path).Append(journalPath));
         var steps = new List<Step>();
         bool durable = false;
@@ -206,10 +208,11 @@ internal sealed class AssetDiskTransaction(AssetProjectPaths paths, Action<strin
             }
         }
     }
-    private static void ValidateJournal(string path, Journal journal)
+    private void ValidateJournal(string path, Journal journal)
     {
-        var (a, b) = States(journal.Memento, journal.Forward);
-        bool supported = path.EndsWith(".ncmeta.journal", StringComparison.Ordinal) || path.EndsWith(".ncmaterial.journal", StringComparison.Ordinal) || path.EndsWith(".ncmatset.journal", StringComparison.Ordinal) || path.EndsWith(".ncmaui.journal", StringComparison.Ordinal) || path.EndsWith(".ncmaanim.journal",StringComparison.Ordinal) || path.EndsWith(".ncenv.journal",StringComparison.Ordinal);
+        var (a, b) = States(journal.Memento, journal.Forward, paths.SceneTarget != null);
+        bool supported = paths.SceneTarget != null ? path.EndsWith(".ncprefab.journal", StringComparison.Ordinal) :
+            path.EndsWith(".ncmeta.journal", StringComparison.Ordinal) || path.EndsWith(".ncmaterial.journal", StringComparison.Ordinal) || path.EndsWith(".ncmatset.journal", StringComparison.Ordinal) || path.EndsWith(".ncmaui.journal", StringComparison.Ordinal) || path.EndsWith(".ncmaanim.journal",StringComparison.Ordinal) || path.EndsWith(".ncenv.journal",StringComparison.Ordinal);
         if (journal.Version != 1 || journal.Transaction == Guid.Empty || journal.Steps.Length != a.Length || !supported ||
             !a.Any(i => i.Path + ".journal" == path)) throw new ArgumentException("Journal target/version mismatch.");
         for (int i = 0; i < a.Length; i++)
@@ -218,7 +221,7 @@ internal sealed class AssetDiskTransaction(AssetProjectPaths paths, Action<strin
             if (s.Path != a[i].Path || s.Backup != prefix + ".before" || s.Stage != prefix + ".after" ||
                 s.BeforeHash != a[i].Hash || s.AfterHash != b[i].Hash || (s.BeforeId is null) != (s.BeforeHash is null) ||
                 (s.AfterId is null) != (s.AfterHash is null)) throw new ArgumentException("Invalid journal file set.");
-            AssetPaths.Validate(s.Backup); AssetPaths.Validate(s.Stage);
+            paths.Physical(s.Backup); paths.Physical(s.Stage);
         }
     }
     internal static void RejectDuplicates(byte[] bytes)

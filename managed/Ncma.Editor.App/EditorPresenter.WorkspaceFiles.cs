@@ -15,13 +15,15 @@ internal sealed unsafe partial class EditorPresenter
     private EditorViewStamp? _closeApproved;
     private string _fileProblem = "";
     internal bool SceneCloseReady => _menuExit || _closeApproved is not null;
-    private bool WorkspaceDialogOpen => _profilesDialog || _scriptDialog || _newProject || _showGuide || _showProjectInfo || _sceneReview is not null || _showSceneFiles || ReviewingUiFile;
+    private bool WorkspaceDialogOpen => AssetPreviewActive || _prefabDialog || _profilesDialog || _scriptDialog || _newProject || _showGuide || _showProjectInfo || _sceneReview is not null || _showSceneFiles || ReviewingUiFile;
     private bool CanSaveScene => workspace.Owner.Play is null && !workspace.HasDraft &&
         workspace.Owner.Edit!.State is { Frozen:false, EditBusy:false, HistoryInvalidated:false } state &&
         (state.FilePath is not null || filePicker is not null);
 
     private void DismissWorkspaceDialog()
     {
+        if (AssetPreviewActive) CloseAssetShelf();
+        if (_prefabDialog) ClosePrefabDialog();
         if (_profilesDialog)
         {
             _experiment?.Dispose();
@@ -207,6 +209,8 @@ internal sealed unsafe partial class EditorPresenter
 
     private bool ApplyWorkspaceDialog(ActionView action, GuiEvent e, string text)
     {
+        if (AssetPreviewActive) { ShelfCommand(action, e, text); return true; }
+        if (_prefabDialog) { PrefabCommand(action, e, text); return true; }
         if (_profilesDialog) { ProfileCommand(action, e); return true; }
         if (_scriptDialog) { ScriptCommand(action, e, text); return true; }
         if (_newProject) { CreationCommand(action, e, text); return true; }
@@ -291,6 +295,7 @@ internal sealed unsafe partial class EditorPresenter
         }
         else if (_uiMode && _ui?.Review is { } file) BuildUiFileReview(file,ref label);
         else if (_showGuide) WorkspaceGuide(ref label);
+        else if (_prefabDialog) PrefabDialog(ref label);
         else if (_profilesDialog) ProfilesDialog(ref label);
         else if (_scriptDialog) ScriptDialog(ref label);
         else if (_newProject) NewProjectDialog(ref label);

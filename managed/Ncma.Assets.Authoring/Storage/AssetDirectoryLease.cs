@@ -12,7 +12,7 @@ internal sealed class AssetDirectoryLease : IDisposable
             {
                 string canonical = relative.StartsWith("out/asset-authoring/", StringComparison.Ordinal)
                     ? AssetPaths.Validate(relative, "out/asset-authoring") : relative.StartsWith("out/assets/", StringComparison.Ordinal)
-                    ? AssetPaths.Validate(relative, "out/assets") : paths.Sources.Physical(relative);
+                    ? AssetPaths.Validate(relative, "out/assets") : paths.Physical(relative);
                 string full = Path.Combine(paths.Root, canonical.Replace('/', Path.DirectorySeparatorChar));
                 for (DirectoryInfo? directory = new(Path.GetDirectoryName(full)!); directory is not null; directory = directory.Parent)
                     directories.Add(directory.FullName);

@@ -27,6 +27,11 @@ public sealed partial class EditSession
         {
             var request = new CapabilityRequest(ContractVersion, Guid.NewGuid(), SessionId, expectedRevision,
                 "ncma.scene.transaction", Json("{}"));
+            if (file.Path != null && savedProject != null)
+            {
+                using var read = _document.ReadOnly();
+                savedProject.ObserveDocument(file.Path);
+            }
             Guid? selected = snapshot.Objects.Length == 0 ? null : snapshot.Objects[0].Id;
             return Commit(request, request.RequestId.ToString(), snapshot, _document.CaptureBytes(), label,
                 request.Capability, null, selected, file, permissions);
@@ -44,6 +49,11 @@ public sealed partial class EditSession
         _invoking = true;
         try
         {
+            if (savedProject != null)
+            {
+                using var read = _document.ReadOnly();
+                savedProject.RequireSave(_file.Path, full, _file.SavedHash);
+            }
             SceneDocumentFiles.Save(_document, full);
             _file = context; DocumentGeneration = generation;
             _currentHash = hash;

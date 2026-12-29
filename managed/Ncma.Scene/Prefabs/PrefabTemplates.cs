@@ -48,16 +48,33 @@ public static class PrefabTemplates
         if(occupied.Length>maxOccupied||occupied.Any(id=>id==Guid.Empty))throw new ArgumentException("Invalid occupied identity budget.");
         var reserved=occupied.Concat(prefab.Objects.Select(o=>o.Id)).Concat(prefab.Objects.SelectMany(o=>o.Behaviours.Select(b=>b.Id))).Concat(prefab.Dependencies.Select(d=>d.AssetId)).Append(prefab.AssetId).ToHashSet();
         Guid instance=Fresh(reserved);var mapping=prefab.Objects.ToDictionary(o=>o.Id,_=>Fresh(reserved));Vector3 delta=placement.ToVector()-prefab.Pivot.ToVector();
-        var objects=prefab.Objects.Select(obj=>new SceneObjectData(mapping[obj.Id],obj.Name,obj.Components.Select(component=> {
-            var copy=component with{Data=component.Data.Clone()};
-            foreach(var field in policy.Rule(component).References)if(field.Role==PrefabReferenceRole.Object){Guid id=policy.Reference(component,field);if(id!=Guid.Empty)copy=PrefabFields.Replace(copy,field.FieldPath,mapping[id]);}
-            if(component.TypeId=="ncma.transform") {var transform=policy.Components.Decode<TransformData>(copy);copy=copy with{Data=policy.Components.Encode(transform with{Position=transform.Position+delta})};}
-            return copy;
-        }).ToArray(),obj.Behaviours.Select(b=>b with{Id=Fresh(reserved),Exports=(ExportData[])b.Exports.Clone()}).ToArray())).ToArray();
+        var objects=prefab.Objects.Select(obj=>new SceneObjectData(mapping[obj.Id],obj.Name,
+            ExpandComponents(obj,policy,mapping,delta),
+            obj.Behaviours.Select(b=>b with{Id=Fresh(reserved),Exports=(ExportData[])b.Exports.Clone()}).ToArray())).ToArray();
         var snapshot=new SceneDocumentSnapshot(1,prefab.Name,objects);var isolated=new SceneDocument(prefab.Name,policy.Components,policy.Composition);isolated.RestoreSnapshot(snapshot);
         // Validation only, not instance publication; membership/override project files are M3.7-B/C/D.
         return new(prefab.AssetId,prefab.BaseVersion,instance,placement,SceneDocumentCodec.Decode(isolated.CaptureBytes()).Objects,mapping.Select(p=>new PrefabObjectMapping(p.Key,p.Value)).ToArray(),(PrefabDependency[])prefab.Dependencies.Clone(),operations);
     }
+    internal static ComponentSnapshot[] ExpandComponents(PrefabObject obj, PrefabPolicy policy,
+        IReadOnlyDictionary<Guid, Guid> mapping, Vector3 delta) => obj.Components.Select(component =>
+    {
+        var copy = component with { Data = component.Data.Clone() };
+        foreach (var field in policy.Rule(component).References)
+        {
+            if (field.Role != PrefabReferenceRole.Object) continue;
+            Guid id = policy.Reference(component, field);
+            if (id == Guid.Empty) continue;
+            if (!mapping.TryGetValue(id, out var target)) throw new ArgumentException("prefab_reference_target_missing");
+            copy = PrefabFields.Replace(copy, field.FieldPath, target);
+        }
+        if (component.TypeId == "ncma.transform")
+        {
+            var transform = policy.Components.Decode<TransformData>(copy);
+            copy = copy with { Data = policy.Components.Encode(transform with { Position = transform.Position + delta }) };
+        }
+        return copy;
+    }).ToArray();
+
     private static Guid Fresh(HashSet<Guid> reserved)
     {for(int tries=0;tries<32;tries++){Guid id=Guid.NewGuid();if(id!=Guid.Empty&&reserved.Add(id))return id;}throw new InvalidOperationException("UUID allocation failed.");}
 }

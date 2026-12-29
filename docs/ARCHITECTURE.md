@@ -70,6 +70,19 @@ flowchart TB
 
 场景对象是扁平列表。对象可以为空，Transform 按需添加。骨骼、动画图与 UI 各有内部结构，均不引入场景变换继承或递归删除。旧 `.ncscene` 不再读取、转换或保存。
 
+### M12 关卡切换与进度规划
+
+**以下为计划。** 当前[成品加载器](../managed/Ncma.Player.App/GameLaunch.cs)能核验多份场景镜像，[运行入口](../managed/Ncma.Player.App/PlayerRunner.cs)只启动其中一份。M12 拟把关卡目录、当前运行实例和跨进程进度分开管理。
+
+| 生命周期 | 负责的状态 | 交接规则 |
+| --- | --- | --- |
+| 一份成品 | 发布配置限定可达关卡、场景镜像、相机、UI 和检查点映射 | 用稳定 ID 找到当前包内条目。重排不改变身份。插件组合与画面模式在启动时确定 |
+| 一次运行 | 宿主持有窗口、设备、输入焦点与当前会话。游戏 C# 规则提出切换请求 | 在帧边界准备目标。失败保留原会话，成功才交接输入与呈现。每个运行实例只持有一个权威 World，候选不接收玩法输入或推进固定步 |
+| 一次关卡会话 | 实体、脚本、物理状态、UI 票据及场景资源租约 | 离开后旧引用失效，重进时重新解析 UUID。暂停菜单由宿主响应，不给暂停中的玩法补发输入 |
+| 跨版本进度 | 按项目和数据槽隔离的关卡 ID、检查点 ID、版本与游戏进度 | 用新版镜像重建关卡，验证后恢复进度。[会话快照](../managed/Ncma.Scene/RuntimeSceneInstance.cs)只在原会话内使用。升级失败保留原件 |
+
+详见 [M12 实施计划](M12_IMPLEMENTATION_PLAN.md)与[异常恢复用例](M12_IMPLEMENTATION_PLAN.md#m126-联合验收)。
+
 ## 一次固定步
 
 **帧**是应用处理输入和呈现画面的节奏，**固定步**是游戏规则推进一次的单位。两者可以不同步。[编辑器帧循环](../managed/Ncma.Application/ApplicationLifetime.cs) 依次处理平台事件、编辑意图、外部请求、呈现准备、输入、Play 和显示。Player 有自己的主循环，两者共用 [PlaySession](../managed/Ncma.Gameplay/PlaySession.cs) 与 [WorldRunner](../managed/Ncma.Runtime/WorldRunner.cs)。
@@ -130,6 +143,12 @@ flowchart TB
 | [用户界面与游戏内显示（HUD）](../managed/Ncma.Ui.Rendering/SceneUiPresentation.cs) | 独立 UI 文档经布局、预览、[准备并发布](../managed/Ncma.Editor.Services/EditorUiPublication.cs)后，场景通过选择引用运行包 | UI 草稿、预览、已发布 HUD 各自独立。撤销场景选择不删除不可变包。编辑器 ImGui 只负责工具界面 |
 
 2D 和 3D 共用设备、资源与提交设施。纯 2D 走独立 UI 和文字路径，3D 可选用 PBR、GPU 蒙皮、阴影、IBL、色调映射和 Bloom，再合成 HUD。公共 [RenderGraph](../managed/Ncma.Rendering/RenderGraph.cs) 和已注册的特性支持定制。纯 2D 是否已从产品中移除全部无关 3D 文件，必须检查具体包。
+
+### M11 预制体与资产预览
+
+v2 作者项目把模板写在 `.ncprefab`，把各场景的成员映射、放置基准、原版本和字段覆盖写在 `.ncinstances`。放置时生成独立对象 ID，位置和内部引用展开到场景。模板升级按对象 ID、组件类型和已登记的字段做三方合并。编辑器列出差异，作者逐项处理冲突，通过原有 EditSession 提交。文件事务覆盖模板、当前场景的实例记录和已保存的场景，撤销与重做复用同一历史。
+
+预览器从资产目录按页准备静态网格与材质，独立相机和离屏目标只负责展示。项目扫描器检查模板、实例与资产的强引用。运行和导出沿用扁平场景，Player 无须加载作者文件，也无需启用额外的项目插件或计算内核。详见 [M11 实施计划](M11_IMPLEMENTATION_PLAN.md) 与 [操作指南](M11_WORKSPACE.md)。
 
 ## 工具与权限
 
@@ -281,6 +300,30 @@ flowchart TB
 M9 先生成只读导出计划，随后构建运行内容、生成独立 Player、验证暂存包并受控切换发布目录。正式包排除编辑器、MCP、开发 AI、Python 工具、源码和凭据。分阶段交付条件见 [Windows 导出设计](M9_IMPLEMENTATION_PLAN.md)。
 
 **Windows 实现边界。** ProjectModel 固定计划，Editor.Services 负责受限输入、Windows 工具和目标事务，Application.Runtime 负责清单与成品校验。Player 只链接固定的 C# 游戏逻辑和运行模块。冷路径按清单选择 Box2D/Jolt，Box2D 在已提交固定步使用批量接口，角色运动由 Jolt 协调，二者共用一个原生库。动作伤害提交后只累计已落地命中；脚本从 `Context.Services` 读计数并选择音效和存档，不在求解或伤害循环中调用插件。详见[实际使用、限制及验收](M9_WINDOWS.md)。
+
+### M13 诊断与按需构建规划
+
+**采集侧只读取数据。** 开发宿主按运行、会话、场景和设备代次关联[循环阶段](../managed/Ncma.Application/LoopCosts.cs)、[模拟步](../managed/Ncma.Gameplay/PlaySession.Costs.cs)和[呈现记录](../managed/Ncma.Rendering/PresentationCosts.cs)。每个运行实例仍只有一个权威 World，设备资源由原模块管理，诊断队列只接收有界数值副本。按产生帧归属异步 GPU 结果，缺测显式标记。诊断默认关闭，不能改变固定步、强制等待 GPU 或给正式 Player 增加控制接口。
+
+**构建侧负责选择和举证。** 开发者选择功能，引擎按依赖和预算决定计算内核的构建方式。[物理计划](../managed/Ncma.Export/RuntimePhysicsPlan.cs)当前让两种求解器共用一个原生库。M13 拟将[构建回执](../managed/Ncma.Editor.Services/GamePluginEvidence.cs)、生成注册表、编译与链接输入、成品清单和实际加载记录关联起来。仅启用 Box2D 时仍可能保留 Jolt，必须说明原因。独立变体由构建系统选取，项目无需再为内核启用插件。
+
+[实施计划](M13_IMPLEMENTATION_PLAN.md)列出回放与预算、[四种物理组合](M13_IMPLEMENTATION_PLAN.md#m135-按需构建)和[联合验收](M13_IMPLEMENTATION_PLAN.md#m136-联合验收)。
+
+### M14 图形后端规划
+
+当前 Windows 交付使用 DX11。[M14 实施计划](M14_IMPLEMENTATION_PLAN.md)保留一套渲染框架，按 DX11、Vulkan、桌面 OpenGL 的顺序扩展独立 Player。项目通过[画面提供者](../managed/Ncma.Export/RuntimeRenderPlan.cs)选择纯 2D 或 3D 加 HUD，发布配置用 `renderer` 指定图形后端。后端由引擎提供，插件管理器不增加单独的 API 开关。
+
+- **构建时**根据画面模式和目标能力选择渲染库、着色器变体及许可，分别核对编译、入包和实际加载。原有配置默认使用 DX11。每份新成品只绑定一个后端。
+- **运行时**由 C# 组织渲染图和资源寿命，原生模块负责设备、窗口表面、同步和批量提交。设备失效后由宿主决定是否重建同一后端。图形恢复不重放玩法，也不改变 World 所有权。
+- **验证时**编辑器主界面保留 DX11，独立试跑记录目标后端、实际设备和呈现结果。用[两份样例的六组对照](M14_IMPLEMENTATION_PLAN.md#m147-联合验收)验证图像、异常与回收，桌面结果只作为新平台的对照。
+
+### M15 新平台交付规划
+
+**一个工程，多份目标配置。** 现有[项目读取器](../managed/Ncma.Export/AuthoringProject.cs)、[发布计划](../managed/Ncma.ProjectModel/ExportPlan.cs)和[成品索引](../managed/Ncma.Application.Runtime/GamePayload.cs)仍限定 Windows x64 / DX11。M15 计划保留游戏身份、C# 规则、关卡与进度语义，按目标分别选择运行环境、设备后端、资源格式和交付方式。每份计划绑定实际工具和依赖，缺少必需实现时在预检中报告引用来源。
+
+- **构建时**按目标核对插件与模块、生成注册入口并准备内容。目标工具链负责生成对应安装包或小游戏工程。旧配置和旧清单继续按原规则读取。
+- **运行时**由目标宿主接收平台事件，管理图形表面、触控、声音和存储。C# 调度器在固定步边界处理操作，每个实例保留一个权威 World。宿主随目标交付，联网仍由开发层插件选择，批量计算内核按实际性能需求接入。
+- **验收时**对照同一项目的 Windows 成品和目标真机，分别记录 2D、3D、前后台恢复与跨版本读档。平台选择和验收范围见 [M15 实施草案](M15_IMPLEMENTATION_PLAN.md)。
 
 ## 改动入口
 

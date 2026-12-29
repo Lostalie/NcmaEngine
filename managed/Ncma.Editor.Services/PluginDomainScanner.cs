@@ -5,6 +5,10 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Ncma.Animation;
 using Ncma.Assets;
+using Ncma.Assets.Authoring;
+using Ncma.Editor.Core;
+using Ncma.Runtime;
+using Ncma.Scene.Prefabs;
 using Ncma.Export;
 using Ncma.Scene;
 using Ncma.Scene.Rendering;
@@ -26,6 +30,9 @@ internal sealed class PluginDomainScanner(AuthoringProject project, ProjectFiles
     private readonly HashSet<PluginUse> uses = [];
     private readonly Dictionary<UseKind, int> counts = Domains.ToDictionary(x => x, _ => 0);
     private readonly List<PluginScanIssue> issues = [];
+    private PrefabPolicy? prefabPolicy;
+    private PrefabPolicy PrefabPolicy => prefabPolicy ??= RenderPrefabPolicy.Create(
+        CompositionRegistry.Build(global::Ncma.Characters.Generated.ComponentModule.Module));
     private int entries;
     internal ImmutableArray<PluginScanIssue> Issues => [.. issues];
     internal ImmutableArray<PluginDomainStatus> Report =>
@@ -55,6 +62,10 @@ internal sealed class PluginDomainScanner(AuthoringProject project, ProjectFiles
             {
                 if (script) Script(file, bytes);
                 else Asset(file, extension, bytes, owner);
+            }
+            catch (EditRejectedException error) when (extension == ".ncinstances")
+            {
+                issues.Add(new(kind, file, error.Code));
             }
             catch (Exception error) when (error is ArgumentException or JsonException or InvalidDataException or FormatException or OverflowException)
             {
@@ -190,6 +201,33 @@ internal sealed class PluginDomainScanner(AuthoringProject project, ProjectFiles
                 Capability(meta.Importer, "importer", meta.AssetId, UseKind.Asset);
                 break;
 
+            case ".ncprefab":
+                var template = PrefabDocumentCodec.Decode(bytes, PrefabPolicy);
+                if (owner != null || file != "Assets/" + PrefabFiles.TemplateFileName(template.AssetId))
+                    throw new ArgumentException("Invalid Prefab identity.");
+                Declare(template.AssetId);
+                foreach (var dep in template.Dependencies)
+                    Reference(dep.AssetId, null, UseKind.Asset, file, "prefab.dependency:" + dep.Kind, template.AssetId);
+                break;
+            case ".ncinstances":
+                // Scan author-only dependencies for plugin removal and stale scenes. Only the
+                // flattened scene is a cook root, never this document or its embedded bases.
+                var scene = project.Scenes.SingleOrDefault(s => s.StartsWith("Scenes/", StringComparison.Ordinal) &&
+                    file == "Assets/" + PrefabFiles.InstanceFileName(s));
+                if (owner != null || scene == null) throw new ArgumentException("Unknown Prefab scene.");
+                var state = PrefabInstances.Decode(bytes, project.ProjectId, scene, PrefabPolicy);
+                EditorPrefabLibrary.CheckInstances(state, project.CaptureScene(scene), PrefabPolicy);
+                foreach (var instance in state.Instances)
+                {
+                    if (!paths.ContainsKey("Assets/" + PrefabFiles.TemplateFileName(instance.Base.AssetId)))
+                        throw new ArgumentException("Missing Prefab template.");
+                    Reference(instance.Base.AssetId, null, UseKind.Asset, file, "instance.template", instance.InstanceId);
+                    foreach (var dep in instance.Base.Dependencies)
+                        Reference(dep.AssetId, null, UseKind.Asset, file, "instance.base:" + dep.Kind, instance.InstanceId);
+                    foreach (var field in instance.Overrides)
+                        Reference(field.AssetId, null, UseKind.Asset, file, field.TypeId + field.FieldPath, instance.InstanceId);
+                }
+                break;
             case ".ncmaterial":
                 var material = MaterialCodec.Decode(bytes);
                 Declare(material.AssetId);
