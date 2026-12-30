@@ -134,6 +134,18 @@ internal sealed unsafe partial class EditorPresenter
             (p.Distributable ? "发布" : p.Probes ? "负载测试" : "开发");
         yield return $"视图 {plan.Render.View}   ·   Box2D {plan.Physics.Box2D}   ·   Jolt {plan.Physics.Jolt}";
         foreach (var scene in p.Scenes.Value) yield return $"场景    {scene}" + (p.StartupScene.Value == scene ? "   ·   入口" : "");
+        for (int i = 0; i < p.Levels.Length; i++)
+        {
+            var level = p.Levels[i];
+            yield return $"关卡    {level.Id}   →   scene-{i:D3}.ncruntime   /   {level.Scene}";
+            var selection = plan.LevelViews[i];
+            if (selection.Camera is { } camera) yield return $"相机    {camera:D}";
+            if (selection.UiDocument is { } ui) yield return $"界面    {ui:D}";
+            if (level.Aliases.Length > 0) yield return "兼容旧关卡    " + string.Join(" / ", level.Aliases);
+            foreach (var point in level.Checkpoints)
+                yield return $"检查点    {point.Id}   →   {point.ObjectId:D}" +
+                    (point.Aliases.IsEmpty ? "" : "    兼容 " + string.Join(" / ", point.Aliases));
+        }
         foreach (var dynamicAsset in p.DynamicAssets.Value) yield return "动态资源    " + dynamicAsset;
         foreach (var excluded in p.ExcludePlugins.Value) yield return "明确排除    " + excluded;
         foreach (var provider in plan.Closure.Providers) yield return $"能力    {provider.Key}    ←    {provider.Value}";

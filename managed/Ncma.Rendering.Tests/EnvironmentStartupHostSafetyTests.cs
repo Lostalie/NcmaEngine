@@ -42,33 +42,35 @@ internal static unsafe partial class Program
         using(var player=new PlayerPresentation(plugins,false)) {
             player.Start();document.SetComponent(environment, enabled with{Generation=enabled.Generation+1});
             Reject(()=>player.PrepareBeforeGameplay(document.BakeRuntime(document.Revision).Image.Instantiate(document.Components),assets));
-            var held=(SceneEnvironmentPreflight?)Field(player,"_environmentPreflight").GetValue(player);
+            var view=EnvironmentProductEvidence.PlayerLevel(player);
+            var held=(SceneEnvironmentPreflight?)Field(view,"EnvironmentPreflight").GetValue(view);
             Pass(held?.Status.Phase==EnvironmentPreflightPhase.Failed,"ordinary Player startup retains failed preflight owner");
             document.SetComponent(environment, enabled);Reject(()=>player.PrepareBeforeGameplay(document.BakeRuntime(document.Revision).Image.Instantiate(document.Components),assets));
-            Pass(ReferenceEquals(held,Field(player,"_environmentPreflight").GetValue(player)),"Player refuses overwriting its failed startup owner");
-            player.Dispose();Pass(held!.Status.Phase==EnvironmentPreflightPhase.Closed&&Field(player,"_environmentPreflight").GetValue(player) is null,"ordinary failed Player startup closes retained service");
+            Pass(ReferenceEquals(held,Field(view,"EnvironmentPreflight").GetValue(view)),"Player refuses overwriting its failed startup owner");
+            player.Dispose();Pass(held!.Status.Phase==EnvironmentPreflightPhase.Closed&&Field(view,"EnvironmentPreflight").GetValue(view) is null,"ordinary failed Player startup closes retained service");
         }
         foreach(int route in new[]{0,1,2}) {
             IDisposable host;string ownerField;RendererSession renderer;RenderResourceCache cache;
-            if(route==0){var player=new PlayerPresentation(plugins,false);host=player;ownerField="_environmentPreflight";player.Start();}
+            if(route==0){var player=new PlayerPresentation(plugins,false);host=player;ownerField="EnvironmentPreflight";player.Start();}
             else{var editor=new CandidatePresentation(plugins,null,true,false,false);host=editor;ownerField=route==1?"_environmentStartup":"_playEnvironmentStartup";editor.Start();}
             renderer=(RendererSession)Field(host,"_renderer").GetValue(host)!;
-            cache=(RenderResourceCache)Field(host,route==0?"_cache":"_sceneCache").GetValue(host)!;
-            Check(Field(host,ownerField).GetValue(host) is null,"test must never replace an existing owner");
+            var owner=route==0?EnvironmentProductEvidence.PlayerLevel(host):host;
+            cache=(RenderResourceCache)Field(owner,route==0?"Cache":"_sceneCache").GetValue(owner)!;
+            Check(Field(owner,ownerField).GetValue(owner) is null,"test must never replace an existing owner");
             // Explicit test-only fault attachment to the actual host's sole owner
             // slot. No production fault hook or reflection-based recovery exists.
             var runtime=BakeRenderScene(document);
-            var preflight=new SceneEnvironmentPreflight(renderer,cache);Field(host,ownerField).SetValue(host,preflight);bool pending=false,fired=false;
+            var preflight=new SceneEnvironmentPreflight(renderer,cache);Field(owner,ownerField).SetValue(owner,preflight);bool pending=false,fired=false;
             try {
                 Reject(()=>preflight.Prepare(runtime.World,assets,runtime.CaptureSnapshot(),()=>{
                     if(!fired&&renderer.PipelineStats.Pipelines==1){fired=true;renderer.SubmitResources(1,[],new(0,0,64,64),Vector4.Zero,new(Vector3.Zero,Vector3.UnitY,Vector4.Zero));pending=true;return false;}return true;
                 }));
                 PluginException? failure=null;try{host.Dispose();}catch(PluginException error){failure=error;}
                 Pass(fired&&failure is{Result:PluginResult.Busy,Phase:"destroy_scene_pipeline"}&&preflight.Status.Phase==EnvironmentPreflightPhase.Closing,"actual host close reports native Busy at retained preflight");
-                Pass(ReferenceEquals(preflight,Field(host,ownerField).GetValue(host))&&ReferenceEquals(renderer,Field(host,"_renderer").GetValue(host))&&renderer.EnvironmentStats.Live==1&&renderer.PipelineStats.Pipelines==1,"actual host retains preflight and downstream dependencies on failed close");
+                Pass(ReferenceEquals(preflight,Field(owner,ownerField).GetValue(owner))&&ReferenceEquals(renderer,Field(host,"_renderer").GetValue(host))&&renderer.EnvironmentStats.Live==1&&renderer.PipelineStats.Pipelines==1,"actual host retains preflight and downstream dependencies on failed close");
                 renderer.Present();pending=false;
                 Pass(renderer.Stats.ValidationErrors==0&&renderer.Stats.ValidationWarnings==0,"host failure boundary API0/0");
-                host.Dispose();Pass(preflight.Status.Phase==EnvironmentPreflightPhase.Closed&&Field(host,ownerField).GetValue(host) is null&&Field(host,"_renderer").GetValue(host) is null,"actual host explicit close retry releases and unloads in order");
+                host.Dispose();Pass(preflight.Status.Phase==EnvironmentPreflightPhase.Closed&&Field(owner,ownerField).GetValue(owner) is null&&Field(host,"_renderer").GetValue(host) is null,"actual host explicit close retry releases and unloads in order");
             }finally{if(pending)renderer.Present();host.Dispose();}
         }
         File.WriteAllText(Path.Combine(output,"results.json"),JsonSerializer.Serialize(new{cases,actualHosts=true,faultAttachment="test-only owner field",deviceLossRecovery=false,fullStageAccepted=false}));

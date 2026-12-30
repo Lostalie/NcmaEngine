@@ -11,6 +11,11 @@ public sealed partial class ProjectRecovery
     private static void ValidateChange(ProjectJournal journal)
     {
         var steps = journal.Steps;
+        if (journal.LevelProfile != null)
+        {
+            ValidateLevelSteps(journal);
+            return;
+        }
         if (steps is [
             { Path: ProjectChanges.DemoScene, OldHash: null }, { OldHash: not null },
             { Path: ProjectChanges.DemoProfile, OldHash: null }] && steps[1].Path == journal.Project) return;
@@ -63,5 +68,7 @@ public sealed partial class ProjectRecovery
         if (original.Revision != journal.Before || proposed.Revision != journal.After ||
             original.Saved.ProjectId != journal.ProjectId || proposed.Saved.ProjectId != journal.ProjectId)
             throw new IOException("恢复记录与原项目或候选版本不符，未移动任何文件。");
+        if (journal.LevelProfile is { } profile)
+            VerifyLevelChange(profile,journal,original,proposed,before,after);
     }
 }

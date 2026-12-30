@@ -14,11 +14,14 @@ internal static class StarterGeometry
     internal static ModelMeshReference Create(Guid project, Dictionary<string, byte[]> files)
     {
         var block = Add(project, files, "Block", [new(.5f, -.5f, .5f)]);
-        Add(project, files, "Lantern", [
-            new(.3125f, -.5f, -.4375f), new(.09375f, -.4375f, .125f),
-            new(.375f, .125f, .1875f), new(.3125f, .1875f, .4375f), new(.5f, .4375f, .5f)]);
+        Lantern(project, files);
         return block;
     }
+
+    internal static ModelMeshReference Lantern(Guid project, Dictionary<string, byte[]> files)
+        => Add(project, files, "Lantern", [
+            new(.3125f, -.5f, -.4375f), new(.09375f, -.4375f, .125f),
+            new(.375f, .125f, .1875f), new(.3125f, .1875f, .4375f), new(.5f, .4375f, .5f)]);
 
     private readonly record struct Section(float Radius, float Bottom, float Top);
 

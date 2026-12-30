@@ -59,13 +59,23 @@ internal sealed unsafe partial class EditorPresenter
         Feedback($"当前配置    {id}  /  {Path.GetFileName(_authoring.ScenePath)}");
     }
 
-    private void ProfileCommand(ActionView action, GuiEvent e)
+    private void ProfileCommand(ActionView action, GuiEvent e, string text)
     {
+        if (action.Kind is "level_name" or "level_checkpoint")
+        {
+            if (e.Phase != 1 && _levels != null && ReferenceEquals(action.Operation, _levels))
+            {
+                if (action.Kind == "level_name") _levelName = text;
+                else _checkpointName = text;
+            }
+            return;
+        }
         if (e.Phase != 3) return;
         _profileIssue = "";
         try
         {
-            switch (action.Kind)
+            if (action.Kind.StartsWith("level_", StringComparison.Ordinal)) LevelCommand(action);
+            else switch (action.Kind)
             {
                 case "dialog_close":
                     DismissWorkspaceDialog();
@@ -105,6 +115,7 @@ internal sealed unsafe partial class EditorPresenter
                     RequireSaved();
                     var review = (ProjectChangeReview)action.Operation!;
                     _changes!.Commit(review);
+                    _levels = null;
                     ForgetSelections();
                     var id = review.Kind switch
                     {
@@ -159,7 +170,8 @@ internal sealed unsafe partial class EditorPresenter
                 const int size = 11;
                 var lines = _changes.Comparison;
                 int last = (lines.Length - 1) / size;
-                Note(ref label,$"Release 与 Demo    ·    第 {_comparisonPage+1}/{last+1} 页    ·    仅比较，构建需另行预检",Visual.Heading);
+                string heading = _changes.Review?.Kind == ProjectChangeKind.EditLevels ? "关卡与重生点" : "Release 与 Demo";
+                Note(ref label,$"{heading}    ·    第 {_comparisonPage+1}/{last+1} 页    ·    仅比较，构建需另行预检",Visual.Heading);
                 foreach (var item in lines.Skip(_comparisonPage*size).Take(size)) Note(ref label,BoundMessage(item,740));
                 ProfileButton(160,"上一页","profiles_compare",_comparisonPage>0,index:_comparisonPage-1);
                 Line(); ProfileButton(161,"下一页","profiles_compare",_comparisonPage<last,index:_comparisonPage+1);
@@ -174,11 +186,12 @@ internal sealed unsafe partial class EditorPresenter
                     Note(ref label,(file.Before == null ? "" : file.Before[..16] + " → ") + file.After, Visual.Muted);
                 }
                 Note(ref label,"审批摘要    " + change.Fingerprint, Visual.Muted);
-                if (!_changes.Comparison.IsEmpty) ProfileButton(163,"查看两个版本的差异","profiles_compare");
+                if (!_changes.Comparison.IsEmpty) ProfileButton(163,change.Kind == ProjectChangeKind.EditLevels ? "核对关卡与检查点" : "查看两个版本的差异","profiles_compare");
                 ProfileButton(2,"确认并写入","profiles_commit",primary:true,review:change);
                 Line(); ProfileButton(3,"返回预览前","profiles_back");
             }
             else if (_experiment is { } lab && (lab.Running || lab.Review != null)) NetworkPanel(ref label, lab);
+            else if (_levels != null) LevelsDialog(ref label, _levels);
             else ProfileChoices(ref label, project);
         }
         AddStyled(GuiItemKind.Button,238,4,_experiment?.Running == true ? "停止并返回工作区" : "返回工作区",
@@ -207,6 +220,7 @@ internal sealed unsafe partial class EditorPresenter
                 index:(int)ProjectChangeKind.AddDemo);
         if (profiles.Any(p=>p.ProfileId=="demo") && profiles.Any(p=>p.ProfileId=="release"))
             ProfileButton(163,"比较 Release 与 Demo","profiles_compare");
+        ProfileButton(170,"编辑关卡目录…","level_open",project.Profile.Purpose != BuildPurpose.LowSpec);
         Note(ref label,"开发层插件    /    game.network",Visual.Heading);
         var plugin = project.Selection.Saved.SingleOrDefault(c=>c.Manifest.Id == NetworkPluginId);
         if (plugin == null)

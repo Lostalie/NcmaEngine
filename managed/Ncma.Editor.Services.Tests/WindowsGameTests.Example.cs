@@ -96,7 +96,7 @@ internal static partial class WindowsGameTests
 
     // Two dry one-shots. A short noise transient excites two decaying resonances.
     // No runtime generator, device access or external media in the project.
-    private static byte[] Cue(bool impact)
+    internal static byte[] Cue(bool impact)
     {
         const int rate = 24000;
         int samples = impact ? 4400 : 2100;
@@ -126,16 +126,20 @@ internal static partial class WindowsGameTests
         return file.ToArray();
     }
 
-    private sealed class Example
+    private sealed partial class Example
     {
-        internal readonly Guid ProjectId = Guid.NewGuid();
+        internal readonly Guid ProjectId;
         internal readonly string Base;
         internal string Project => Path.Combine(Base, "Source", "Relay.ncmaproject");
         internal string Target => Path.Combine(Base, "游戏 Relay");
         internal bool Flat { get; }
         internal bool Box { get; }
-        internal Example(string repository, string output, string kit, bool flat, bool box)
+        internal Example(string repository, string output, string kit, bool flat, bool box, bool levels = false,
+            Guid? legacyProject = null)
         {
+            ProjectId = legacyProject ?? Guid.NewGuid();
+            Legacy = legacyProject.HasValue;
+            if (Legacy && (!flat || !levels)) throw new ArgumentException("legacy fixture");
             Flat = flat;
             Box = box;
             Base = Path.Combine(output, Guid.NewGuid().ToString("N"));
@@ -159,6 +163,11 @@ internal static partial class WindowsGameTests
             if (box) Plugin("Box", RuntimePhysicsPlan.Box2DPlugin, RuntimePhysicsPlan.SharedUnit, "physics.2d");
             if (!flat) Plugin("Jolt", RuntimePhysicsPlan.JoltPlugin, RuntimePhysicsPlan.SharedUnit, "physics.3d");
             Json("Settings/Plugins.json", new { schemaVersion = 2, plugins = list });
+            if (levels)
+            {
+                CreateLevels(repository,kit);
+                return;
+            }
             Json("Relay.ncmaproject", new { schemaVersion = 2, projectId = ProjectId, name = "Relay", startupScene = "Main.ncmascene",
                 scriptRoot = "Scripts", pluginSettings = "Settings/Plugins.json", assetRoots = new[] { "Assets" },
                 physicsEnabled = !flat || box });
@@ -276,7 +285,7 @@ internal static partial class WindowsGameTests
             return UiPackageGenerationStore.Reference(ProjectId, ui.AssetId, 1, CookGraph.Hash(reference));
         }
 
-        private void Arena(string repository, string kitPath, SceneDocument doc)
+        private void Arena(string repository, string kitPath, SceneDocument doc, SceneDocument? harbor = null)
         {
             var kit = WindowsGameSdk.Open(kitPath, Path.GetDirectoryName(Project)!, Target);
             const string kernelFile = "import/NcmaImportKernel.dll";
@@ -292,7 +301,8 @@ internal static partial class WindowsGameTests
                 Write("Assets/" + file, bytes);
                 Write("Assets/" + file + ".license", "Ncma Relay original geometry and movement - CC0-1.0"u8);
                 Write("Assets/" + file + ".ncmeta", AssetRecordCodec.Encode(generation.Record));
-                // No derived bytes, handles or Editor cache are available to the exporter.
+                if (WithLevels) Write(generation.Record.Generation!.RelativePath, generation.DerivedBytes);
+                // Ordinary shipping fixtures never provide an editor cache.
                 return (imported, ModelAssetManifestCodec.ValidateBundle(generation.DerivedBytes, generation.Record));
             }
             var (raw, rig) = Import("relay.fbx", false);
@@ -308,8 +318,8 @@ internal static partial class WindowsGameTests
                 return def.AssetId;
             }
             var blue = Material("Ceramic", new(.06f, .58f, .72f, 1));
-            var floor = Material("Slate", new(.18f, .25f, .36f, 1));
-            var orange = Material("Target", new(.95f, .23f, .045f, 1));
+            var floor = Material("Slate", WithLevels ? new(.053f,.089f,.138f,1) : new(.18f, .25f, .36f, 1));
+            var orange = Material("Target", WithLevels ? new(.93f,.093f,.042f,1) : new(.95f, .23f, .045f, 1));
             Guid Place(string label, V3 xyz, V3? scale = null, Q? rotation = null)
             {
                 var id = doc.CreateObject(label);
@@ -323,7 +333,15 @@ internal static partial class WindowsGameTests
                 doc.SetComponent(obj, new StaticMeshData(block.Meshes[0].Mesh, block.Meshes[0].Materials, true, true, uint.MaxValue));
                 doc.SetComponent(obj, new MaterialOverrideData(material, true, .16f, .62f));
             }
-            var hero = Place("Relay", new(0, .05f, 0));
+            var hero = Place("Relay", new(0, .05f, WithLevels ? 3.5f : 0));
+            Hero = hero;
+            if (WithLevels)
+            {
+                doc.SetBindings(hero,[new(Guid.NewGuid(),"Relay.Session",true,[])]);
+                Block("West hazard",new(-2,.012f,0),new(.115f,.02f,10),orange);
+                Block("East hazard",new(2,.012f,0),new(.115f,.02f,10),orange);
+                for (int i=0;i<5;i++) Block($"Guide {i}",new(0,.007f,.44f+i*.66f),new(.08f,.009f,.39f),blue);
+            }
             var skin = new SkinnedMeshData(rig.Root, rig.Meshes[0].Mesh, skeleton, rig.Meshes[0].Materials, true, true, uint.MaxValue);
             doc.SetComponent(hero, skin);
             doc.SetComponent(hero, new MaterialOverrideData(blue, true, .48f, .32f));
@@ -335,7 +353,8 @@ internal static partial class WindowsGameTests
                 Clip("Attack"), Clip("Dodge"), .4f, .55f, .45f, .75f, .6f, .9f, .1f, .8f, 25, 1.8f, 2, 6));
             var target = Place("Target collider", new(0, .9f, -1.42f));
             doc.SetComponent(target, new BoxColliderData(.26f, .9f, .26f, 1000, 2, false));
-            doc.SetComponent(target, new HealthData(1000, 1000));
+            Goal = target;
+            doc.SetComponent(target, WithLevels ? new HealthData(25,25) : new HealthData(1000, 1000));
             Block("Training post", new(0, .9f, -1.42f), new(.52f, 1.8f, .52f), orange);
             var ground = Place("Ground collider", new(0, -.25f, 0));
             doc.SetComponent(ground, new BoxColliderData(12, .25f, 12, 1000, 1, false));
@@ -355,13 +374,20 @@ internal static partial class WindowsGameTests
             }
             for (int side = -1; side <= 1; side += 2)
                 Block(side < 0 ? "Left lane" : "Right lane", new(1.7f * side, .004f, .5f), new(.055f, .008f, 6.8f), blue);
-            var camera = Place("Follow camera", new(1.4f, 2.5f, 3.8f));
+            var offset = WithLevels ? new V3(1.35f,2.85f,4.9f) : new V3(1.4f,2.5f,3.8f);
+            var camera = Place("Follow camera",offset);
+            Camera = camera;
             doc.SetComponent(camera, CameraData.Default);
-            doc.SetComponent(camera, new FollowCameraData(hero, 1.4f, 2.5f, 3.8f, .95f));
+            doc.SetComponent(camera, new FollowCameraData(hero, offset.X,offset.Y,offset.Z, WithLevels ? 1.16f : .95f));
             var sun = Place("Sun", new(0, 4, 0), rotation: Q.CreateFromYawPitchRoll(-.48f, -.9f, 0));
             doc.SetComponent(sun, DirectionalLightData.Default);
             doc.SetComponent(sun, new SceneShadowData(1, SceneShadowQuality.High));
 
+            if (harbor != null)
+            {
+                Quay(harbor,doc,block.Meshes[0].Mesh,block.Meshes[0].Materials,floor,graphite,blue,orange,Material);
+                return;
+            }
             var clip = AnimationGraphNode.Create(Guid.NewGuid(), "Idle", AnimationNodeKind.Clip) with
                 { ClipId = Clip("Idle"), Loop = true, Speed = 1 };
             var pose = AnimationGraphNode.Create(Guid.NewGuid(), "Pose", AnimationNodeKind.Output);

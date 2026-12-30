@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Ncma.Application;
 using Ncma.Assets;
 using Ncma.Characters;
@@ -15,13 +16,81 @@ internal sealed class GameRenderInputs(ExportPlan plan, string product)
     private bool fonts, skin, shadows, post;
     private int scene;
     private Guid? camera;
-    internal void Observe(RuntimeSceneSnapshot snapshot)
+    private readonly List<GameLevel> levels = [];
+    private readonly List<Guid?> levelUis = [];
+
+    // Reuse the same scene rules for the review and for the baked images.
+    // Include the selected camera and UI UUIDs in the immutable approval digest.
+    internal static ImmutableArray<ExportLevelView> Review(PluginAnalysis analysis, string profileId, string? entry,
+        Dictionary<string,byte[]> inputs, List<string> issues)
     {
-        CharacterComponents.RequireComposition(snapshot);
-        bool entry = plan.Profile.Scenes.Value[scene++] == plan.Profile.StartupScene.Value;
-        if (!plan.Physics.Jolt && CharacterComponents.HasPhysics(snapshot))
+        var closure = analysis.Resolve(profileId);
+        var rows = closure.Profile.Levels;
+        if (rows.IsEmpty) return [];
+        var physics = new RuntimePhysicsPlan(analysis.Project, closure);
+        var render = new RuntimeRenderPlan(closure, physics);
+        var result = ImmutableArray.CreateBuilder<ExportLevelView>(rows.Length);
+        foreach (var row in rows)
+        {
+            var scene = analysis.Project.CaptureScene(row.Scene);
+            try
+            {
+                var selected = SelectCamera(scene, render.View, physics.Jolt);
+                result.Add(new(row.Id, selected, SceneUiState.Read(scene)?.Package?.DocumentId));
+            }
+            catch (Exception e) when (e is InvalidDataException or ArgumentException)
+            {
+                issues.Add($"关卡 {row.Id} [{row.Scene}] {e.Message}");
+                result.Add(new(row.Id, null, null));
+            }
+        }
+        var title = rows.FirstOrDefault(row => row.Scene == (entry ?? closure.Profile.StartupScene.Value));
+        if (title != null)
+        {
+            foreach (var pair in inputs)
+            {
+                if (!pair.Key.EndsWith(".ncmaui", StringComparison.Ordinal)) continue;
+                try
+                {
+                    var ui = Ncma.Ui.UiCodec.Decode(pair.Value);
+                    var consumers = result.Where(item => item.UiDocument==ui.AssetId).Select(item => item.Id).ToArray();
+                    if (consumers.Length==0 && !closure.Profile.DynamicAssets.Value.Contains(pair.Key)) continue;
+                    try { Ncma.Application.Runtime.LevelUiRoutes.Validate(ui, rows.Select(r => r.Id), title.Id); }
+                    catch (InvalidDataException e)
+                    {
+                        issues.Add($"关卡 {string.Join(", ",consumers)} [{pair.Key}] {e.Message}");
+                    }
+                }
+                catch (Exception e) when (e is InvalidDataException or ArgumentException or System.Text.Json.JsonException)
+                {
+                    issues.Add($"Ui:{pair.Key}:invalid_content");
+                }
+            }
+        }
+        return result.MoveToImmutable();
+    }
+
+    private void RecordLevel(RuntimeSceneSnapshot snapshot, Guid? sceneCamera)
+    {
+        if (plan.Profile.Levels.IsEmpty) return;
+        var item = plan.Profile.Levels[scene - 1];
+        foreach (var point in item.Checkpoints)
+            if (!snapshot.Objects.Any(o => o.Id == point.ObjectId && o.Components.Any(c => c.TypeId == "ncma.transform")))
+                throw new InvalidDataException("export_anchor_missing");
+        var selection = plan.LevelViews[scene - 1];
+        Guid? ui = SceneUiState.Read(snapshot)?.Package?.DocumentId;
+        if (selection.Camera != sceneCamera || selection.UiDocument != ui)
+            throw new InvalidDataException($"export_level_changed: {item.Id} [{item.Scene}]");
+        levelUis.Add(ui);
+        levels.Add(new(item.Id, sceneCamera, [.. item.Checkpoints.Select(p =>
+            new GameAnchor(p.Id, p.ObjectId, [.. p.Aliases]))], [.. item.Aliases],
+            snapshot.Objects.Any(o => o.Components.Any(c => c.TypeId == SkinnedMeshData.TypeId))));
+    }
+    private static Guid? SelectCamera(ISceneContent snapshot, RuntimeView mode, bool jolt)
+    {
+        if (!jolt && CharacterComponents.HasPhysics(snapshot))
             throw new InvalidDataException("export_scene_needs_jolt");
-        if (plan.Render.View == RuntimeView.Flat2D)
+        if (mode == RuntimeView.Flat2D)
         {
             if (SceneUiState.Read(snapshot)?.Package == null ||
                 SceneAssetPreparation.References(snapshot).Length != 0 ||
@@ -30,13 +99,23 @@ internal sealed class GameRenderInputs(ExportPlan plan, string product)
                     c.TypeId.StartsWith("ncma.animation.", StringComparison.Ordinal) ||
                     c.TypeId == "ncma.action.definition"))
                 throw new InvalidDataException("export_flat_scene");
-            return;
+            return null;
         }
 
         if (!ScenePostProcessPreflight.HasGeometry(snapshot)) throw new InvalidDataException("export_geometry_required");
         var cameras = snapshot.Objects.Where(o => o.Components.Any(c => c.TypeId == CameraData.TypeId)).ToArray();
         if (cameras.Length != 1) throw new InvalidDataException("export_camera_selection");
-        if (entry) camera = cameras[0].Id;
+        return cameras[0].Id;
+    }
+
+    internal void Observe(RuntimeSceneSnapshot snapshot)
+    {
+        CharacterComponents.RequireComposition(snapshot);
+        bool entry = plan.Profile.Scenes.Value[scene++] == plan.Profile.StartupScene.Value;
+        var selected = SelectCamera(snapshot, plan.Render.View, plan.Physics.Jolt);
+        if (entry) camera = selected;
+        RecordLevel(snapshot, selected);
+        if (selected == null) return;
         bool skinned = snapshot.Objects.Any(o => o.Components.Any(c => c.TypeId == SkinnedMeshData.TypeId));
         skin |= skinned;
         shadows |= SceneShadowState.Read(snapshot)?.Quality == SceneShadowQuality.High;
@@ -58,7 +137,12 @@ internal sealed class GameRenderInputs(ExportPlan plan, string product)
                 .FirstOrDefault(s => s?.DocumentId == asset) ?? new UiPackageReference(1, asset, 1, row.File, row.Sha256);
             using var ui = RuntimeUiPackage.Open(product, p.ProjectId, selection);
             SceneUiPresentation.Validate(ui, true);
+            if (!p.Levels.IsEmpty)
+                Ncma.Application.Runtime.LevelUiRoutes.Validate(ui.Capture(), levels.Select(l => l.Id),
+                    levels[cooked.Entry].Id);
             fonts |= ui.HasFonts;
+            for (int i = 0; i < levelUis.Count; i++)
+                if (levelUis[i] == asset) levels[i] = levels[i] with { Fonts = ui.HasFonts };
         }
 
         void Copy(string key) => output.Put(key, kit.Files[key]);
@@ -108,12 +192,12 @@ internal sealed class GameRenderInputs(ExportPlan plan, string product)
         var v = brand.Version;
         string version = FormattableString.Invariant($"{v.Major}.{v.Minor}.{v.Patch}");
         var window = p.Window.Value;
-        return new(1, new(p.ProjectId, p.ProfileId, plan.Hash, brand.DisplayName, version, p.DataSlot,
+        return new(p.Levels.IsEmpty ? 1 : 2, new(p.ProjectId, p.ProfileId, plan.Hash, brand.DisplayName, version, p.DataSlot,
             p.Purpose.ToString(), p.RuntimeMode.Value),
             new(window.Width, window.Height, window.Fullscreen, p.Quality.Value, plan.Render.View.ToString(),
                 camera, icon, p.Quality.Value == "Low" ? 30 : 60),
             cooked.Entry, [.. cooked.Scenes], [.. cooked.Resources], cooked.PackageIndexHash, selected,
             shadowIndex, postIndex, plan.Physics.Box2D, plan.Physics.Jolt,
-            [.. plan.Modules.Select(m => m.Key).Order(StringComparer.Ordinal)], model.Names);
+            [.. plan.Modules.Select(m => m.Key).Order(StringComparer.Ordinal)], model.Names) { Levels = p.Levels.IsEmpty ? null : [.. levels] };
     }
 }

@@ -13,7 +13,8 @@ internal static class Program
         {
             string root = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
             using var game = new GameLaunch(root, GameLink.Create(),
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                preview: Environment.GetEnvironmentVariable("NCMA_GAME_PREVIEW") == "1");
             _execution = new PlayerRunner();
             var result = _execution.RunShipping(game);
             if (_execution.Status.Phase == PlayerRunnerPhase.Idle) { _execution.Dispose(); _execution = null; }

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Buffers.Binary;
 using Ncma.Application;
 
 namespace Ncma.Player.App;
@@ -13,8 +14,24 @@ internal sealed class GameAudio : IDisposable
     internal long Played { get; private set; }
     internal long Dropped { get; private set; }
 
-    public void Play(GameWave wave, CuePriority priority)
+    internal long Unavailable { get; private set; }
+    internal long Effects { get; private set; }
+    internal long Interface { get; private set; }
+
+    internal static void Scale(ReadOnlySpan<byte> original, Span<byte> output, int gain)
     {
+        if (gain is < 0 or > 10000 || (original.Length & 1) != 0 || output.Length < original.Length)
+            throw new ArgumentException("game_audio_gain");
+        for (int i = 0; i < original.Length; i += 2)
+        {
+            int sample = BinaryPrimitives.ReadInt16LittleEndian(original[i..]);
+            BinaryPrimitives.WriteInt16LittleEndian(output[i..], (short)(sample * gain / 10000));
+        }
+    }
+
+    public void Play(GameWave wave, CuePriority priority, CueGroup group = CueGroup.Effects, int gain = 10000)
+    {
+        if (gain == 0) return;
         Voice? victim = null;
         foreach (var v in voices)
         {
@@ -24,8 +41,9 @@ internal sealed class GameAudio : IDisposable
         }
         if (victim == null) { Dropped++; return; }
         if (victim.Active) { victim.Stop(); Dropped++; }
-        victim.Play(wave, priority, ++order);
+        if (!victim.Play(wave, priority, ++order, group, gain)) { Unavailable++; return; }
         Played++;
+        if (group == CueGroup.Interface) Interface++; else Effects++;
     }
 
     public void Reclaim()
@@ -33,9 +51,9 @@ internal sealed class GameAudio : IDisposable
         foreach (var v in voices) v.Reclaim();
     }
 
-    public void Pause(bool paused)
+    public void Pause(bool paused, bool suspended = false)
     {
-        foreach (var v in voices) v.Pause(paused);
+        foreach (var v in voices) v.Pause(suspended || paused && v.Group == CueGroup.Effects);
     }
 
     public void Dispose()
@@ -75,13 +93,16 @@ internal sealed class GameAudio : IDisposable
         internal CuePriority Priority { get; private set; }
         internal long Order { get; private set; }
 
-        internal void Play(GameWave cue, CuePriority priority, long order)
+        internal CueGroup Group { get; private set; }
+        private byte[]? scaled;
+        internal bool Play(GameWave cue, CuePriority priority, long order, CueGroup group, int gain)
         {
             uint rate = (uint)cue.SampleRate;
             ushort stride = (ushort)(cue.Channels * 2);
             var format = new WaveFormat { Format = 1, Channels = (ushort)cue.Channels, Rate = rate,
                 BytesPerSecond = rate * stride, BlockAlign = stride, Bits = 16 };
-            Check(waveOutOpen(out nint output, uint.MaxValue, ref format, 0, 0, 0));
+            if (waveOutOpen(out nint output, uint.MaxValue, ref format, 0, 0, 0) != 0) return false;
+            Group = group;
             device = output;
             Priority = priority;
             Order = order;
@@ -89,13 +110,21 @@ internal sealed class GameAudio : IDisposable
             {
                 if (!MemoryMarshal.TryGetArray(cue.Samples, out var slice) || slice.Array is null || slice.Offset != 0)
                     throw new InvalidOperationException("game_audio_storage");
-                samples = GCHandle.Alloc(slice.Array, GCHandleType.Pinned);
+                byte[] pcm = slice.Array;
+                if (gain != 10000)
+                {
+                    if (scaled == null || scaled.Length < slice.Count) scaled = new byte[slice.Count];
+                    Scale(slice.AsSpan(), scaled, gain);
+                    pcm = scaled;
+                }
+                samples = GCHandle.Alloc(pcm, GCHandleType.Pinned);
                 pinned = true;
                 header = Marshal.AllocHGlobal((int)Size);
                 Marshal.StructureToPtr(new WaveHeader { Data = samples.AddrOfPinnedObject(), Length = (uint)cue.Samples.Length }, header, false);
                 Check(waveOutPrepareHeader(device, header, Size));
                 prepared = true;
                 Check(waveOutWrite(device, header, Size));
+                return true;
             }
             catch { Stop(); throw; }
         }

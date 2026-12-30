@@ -22,7 +22,8 @@ internal static partial class WindowsGameTests
     internal static int Run(string[] args)
     {
         if (args.Length != 9 || args[3] is not ("FrameworkDependent" or "SelfContained") ||
-            (args[2] == "--m11-game-tests" ? args[4] != "Prefabs" :
+            (args[2] == "--m12-game-tests" ? args[4] is not ("Console" or "Guard") :
+             args[2] == "--m11-game-tests" ? args[4] != "Prefabs" :
              args[2] == "--m10-game-tests" ? args[4] != "Starter" :
                 args[4] is not ("Flat" or "FlatBox" or "Action" or "ActionBoth"))) return 2;
         string repo = Path.GetFullPath(args[0]), mode = args[3], sample = args[4];
@@ -38,7 +39,7 @@ internal static partial class WindowsGameTests
         string? feed = args[8] == "cache" ? null : Path.GetFullPath(args[8]);
         bool flat = sample.StartsWith("Flat", StringComparison.Ordinal);
         bool box = sample is "FlatBox" or "ActionBoth";
-        return CaseHarness.Run((sample == "Prefabs" ? "M11 " : sample == "Starter" ? "M10 " : "M9 ") + mode + " " + sample, Cases());
+        return CaseHarness.Run((sample is "Console" or "Guard" ? "M12 " : sample == "Prefabs" ? "M11 " : sample == "Starter" ? "M10 " : "M9 ") + mode + " " + sample, Cases());
         IEnumerable<(string, Action)> Cases()
         {
             yield return ("capture approved player SDK and validate entry inventory", () =>
@@ -48,6 +49,12 @@ internal static partial class WindowsGameTests
                 Console.WriteLine("SDK: " + hash);
                 Check(hash == CookGraph.Hash(File.ReadAllBytes(Path.Combine(kit, WindowsGameSdk.Index))), "kit digest");
             });
+            if (sample is "Console" or "Guard")
+            {
+                yield return ("F01-F08 staged preview, relocation, transitions, restart, recovery and route evidence",
+                    () => M12Product(repo,new Example(repo,dir,kit,sample == "Console",false,levels:true),mode,new(kit,feed)));
+                yield break;
+            }
             if (sample == "Prefabs")
             {
                 yield return ("B08 isolated Player keeps both updated meshes and the local material, without author data",

@@ -8,7 +8,7 @@ internal static unsafe partial class Program
     private static void SceneUiPublicationProducts(string repo,string runtime,string output,Action<bool,string> pass,string probeName="scene-ui-publication",RenderingApphostPartition? partition = null,string partitionFixture="publication")
     {
         string configuration=new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        using var products=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(repo,"out/verification/m2-7",configuration,"packages.json")));
+        using var products=SceneUiTestProducts.Open(repo,configuration);
         var variants=probeName=="graphics-recovery-joint"?new[]{("editor","editor"),("playerDx11Physics","player"),("playerNullPhysics","nullPhysics"),("playerNull","null")}:new[]{("editor","editor"),("playerDx11","player"),("playerNull","null")};
         foreach(var(key,kind)in variants){
             string source=products.RootElement.GetProperty(key).GetString()!,dest=Path.Combine(output,"product-"+kind);DeploymentManifest.Validate(source);Directory.CreateDirectory(dest);

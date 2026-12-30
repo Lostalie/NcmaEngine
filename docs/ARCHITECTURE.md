@@ -70,9 +70,9 @@ flowchart TB
 
 场景对象是扁平列表。对象可以为空，Transform 按需添加。骨骼、动画图与 UI 各有内部结构，均不引入场景变换继承或递归删除。旧 `.ncscene` 不再读取、转换或保存。
 
-### M12 关卡切换与进度规划
+### M12 关卡切换与进度
 
-**以下为计划。** 当前[成品加载器](../managed/Ncma.Player.App/GameLaunch.cs)能核验多份场景镜像，[运行入口](../managed/Ncma.Player.App/PlayerRunner.cs)只启动其中一份。M12 拟把关卡目录、当前运行实例和跨进程进度分开管理。
+**关卡是发布配置内的可达场景。** v2 作者工程可选用 v3 版 `.ncexport`。[作者目录](../managed/Ncma.ProjectModel/LevelCatalog.cs)将关卡 ID 映射到已选场景，检查点 ID 映射到本关带变换的对象。预检和烘焙共用[逐关卡画面检查](../managed/Ncma.Editor.Services/GameRenderInputs.cs)。[运行清单](../managed/Ncma.Application.Runtime/GameLevels.cs)的第 2 版随包交付这份映射。旧配置继续生成第 1 版清单，直接进入原场景。
 
 | 生命周期 | 负责的状态 | 交接规则 |
 | --- | --- | --- |
@@ -81,7 +81,13 @@ flowchart TB
 | 一次关卡会话 | 实体、脚本、物理状态、UI 票据及场景资源租约 | 离开后旧引用失效，重进时重新解析 UUID。暂停菜单由宿主响应，不给暂停中的玩法补发输入 |
 | 跨版本进度 | 按项目和数据槽隔离的关卡 ID、检查点 ID、版本与游戏进度 | 用新版镜像重建关卡，验证后恢复进度。[会话快照](../managed/Ncma.Scene/RuntimeSceneInstance.cs)只在原会话内使用。升级失败保留原件 |
 
-详见 [M12 实施计划](M12_IMPLEMENTATION_PLAN.md)与[异常恢复用例](M12_IMPLEMENTATION_PLAN.md#m126-联合验收)。
+[游戏脚本](../managed/Ncma.Managed/GameFlow.cs)通过 `Context.Services.Flow` 请求操作。每次激活有独立的会话 ID 和代次。[宿主](../managed/Ncma.Player.App/GameFlowRun.cs)核对当前会话与操作序号，最多保留一个未提交请求。单纯保存检查点不重建场景。遇到切换时，[PlayerRunner](../managed/Ncma.Player.App/PlayerLevels.cs)先在原窗口和设备上准备独立的场景、渲染绑定、物理世界、脚本和 UI。启动回调不能提交存档、切换或播放声音。准备及存档检查通过后才交换所有权。旧资源关闭失败时暂停并重试释放，不重放已提交操作。
+
+[编辑器关卡预览](../managed/Ncma.Editor.App/EditorProject.cs)按作者目录规则固定界面包，切换标题页和游戏页时只改变视口中的 UI 实例。声明的按钮、滑块与文本框可用于校验和编辑。只有宿主显式提供的动作表能接入单场景 Play。成品仍要求精确的 `assets/` 路径和内容摘要。
+
+编辑器通过[试跑审阅](../managed/Ncma.Editor.Services/GameExportWorkspace.Release.cs)启动同一份暂存成品，数据写进独立预览槽。原编辑文档和选择留在编辑器进程内。[启动校验](../managed/Ncma.Editor.Services/GameHostCommand.cs)将标题就绪和分段报告绑定到同一运行 ID，核对会话、World、模块、步数、帧数和命中总数。长会话保留启动段和最近 192 段，更早的中间段只保留合计。
+
+[可运行样例与格式](M12_WORKSPACE.md) · [异常恢复用例](M12_IMPLEMENTATION_PLAN.md#m126-联合验收) · [本机验证与人工项](M12_VERIFICATION.md)
 
 ## 一次固定步
 

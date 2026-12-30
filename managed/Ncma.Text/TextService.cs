@@ -15,7 +15,7 @@ public sealed class FontAsset
     public Guid Id { get; } public string License { get; } public bool Redistributable { get; } public string Hash { get; }
     public FontAsset(Guid id, ReadOnlySpan<byte> bytes, string license, bool redistributable)
     {
-        if (id == Guid.Empty || bytes.Length is < 12 or > 32 * 1024 * 1024 || string.IsNullOrWhiteSpace(license) || license.Length > 2048) throw new ArgumentException("Explicit font identity/data/licence required.");
+        if (id == Guid.Empty || bytes.Length is < 12 or > 32 * 1024 * 1024 || string.IsNullOrWhiteSpace(license) || System.Text.Encoding.UTF8.GetByteCount(license) > 8192) throw new ArgumentException("Explicit font identity/data/licence required.");
         Id = id; License = license; Redistributable = redistributable; _bytes = bytes.ToArray(); Hash = Convert.ToHexString(SHA256.HashData(_bytes));
     }
     internal ReadOnlySpan<byte> Bytes => _bytes;

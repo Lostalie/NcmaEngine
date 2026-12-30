@@ -32,26 +32,50 @@ internal sealed unsafe partial class CandidatePresentation
     { _input.Update(state,events); _state=state; _verificationWindowEvents=events.ToArray(); }
     private SceneUiPresentation? ActiveSceneHud => !_hudReady?null:_editor?.Play is not null && uiActions is not null ? _playHud : _sceneHud;
 
+    private Ncma.Editor.Services.AuthoringStamp? _hudProject;
+    private bool LevelPreview => uiActions is null && project?.HasLevels == true;
+
+    private UiViewport HudViewport(uint width, uint height)
+    {
+        float scale = (float)_state.FramebufferWidth / Math.Max(_state.Width, 1);
+        if (LevelPreview)
+        {
+            var size = project!.Authoring!.Profile.Window.Value;
+            scale = Math.Clamp(Math.Min((float)width / size.Width, (float)height / size.Height), .25f, 8);
+        }
+        return new(width, height, scale, default);
+    }
+
     // Explicit committed revision boundary. No per-frame document serialization/file probing.
     private void RefreshEditSceneHud(Ncma.Scene.ISceneContent? startup=null)
     {
         if(project is null||_editor is null||_hudRecovery)return;
+        var authoring = project.Authoring?.Stamp;
+        bool changedProject = authoring != _hudProject;
         if(startup is null){
             if(_editor.Play is not null)return;
             var doc=_editor.Document;Guid document=doc.SessionId;ulong revision=doc.Revision;
-            if(_hudObservedDocument==document&&_hudObservedRevision==revision)return;
+            if(!changedProject&&_hudObservedDocument==document&&_hudObservedRevision==revision)return;
             _hudObservedDocument=document;_hudObservedRevision=revision;startup=doc.CaptureSnapshot();
         }
+        _hudProject = authoring;
         SceneUiPresentation? candidate=null;RuntimeUiPackage? package=null;bool retiring=false;
         try{
             var desired=Ncma.Scene.Rendering.SceneUiState.Resolve(startup,project.Configuration.UiPackage);
-            if(desired==_sceneHudSelection&&_hudReady)return;
+            if(desired==_sceneHudSelection&&_hudReady){
+                if(changedProject && _sceneHudPackage is not null){
+                    project.CheckUi(_sceneHudPackage,uiActions);
+                    if(LevelPreview && _sceneHud is not null)project.ShowLevelPage(_sceneHud.Runtime);
+                }
+                return;
+            }
             if(desired is not null){
                 if(_renderer is null)throw new NotSupportedException("Scene HUD requires graphical presentation.");
                 if(_shaderFiles is not null)_=_shaderFiles.Get(Ncma.Rendering.ShaderProfile.Flat2D,false,false);
-                package=RuntimeUiPackage.Open(project.Root,project.Configuration.ProjectId,desired);
-                SceneUiPresentation.Validate(package,uiActions is not null);uiActions?.Validate(package.Capture());
-                candidate=new(_uiTextResources);candidate.Prepare(package,_renderer,plugins,new(1280,720,1,default),interactive:uiActions is not null);
+                package=project.OpenUi(desired);
+                var editActions=project.CheckUi(package,uiActions);
+                candidate=new(_uiTextResources);candidate.Prepare(package,_renderer,plugins,new(1280,720,1,default),interactive:editActions is not null);
+                if(LevelPreview)project.ShowLevelPage(candidate.Runtime);
             }
             retiring=true;_sceneHud?.Dispose();_sceneHudPackage?.Dispose();
             _sceneHud=candidate;_sceneHudPackage=package;candidate=null;package=null;_sceneHudSelection=desired;_hudReady=true;

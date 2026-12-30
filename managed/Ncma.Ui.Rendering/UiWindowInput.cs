@@ -4,8 +4,7 @@ using Ncma.Platform;
 namespace Ncma.Ui.Rendering;
 
 // Trusted platform adapter. Capture supplied by the host, not by request JSON. No gameplay key
-// forwarding when a widget is focused. IME pre-edit composition needs an explicit platform bridge;
-// current GLFW character events are committed Unicode scalars only, not a full IME implementation.
+// forwarding when a widget is focused. Preedit is independent of committed GLFW scalars.
 public sealed partial class UiWindowInput
 {
     private ulong _sequence;

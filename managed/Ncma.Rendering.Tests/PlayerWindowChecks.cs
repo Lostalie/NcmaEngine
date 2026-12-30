@@ -20,12 +20,14 @@ internal static unsafe partial class Program
         Reject(()=>observation.Presented(0,1080));
         Reject(()=>observation.Presented(1920,8193));
         pass(observation.Capture()==changed,"invalid output size cannot partially change evidence");
-        foreach(uint minor in new uint[]{0,2,3}) {
+        foreach(uint minor in new uint[]{0,2,3,4}) {
             using var loader=new Ncma.Interop.PluginLoader();
-            Reject(()=>loader.Load(plugins,[new("unknown-platform",Ncma.Interop.ModuleKind.Platform,"NcmaPlatform.dll","NcmaPlatform.dll",1,4,[])]));
+            Reject(()=>loader.Load(plugins,[new("unknown-platform",Ncma.Interop.ModuleKind.Platform,"NcmaPlatform.dll","NcmaPlatform.dll",1,5,[])]));
             loader.Load(plugins,[new("pixel-platform",Ncma.Interop.ModuleKind.Platform,"NcmaPlatform.dll","NcmaPlatform.dll",1,minor,[])]);
             var module=loader.Modules.Single();
-            Reject(()=>new Ncma.Platform.PlatformWindow(module,"invalid mode",64,64,false,(Ncma.Platform.WindowMode)2));
+            Reject(()=>{using var invalid=new Ncma.Platform.PlatformWindow(module,"invalid mode",64,64,false,(Ncma.Platform.WindowMode)99);});
+            if(minor<4)
+                Reject(()=>{using var unsupported=new Ncma.Platform.PlatformWindow(module,"maximized requires 1.4",64,64,false,Ncma.Platform.WindowMode.Maximized);});
             if(minor==0) {
                 Reject(()=>new Ncma.Platform.PlatformWindow(module,"explicit version required",64,64,false,Ncma.Platform.WindowMode.BorderlessPixels));
                 pass(module.Status.LiveResources==0&&module.OutstandingLeases==0,"old table never silently substitutes windowed pixels");

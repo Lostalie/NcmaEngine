@@ -228,6 +228,20 @@ internal sealed class PluginDomainScanner(AuthoringProject project, ProjectFiles
                         Reference(field.AssetId, null, UseKind.Asset, file, field.TypeId + field.FieldPath, instance.InstanceId);
                 }
                 break;
+            case ".ncupak":
+                // A reviewed editor UI generation can live beside the source. Only
+                // the canonical project-owned file is inert. CookGraph follows the
+                // .ncmaui and its dependencies, never the generated payload.
+                string[] fields = Path.GetFileNameWithoutExtension(file).Split('-');
+                if (owner != null || fields.Length != 5 || !Guid.TryParseExact(fields[2],"N",out var document) ||
+                    !ulong.TryParse(fields[3],System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture,out var generation))
+                    throw new InvalidDataException("ui_generation_identity");
+                var reference = UiPackageGenerationStore.Reference(project.ProjectId,document,generation,CookGraph.Hash(bytes));
+                if (file != "Assets/" + reference.Path["assets/".Length..])
+                    throw new InvalidDataException("ui_generation_path");
+                using (Ncma.Ui.Rendering.RuntimeUiPackage.Decode(bytes,project.ProjectId,document,generation,reference.Hash)) { }
+                break;
             case ".ncmaterial":
                 var material = MaterialCodec.Decode(bytes);
                 Declare(material.AssetId);

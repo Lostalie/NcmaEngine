@@ -6,7 +6,7 @@ using Ncma.Scene;
 
 namespace Ncma.Editor.Services;
 
-public enum ProjectChangeKind { AddDemo, RegisterNetwork, EnableLoopback, DisableLoopback }
+public enum ProjectChangeKind { AddDemo, RegisterNetwork, EnableLoopback, DisableLoopback, EditLevels }
 
 public sealed record ProjectFileChange(string Path, string? Before, string After, string Summary);
 public sealed record ProjectChangeReview(Guid Id, ProjectChangeKind Kind, AuthoringStamp Selection,
@@ -53,7 +53,11 @@ public sealed partial class ProjectChanges(AuthoringSession project, EditorWorks
             throw new InvalidOperationException("请先保存场景并停止运行或编译。");
     }
 
-    public ProjectChangeReview Preview(ProjectChangeKind kind)
+    public ProjectChangeReview Preview(ProjectChangeKind kind) => Preview(kind, null);
+
+    public ProjectChangeReview PreviewLevels(LevelDraft draft) => Preview(ProjectChangeKind.EditLevels, draft);
+
+    private ProjectChangeReview Preview(ProjectChangeKind kind, LevelDraft? draft)
     {
         CheckIdle();
         Cancel();
@@ -64,6 +68,9 @@ public sealed partial class ProjectChanges(AuthoringSession project, EditorWorks
         CheckDomains(saved, kind, inputs);
         switch (kind)
         {
+            case ProjectChangeKind.EditLevels when draft != null:
+                ReviewLevels(saved, inputs, draft);
+                break;
             case ProjectChangeKind.AddDemo: Demo(saved); break;
             case ProjectChangeKind.RegisterNetwork:
             case ProjectChangeKind.EnableLoopback:

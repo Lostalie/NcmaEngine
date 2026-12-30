@@ -4,13 +4,38 @@ using Ncma.Gameplay;
 
 namespace Ncma.Player.App;
 
-internal sealed class GameServices : IGameServices, ICommittedCombatSink, IDisposable
+internal sealed class GameServices : IGameServices, ICommittedCombatSink, IControlledHealthSink, IDisposable
 {
     private readonly GameStorage storage;
+    internal LevelContext? Level { get; init; }
+    public IGameFlow? Flow { get { Require(); return Level; } }
+
+    private GameServices(GameServices previous, LevelContext level)
+    {
+        Level = level;
+        storage = previous.storage;
+        mute = level.Run.Settings.Value.Muted;
+        cues = previous.cues;
+        texts = previous.texts;
+    }
+
+    internal GameServices ForLevel(LevelContext level) => new(this, level);
+
+    // Start can read assets and initialize the isolated physics world. Side effects
+    // requested by startup are discarded, including script pause and user settings.
+    internal void Activate()
+    {
+        if (Level == null) return;
+        nextMute = null;
+        count = 0;
+        saves.Clear();
+        requested = scriptRequest = false;
+        mute = Level.Run.Settings.Value.Muted;
+    }
     private readonly GameAudio audio = new();
     private readonly Dictionary<string, GameWave> cues = new(StringComparer.Ordinal);
     private readonly Dictionary<string, byte[]> texts = new(StringComparer.Ordinal);
-    private readonly (GameWave Wave, CuePriority Priority)[] pending = new (GameWave, CuePriority)[32];
+    private readonly (GameWave Wave, CuePriority Priority, CueGroup Group)[] pending = new (GameWave, CuePriority, CueGroup)[32];
     private readonly Dictionary<int, byte[]> saves = [];
     private readonly int owner = Environment.CurrentManagedThreadId;
     private int count;
@@ -19,7 +44,16 @@ internal sealed class GameServices : IGameServices, ICommittedCombatSink, IDispo
     internal bool ScriptPause { get; private set; }
     private bool? nextMute;
     internal long CuesPlayed => audio.Played;
-    internal long CuesDropped => audio.Dropped;
+    internal long CuesDropped => audio.Dropped + queueDrops;
+    internal long Unavailable => audio.Unavailable;
+    internal long InterfacePlayed => audio.Interface;
+    internal long EffectsPlayed => audio.Effects;
+    internal ulong ImpactRequests { get; private set; }
+    private long queueDrops;
+    private bool suspended;
+    private readonly HashSet<(Guid Actor, ulong Instance, Guid Target)> hitKeys = [];
+    private ulong hitTick;
+    private Guid hitWorld, hitSession;
     internal long SavesCommitted { get; private set; }
     internal GamePlane? Plane { get; set; }
     public IGamePhysics2D? Physics2D { get { Require(); return Plane; } }
@@ -53,13 +87,41 @@ internal sealed class GameServices : IGameServices, ICommittedCombatSink, IDispo
             throw new InvalidOperationException("game_services_lifetime");
     }
 
+    void IControlledHealthSink.PublishHealth(float health)
+    {
+        Require();
+        if (Level != null) Level.Health = health;
+    }
+
+    float IControlledHealthSink.TakePendingDamage()
+    {
+        Require();
+        if (Level == null) return 0;
+        float pending = Level.PendingDamage;
+        Level.PendingDamage = 0;
+        return pending;
+    }
+
     private ulong landed;
     public ulong LandedHits { get { Require(); return landed; } }
     void ICommittedCombatSink.ObserveCommitted(ReadOnlySpan<CombatEvent> events)
     {
         Require();
         foreach (ref readonly var item in events)
-            if (item.Kind == CombatEventKind.Hit && item.Damage > 0) landed++;
+        {
+            if (item.Kind != CombatEventKind.Hit || !float.IsFinite(item.Damage) || item.Damage <= 0 ||
+                item.Tick < hitTick || Level != null && item.SessionId != Level.Session) continue;
+            if (hitSession == Guid.Empty) { hitSession = item.SessionId; hitWorld = item.WorldId; }
+            if (item.WorldId != hitWorld || item.SessionId != hitSession) continue;
+            if (item.Tick != hitTick) { hitKeys.Clear(); hitTick = item.Tick; }
+            if (!hitKeys.Add((item.Actor, item.Instance, item.Target))) continue;
+            landed++;
+            if (Level != null && cues.TryGetValue("impact", out var impact))
+            {
+                ImpactRequests++;
+                Enqueue(impact, CuePriority.Critical, CueGroup.Effects);
+            }
+        }
     }
 
     public bool Muted
@@ -73,16 +135,29 @@ internal sealed class GameServices : IGameServices, ICommittedCombatSink, IDispo
         Require();
         if (!Enum.IsDefined(priority)) throw new ArgumentOutOfRangeException(nameof(priority));
         if (!cues.TryGetValue(key, out var wave)) throw new KeyNotFoundException("undeclared_game_cue");
-        if (Muted || paused) return false;
+        if (Level != null && key == "impact") return false; // Reserved for committed damage.
+        return Enqueue(wave, priority, CueGroup.Effects);
+    }
+
+    internal bool InterfaceCue()
+    {
+        Require();
+        return cues.TryGetValue("tap", out var tap) && Enqueue(tap, CuePriority.Action, CueGroup.Interface);
+    }
+
+    private bool Enqueue(GameWave wave, CuePriority priority, CueGroup group)
+    {
+        if (Muted || suspended || paused && group == CueGroup.Effects) return false;
         if (count == pending.Length)
         {
             int replace = -1;
             for (int i = 0; i < count; ++i)
                 if (pending[i].Priority < priority && (replace == -1 || pending[i].Priority < pending[replace].Priority)) replace = i;
+            queueDrops++;
             if (replace == -1) return false;
-            pending[replace] = (wave, priority);
+            pending[replace] = (wave, priority, group);
         }
-        else pending[count++] = (wave, priority);
+        else pending[count++] = (wave, priority, group);
         return true;
     }
 
@@ -114,15 +189,20 @@ internal sealed class GameServices : IGameServices, ICommittedCombatSink, IDispo
         Require();
         if (toggleMute) Muted = !Muted;
         if (toggle && !suspended) { requested = !requested; scriptRequest = false; }
+        if (Level?.Failure != null) { requested = true; scriptRequest = true; }
         // Snapshot what the controller actually applied, not a queued request
         // made by a script in the simulation that follows this call.
         KeyPause = requested && !scriptRequest;
         ScriptPause = requested && scriptRequest;
         bool pause = requested || suspended;
-        if (pause == paused) return;
-        if (pause) play.Pause(); else play.Resume();
-        audio.Pause(pause);
+        if (pause == paused && suspended == this.suspended) return;
+        if (pause != paused)
+        {
+            if (pause) play.Pause(); else play.Resume();
+        }
+        audio.Pause(pause, suspended);
         paused = pause;
+        this.suspended = suspended;
     }
 
     internal void Commit()
@@ -130,24 +210,45 @@ internal sealed class GameServices : IGameServices, ICommittedCombatSink, IDispo
         Require();
         if (nextMute is { } next && next != mute)
         {
-            storage.Muted = next;
-            mute = next;
+            if (Level is { } level)
+            {
+                var preferences = level.Run.Settings;
+                if (!preferences.Apply(preferences.Value with { Muted = next })) level.Run.Message = "设置未保存，请重试";
+                else mute = next;
+            }
+            else { storage.Muted = next; mute = next; }
             if (mute) audio.Dispose();
         }
         nextMute = null;
         foreach (var pair in saves) { storage.Save(pair.Key, pair.Value); SavesCommitted++; }
         saves.Clear();
         audio.Reclaim();
-        if (!mute && !paused)
-            for (int i = 0; i < count; ++i) audio.Play(pending[i].Wave, pending[i].Priority);
+        if (!mute && !suspended)
+            for (int i = 0; i < count; ++i)
+            {
+                var cue = pending[i];
+                if (paused && cue.Group == CueGroup.Effects) continue;
+                audio.Play(cue.Wave, cue.Priority, cue.Group, Level?.Run.Settings.Value.Gain(cue.Group) ?? 10000);
+            }
         count = 0;
+    }
+
+    private bool runtimeReleased;
+    // Finish the last activation before releasing its shared physics host. The
+    // report and legacy read-only save verification still use counters/storage.
+    internal void ReleaseRuntime()
+    {
+        if (runtimeReleased) return;
+        Require();
+        audio.Dispose();
+        Plane?.Dispose();
+        runtimeReleased = true;
     }
 
     public void Dispose()
     {
         if (disposed) return;
-        Require();
-        audio.Dispose();
+        ReleaseRuntime();
         disposed = true;
         saves.Clear();
     }

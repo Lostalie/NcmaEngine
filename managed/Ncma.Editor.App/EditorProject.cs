@@ -1,6 +1,9 @@
 using Ncma.Application;
 using Ncma.Assets;
 using Ncma.Editor.Services;
+using Ncma.Application.Runtime;
+using Ncma.Ui;
+using Ncma.Ui.Rendering;
 
 namespace Ncma.Editor.App;
 
@@ -14,6 +17,46 @@ internal sealed class EditorProject
     internal string StartupScenePath => Authoring?.ScenePath ?? runtime!.StartupScenePath;
     internal string? GameplayAssemblyPath => runtime?.GameplayAssemblyPath;
     internal EditorStartupSettings Configuration { get; }
+
+    internal bool HasLevels => Authoring is { Profile.Levels.IsEmpty: false };
+
+    internal RuntimeUiPackage OpenUi(UiPackageReference selection) => Authoring == null
+        ? RuntimeUiPackage.Open(Root, Configuration.ProjectId, selection)
+        : RuntimeUiPackage.OpenProject(Root, Configuration.ProjectId, selection);
+
+    // An authored level menu can be drawn and edited as data. Leave Play input
+    // and registration exclusively to routes supplied by the trusted C# host.
+    internal SceneUiActions? CheckUi(RuntimeUiPackage package, SceneUiActions? trusted)
+    {
+        SceneUiPresentation.Validate(package, trusted != null || HasLevels);
+        if (trusted == null && !HasLevels) return null;
+        var definition = package.Capture();
+        var description = trusted ?? LevelUiRoutes.Describe(definition);
+        description.Validate(definition);
+        return description;
+    }
+
+    internal void ShowLevelPage(UiRuntime view)
+    {
+        if (Authoring == null || !HasLevels) return;
+        var file = Authoring.ScenePath;
+        var title = Path.GetFullPath(Authoring.Profile.StartupScene.Value, Root);
+        bool atTitle = string.Equals(file, title, StringComparison.OrdinalIgnoreCase);
+        foreach (var e in view.CaptureDefinition().Elements)
+        {
+            bool visible;
+            switch (e.Name)
+            {
+                case "menu.title": visible = atTitle; break;
+                case "menu.play": visible = !atTitle; break;
+                case "menu.pause": case "menu.options": case "menu.confirm": case "menu.capture":
+                    visible = false;
+                    break;
+                default: continue;
+            }
+            view.SetFlags(e.Id, visible, visible);
+        }
+    }
 
     private EditorProject(ProjectContext context)
     {

@@ -10,7 +10,7 @@ public sealed record GameIdentity(Guid ProjectId, string ProfileId, string PlanH
     string Version, string DataSlot, string Purpose, string RuntimeMode);
 public sealed record GameDisplay(int Width, int Height, bool Fullscreen, string Quality, string View,
     Guid? Camera, string? Icon, int FrameLimit);
-public sealed record GameContent(int Schema, GameIdentity Identity, GameDisplay Display, int Entry,
+public sealed partial record GameContent(int Schema, GameIdentity Identity, GameDisplay Display, int Entry,
     GameSceneFile[] Scenes, GameResource[] Resources, string PackagesHash, ShaderPackageSelection Shaders,
     ShadowLibraryReference? Shadows, PostProcessLibraryReference? Post, bool Box2D, bool Jolt, string[] Modules,
     string[] Scripts)
@@ -64,7 +64,7 @@ public sealed record GameContent(int Schema, GameIdentity Identity, GameDisplay 
     {
         static bool Label(string? name) => !string.IsNullOrWhiteSpace(name) && name.Length <= 256 &&
             name.Trim() == name && !name.Any(char.IsControl);
-        if (Schema != 1 || Identity is null || Display is null || Identity.ProjectId == Guid.Empty ||
+        if (Schema is not (1 or 2) || Identity is null || Display is null || Identity.ProjectId == Guid.Empty ||
             !Label(Identity.ProfileId) || !Label(Identity.DisplayName) || !Version.TryParse(Identity.Version, out var version) ||
             version.Major < 1 || version.Build < 0 || version.Revision >= 0 ||
             Identity.RuntimeMode is not ("SelfContained" or "FrameworkDependent") ||
@@ -96,6 +96,7 @@ public sealed record GameContent(int Schema, GameIdentity Identity, GameDisplay 
                 throw new InvalidDataException("game_scene_contract");
             AssetRecordCodec.ValidateHash(scene.Sha256);
         }
+        ValidateLevels();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var r in Resources)
@@ -122,6 +123,7 @@ public sealed record GameContent(int Schema, GameIdentity Identity, GameDisplay 
 public sealed record GameReady(int ProcessId, long StartFileTime, string PlanHash, Guid Session,
     ulong Ticks, ulong Frames, string Report)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Guid? Run { get; init; }
     [JsonIgnore] public string Name => $"ready-{ProcessId}-{StartFileTime}.json";
 }
 

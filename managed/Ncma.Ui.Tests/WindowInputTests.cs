@@ -23,6 +23,44 @@ internal static class WindowInputTests
     private static InputEvent Pointer(ulong seq, uint action, double x = 20, double y = 20) => new() { Kind = 2, Sequence = seq, Action = action, X = x, Y = y };
     public static IEnumerable<(string Name, Action Run)> Cases()
     {
+        yield return ("M12 preedit is visible but only committed Chinese text is routed at 100/150/200 percent", () => {
+            foreach (float scale in new[] { 1f, 1.5f, 2f })
+            {
+                var r = Runtime(scale); var input = new UiWindowInput();
+                WindowState Window(ulong n) => State(n,20,60,scale);
+                input.Pump(r, Window(2), [Pointer(1,1,20,60),Pointer(2,0,20,60)], default);
+                Guid field = r.Focus; var initial = r.Stamp;
+                Check(r.Element(field).Kind == UiKind.TextInput);
+                input.Preedit(r,"xiao");
+                Check(r.DisplayText(field) == "xiao" && r.Text(field) == "" && input.Drain(r).IsEmpty);
+                input.Pump(r, Window(4), [new() {Kind=1,Action=1,Key=258,Sequence=3},
+                    new() {Kind=1,Action=1,Key=257,Sequence=4}], default, confirm:257, composing:true);
+                Check(r.Focus == field && r.DisplayText(field) == "xiao" && input.Drain(r).IsEmpty);
+                input.Preedit(r,"");
+                Check(r.DisplayText(field) == "" && input.Drain(r).IsEmpty);
+                input.Preedit(r,"小舟");
+                input.Pump(r, Window(6), [new() {Kind=5,Codepoint='小',Sequence=5},
+                    new() {Kind=5,Codepoint='舟',Sequence=6}], default, composing:true);
+                var actions = input.Drain(r);
+                Check(actions.Length == 2 && actions[1].Text == "小舟" && r.Text(field) == "小舟" &&
+                    r.Widget(field).Composition == "" && r.DisplayText(field) == "小舟");
+                input.Preedit(r,"灯");
+                Check(r.DisplayText(field) == "小舟灯");
+                var lost = Window(7); lost.Focused = 0;
+                Check(input.Pump(r,lost,[],default).Cancelled && r.Focus == Guid.Empty &&
+                    r.Stamp.Generation > initial.Generation && r.DisplayText(field) == "小舟" && input.Drain(r).IsEmpty);
+                Reject(() => r.Input(initial,[new(UiInputKind.Text,8,default,"旧")]));
+            }
+        });
+        yield return ("M12 remapped confirm ignores Return and accepts a side button once", () => {
+            var r = Runtime(); var input = new UiWindowInput();
+            input.Pump(r,State(2,350,300),[new() {Kind=1,Key=258,Action=1,Sequence=1},
+                new() {Kind=1,Key=257,Action=1,Sequence=2}],default,confirm:385);
+            Check(r.Focus != Guid.Empty && input.Drain(r).IsEmpty);
+            var result = input.Pump(r,State(4,350,300),[new() {Kind=2,Key=1,Action=1,Sequence=3},
+                new() {Kind=2,Key=1,Action=0,Sequence=4}],default,confirm:385);
+            Check(result.CapturePointer && input.Drain(r) is [{Action:"button"}]);
+        });
         yield return ("UI viewport input maps framebuffer origin and DPI without clicking the scene", () => {
             var r = Runtime(2); var input = new UiWindowInput();
             var result = input.Pump(r, State(2, 120, 70, 2), [Pointer(1, 1, 120, 70), Pointer(2, 0, 120, 70)], new(200, 100));

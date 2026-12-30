@@ -235,12 +235,12 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Edito
         bool startupCompleted=false;
         try {
         startup?.Phase(StartupStage.ScenePreflight);
+        var editActions = uiActions;
         _sceneHudSelection=project is null?null:Ncma.Scene.Rendering.SceneUiState.Resolve(Ncma.Scene.SceneDocumentCodec.Decode(File.ReadAllBytes(project.StartupScenePath)),project.Configuration.UiPackage);
         if (project is not null&&_sceneHudSelection is {} uiSelection) {
             if (cpuOnly) throw new NotSupportedException("Scene HUD requires graphical presentation.");
-            _sceneHudPackage = Ncma.Ui.Rendering.RuntimeUiPackage.Open(project.Root,project.Configuration.ProjectId,uiSelection);
-            Ncma.Ui.Rendering.SceneUiPresentation.Validate(_sceneHudPackage,uiActions is not null);
-            uiActions?.Validate(_sceneHudPackage.Capture());
+            _sceneHudPackage = project.OpenUi(uiSelection);
+            editActions = project.CheckUi(_sceneHudPackage,uiActions);
         }
         startup?.Phase(StartupStage.ShaderPreflight);
         if (!cpuOnly) _shaderFiles = RuntimeShaderFileSet.ForHost(AppContext.BaseDirectory,project?.Root,project?.Configuration.ShaderPackages);
@@ -313,11 +313,11 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Edito
             {
                 startup?.Phase(StartupStage.Authoring);
                 _assetWorkflow=new(workspace,project.Root,project.Configuration.ProjectId,1);
-                _uiWorkspace=new(workspace,project.Root,uiActions?.RegisteredActions);
+                _uiWorkspace=new(workspace,project.Root,editActions?.RegisteredActions);
                 _animationGraphs=new(workspace,project.Root,project.Configuration.ProjectId);
                 _editor.ConfigureAssets(project.Root, project.Configuration.ProjectId, 1,_assetWorkflow.Scope,_uiWorkspace.Scope,_animationGraphs.Scope); // Exact human approvals only; Agent cannot manufacture grants.
-                _uiPackagePreparation=new(_uiWorkspace,project.Root,project.Configuration.ProjectId,actions:uiActions);
-                _uiPublication=new(workspace,_uiWorkspace,_uiPackagePreparation,project.Root,project.Configuration.ProjectId,uiActions);
+                _uiPackagePreparation=new(_uiWorkspace,project.Root,project.Configuration.ProjectId,actions:editActions);
+                _uiPublication=new(workspace,_uiWorkspace,_uiPackagePreparation,project.Root,project.Configuration.ProjectId,editActions);
                 if(project.Configuration.AssetPackage is null)
                     _editor.ConfigureEnvironments(project.Root,project.Configuration.ProjectId,environmentPresets??(()=>Ncma.Assets.EnvironmentPresetLibrary.LoadDeployment(AppContext.BaseDirectory)));
                 if(_renderer is not null)_uiPreview=new(_renderer,plugins,_uiTextResources);
@@ -337,7 +337,7 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Edito
             }
             if (_sceneHudPackage is not null) {
                 startup?.Phase(StartupStage.SceneHud);
-                _sceneHud = new(_uiTextResources); _sceneHud.Prepare(_sceneHudPackage,_renderer!,plugins,new(1280,720,1,default),interactive:uiActions is not null);
+                _sceneHud = new(_uiTextResources); _sceneHud.Prepare(_sceneHudPackage,_renderer!,plugins,new(1280,720,1,default),interactive:editActions is not null);
             }
             startup?.Phase(StartupStage.Gameplay);
             if (project.GameplayAssemblyPath is { } gameplayPath) _editor.LoadGameplay(gameplayPath);
@@ -604,7 +604,7 @@ internal sealed unsafe partial class CandidatePresentation(string plugins, Edito
                     }
                     GuiCachedImageToken? hud = null;
                     if (ActiveSceneHud is { } activeHud) {
-                        activeHud.PrepareSurface(new(targetWidth,targetHeight,(float)_state.FramebufferWidth/Math.Max(_state.Width,1),default));
+                        activeHud.PrepareSurface(HudViewport(targetWidth,targetHeight));
                         hud = activeHud.AcquireSurface(frame.FrameId);
                     }
                     description=_presenter.AttachViewport(_viewportTarget.ImageToken,hud);

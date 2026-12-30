@@ -143,7 +143,7 @@ internal static unsafe partial class Program
             Probe(Path.Combine(repo.FullName,"out/bin"),Path.GetFullPath(plugins),"null","source-null",false);
             Probe(Path.Combine(repo.FullName,"out/bin"),Path.GetFullPath(plugins),"editor","source-editor",false);
             if(!sourceOnly){
-                string configuration=new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;using var products=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(repo.FullName,"out/verification/m2-7",configuration,"packages.json")));
+                string configuration=new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;using var products=SceneUiTestProducts.Open(repo.FullName,configuration);
                 foreach(var(key,kind)in new[]{("playerDx11","player"),("playerNull","null"),("editor","editor")}) {
                     string source=products.RootElement.GetProperty(key).GetString()!,dest=Path.Combine(output,"product-"+kind);DeploymentManifest.Validate(source);Directory.CreateDirectory(dest);
                     using var manifest=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(source,DeploymentManifest.FileName)));

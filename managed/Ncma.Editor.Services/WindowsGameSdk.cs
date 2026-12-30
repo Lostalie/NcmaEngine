@@ -24,8 +24,8 @@ public static class WindowsGameSdk
     private static readonly string[] Licenses = ["glfw-LICENSE.md.txt", "box2d-LICENSE.txt", "JoltPhysics-LICENSE.txt",
         "eigen-COPYING.APACHE.txt", "eigen-COPYING.BSD.txt", "eigen-COPYING.GPL.txt", "eigen-COPYING.LGPL.txt",
         "eigen-COPYING.MINPACK.txt", "eigen-COPYING.MPL2.txt", "eigen-COPYING.README.txt"];
-    private static readonly string[] Host = ("GameAudio GameLaunch GamePlane GameServices GameStorage PlayerGraphicsRecovery PlayerOptions " +
-        "PlayerPresentation PlayerReport PlayerReportJsonContext PlayerRunner PlayerRunnerLifetime PlayerSceneLoading " +
+    private static readonly string[] Host = ("GameAudio GameLaunch GamePlane GameServices GameStorage GameRecords GamePreferences GameFlowRun GameRoute LevelMenu PlayerGraphicsRecovery PlayerOptions " +
+        "PlayerPresentation PlayerLevelView PlayerLevelInput PlayerLevels PlayerReport PlayerReportJsonContext PlayerRunner PlayerRunnerLifetime PlayerSceneLoading " +
         "PlayerWindowSize Program").Split(' ');
 
     internal static IEnumerable<string> Required()

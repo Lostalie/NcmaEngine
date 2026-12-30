@@ -42,6 +42,7 @@ public interface IGamePhysics2D
 /// <summary>Owner-thread services for linked games. No file paths, device handles or plugin lookup.</summary>
 public interface IGameServices
 {
+    IGameFlow? Flow => null;
     IGamePhysics2D? Physics2D { get; }
     bool Muted { get; set; }
     /// <summary>Session total of committed, unblocked hits that dealt damage, across all actors.</summary>

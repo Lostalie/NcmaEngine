@@ -39,10 +39,18 @@ public sealed class RuntimeUiPackage : IDisposable
         Dictionary<Guid, FontAsset> fonts, Dictionary<Guid, UiImageAsset> images)
     { ProjectId = project; Generation = generation; Hash = hash; _definition = definition; _fonts = fonts; _images = images; }
 
-    public static RuntimeUiPackage Open(string root, Guid project, UiPackageReference selection)
+    public static RuntimeUiPackage Open(string root, Guid project, UiPackageReference selection) =>
+        OpenPinned(root, project, selection, authoring: false);
+
+    // A loose project can use the v2 Assets folder. Deployed packages still
+    // require the exact assets/ path, and all remaining components stay exact.
+    public static RuntimeUiPackage OpenProject(string root, Guid project, UiPackageReference selection) =>
+        OpenPinned(root, project, selection, authoring: true);
+
+    private static RuntimeUiPackage OpenPinned(string root, Guid project, UiPackageReference selection, bool authoring)
     {
         selection = selection.Validate(); root = RuntimeReadPin.Root(root);
-        var pin = new RuntimeReadPin(root, selection.Path);
+        var pin = new RuntimeReadPin(root, selection.Path, sources: authoring ? new ProjectAssetFolder(root) : null);
         try {
             var result = Decode(pin.Read(MaxBytes, default), project, selection.DocumentId, selection.Generation, selection.Hash);
             result._pin = pin; return result;

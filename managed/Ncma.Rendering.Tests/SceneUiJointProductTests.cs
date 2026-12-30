@@ -18,7 +18,7 @@ internal static unsafe partial class Program
         void Pass(bool ok,string label){Check(ok,(recoveryJoint?"M7.6 recovery joint ":"D3-C full joint ")+label);checks++;}
         var repo=new DirectoryInfo(Path.GetFullPath(plugins));while(!File.Exists(Path.Combine(repo.FullName,"Build.bat")))repo=repo.Parent!;
         string configuration=new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        using var index=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(repo.FullName,"out/verification/m2-7",configuration,"packages.json")));
+        using var index=SceneUiTestProducts.Open(repo.FullName,configuration);
         string product=index.RootElement.GetProperty("editor").GetString()!;DeploymentManifest.Validate(product);
         EnvironmentPackage environment;using(var library=EnvironmentPresetLibrary.LoadDeployment(product))environment=library.Package.CloneForAsset(Guid.NewGuid(),1);
         string importPath=Path.Combine(Directory.GetParent(plugins)!.Parent!.FullName,"NcmaImportKernel.dll");

@@ -5,7 +5,7 @@ using Ncma.Editor.Services;
 
 namespace Ncma.Export;
 
-// Only called by the human-approved two-location smoke operation. No game
+// Approved two-location smoke or separately reviewed staged level trial. No game
 // arguments, working-directory probing, arbitrary executable or remote launch.
 internal sealed class GameHostCommand
 {
@@ -19,25 +19,39 @@ internal sealed class GameHostCommand
     internal string Executable { get; }
     internal string WorkingDirectory { get; }
     internal string EnvironmentBlock { get; }
-    private GameHostCommand(string directory, ExportReceipt receipt)
+    private GameHostCommand(string directory, ExportReceipt receipt, bool preview)
     {
         Executable = Path.Combine(directory, ExportTransaction.Executable);
         WorkingDirectory = receipt.Folder;
         EnvironmentBlock = WorkflowWindowsProcess.WorkerEnvironment(Path.Combine(PluginOfflinePack.InstalledRoot, "dotnet.exe"),
-            Path.Combine(receipt.Folder, "work", "local"));
+            Path.Combine(receipt.Folder, "work", "local"), preview);
+    }
+
+    internal static string LevelApproval(ExportReceipt receipt) =>
+        WorkflowEvidenceRules.Digest(new { scope = "staged-isolated-level-preview-v1", receipt.Identity });
+
+    internal static ExportLaunch PlayLevels(GamePreviewReview review, CancellationToken token)
+    {
+        if (review.Candidate.Step != ExportStep.Staged || review.Approval != LevelApproval(review.Candidate))
+            throw new InvalidOperationException("export_level_approval");
+        return Launch(review.Candidate.Staging,review.Candidate,token,true);
     }
 
     internal static ExportLaunch Probe(string folder, ExportReceipt receipt, CancellationToken token)
+        => Launch(folder,receipt,token,false);
+
+    private static ExportLaunch Launch(string folder, ExportReceipt receipt, CancellationToken token, bool preview)
     {
         token.ThrowIfCancellationRequested();
         var expectedFolder = receipt.Step switch
         {
-            ExportStep.StageLaunch => receipt.Staging,
+            ExportStep.Staged when preview => receipt.Staging,
+            ExportStep.StageLaunch when !preview => receipt.Staging,
             ExportStep.InstalledLaunch when receipt.CandidateRun?.Passed == true => receipt.Target.Destination,
             _ => throw new InvalidOperationException("export_wrong_launch_phase")
         };
-        if (folder != expectedFolder || receipt.InstallApproval is not { Length: 64 } authorization ||
-            !authorization.All(char.IsAsciiHexDigitUpper) || receipt.Artifact == null)
+        if (folder != expectedFolder || !preview && (receipt.InstallApproval is not { Length: 64 } authorization ||
+            !authorization.All(char.IsAsciiHexDigitUpper)) || receipt.Artifact == null)
             throw new InvalidOperationException("export_not_approved_for_launch");
         var product = ExportTransaction.Candidate(receipt, folder, exclusive: true);
         // Retain every executable dependency, including the self-contained runtime, until the job drains.
@@ -56,9 +70,10 @@ internal sealed class GameHostCommand
         }
         if (pins.ObservedIdentity(folder) != receipt.Artifact.DirectoryIdentity)
             throw new IOException("export_directory_changed");
-        var command = new GameHostCommand(folder, receipt);
+        if (preview && manifest.Levels == null) throw new InvalidOperationException("export_level_catalog_required");
+        var command = new GameHostCommand(folder, receipt, preview);
         string logs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "NcmaGames", receipt.Target.Project.ToString("N"), manifest.Identity.DataSlot, "Logs");
+            "NcmaGames", preview ? "Previews" : "", receipt.Target.Project.ToString("N"), manifest.Identity.DataSlot, "Logs");
         var clock = Stopwatch.StartNew();
         var job = new WorkflowWindowsProcess();
         bool timeout = false, closed = false;
@@ -78,20 +93,21 @@ internal sealed class GameHostCommand
             {
                 var state = job.Observe();
                 if (state.RootExited) { exit = state.ExitCode; break; }
-                timeout |= clock.Elapsed >= TimeSpan.FromSeconds(90);
+                timeout |= (!preview || ready == null) && clock.Elapsed >= TimeSpan.FromSeconds(90);
                 if (ready is null && File.Exists(signal))
                 {
                     if (TryReady(pins, signal, out var observed))
                     {
                         if (observed!.ProcessId != id || observed.StartFileTime != created ||
                             observed.PlanHash != receipt.Target.Plan || observed.Session == Guid.Empty ||
-                            observed.Ticks < 2 || observed.Frames < 3)
+                            observed.Ticks < 2 || observed.Frames < 3 || observed.Run == Guid.Empty ||
+                            observed.Run.HasValue != (manifest.Levels != null))
                             throw new InvalidDataException("export_ready_identity");
                         GamePayload.RequireSegment(observed.Report);
                         ready = observed;
                     }
                 }
-                if (!closed && (ready != null || timeout || token.IsCancellationRequested))
+                if (!closed && (!preview && ready != null || timeout || token.IsCancellationRequested))
                     closed = RequestClose(player, command.Executable);
                 Thread.Sleep(50);
             }
@@ -118,14 +134,14 @@ internal sealed class GameHostCommand
 
         ExportLaunch Fail(string reason) => new(id, true, exit, 0, 0, reason, null, clock.ElapsedMilliseconds);
         if (token.IsCancellationRequested) return Fail("cancelled");
-        if (timeout || clock.Elapsed >= TimeSpan.FromSeconds(90)) return Fail("timeout");
-        if (exit != 0 || ready is null || !closed) return Fail("launch_incomplete");
+        if (timeout || !preview && clock.Elapsed >= TimeSpan.FromSeconds(90)) return Fail("timeout");
+        if (exit != 0 || ready is null || !preview && !closed) return Fail("launch_incomplete");
         byte[] data = WindowsGameSdk.Read(pins, Path.Combine(logs, ready.Report), 1024 * 1024);
         using var doc = JsonDocument.Parse(data);
         var root = doc.RootElement;
         var game = root.GetProperty("game");
         if (game.GetProperty("planHash").GetString() != receipt.Target.Plan ||
-            root.GetProperty("sessionId").GetGuid() != ready.Session ||
+            manifest.Levels == null && root.GetProperty("sessionId").GetGuid() != ready.Session ||
             root.GetProperty("projectId").GetGuid() != manifest.Identity.ProjectId ||
             root.GetProperty("exitCode").GetInt32() != 0 ||
             root.GetProperty("renderer").GetString() != "d3d11" ||
@@ -136,7 +152,11 @@ internal sealed class GameHostCommand
         string[] loaded = game.GetProperty("native").Deserialize<string[]>()!;
         var expected = product.Files.Where(f => f.Path.StartsWith("plugins/", StringComparison.Ordinal))
             .Select(f => Path.GetFileName(f.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (!expected.SetEquals(loaded)) return Fail("runtime_native_set");
+        if (manifest.Levels == null)
+        {
+            if (!expected.SetEquals(loaded)) return Fail("runtime_native_set");
+        }
+        else if (!ValidateRoute(manifest, root, ready, expected)) return Fail("runtime_level_report");
         var assemblies = game.GetProperty("managed").Deserialize<string[]>()!;
         if (!assemblies.Contains("Game.Logic") ||
             assemblies.Any(name => !product.Files.Any(f => f.Path == name + ".dll")))
@@ -150,6 +170,83 @@ internal sealed class GameHostCommand
             ((active & 1) != 0) != manifest.Box2D || game.GetProperty("planeSteps").GetUInt64() != (manifest.Box2D ? ticks : 0))
             return Fail("runtime_physics_set");
         return new(id, true, exit, frames, ticks, root.GetProperty("reason").GetString()!, CookGraph.Hash(data), clock.ElapsedMilliseconds);
+    }
+
+    internal static bool ValidateRoute(GameContent content, JsonElement root, GameReady ready, HashSet<string> packaged)
+    {
+        var game = root.GetProperty("game");
+        if (content.Levels == null || ready.Run==null || ready.Run==Guid.Empty || ready.Ticks<2 || ready.Frames<3 ||
+            ready.PlanHash!=content.Identity.PlanHash || game.GetProperty("planHash").GetString()!=ready.PlanHash ||
+            !game.TryGetProperty("route", out var route) || route.GetProperty("run").GetGuid()!=ready.Run) return false;
+        var segments = route.GetProperty("segments");
+        int count = segments.GetArrayLength();
+        if (count is < 1 or > 193 || segments[0].GetProperty("session").GetGuid() != ready.Session ||
+            segments[0].GetProperty("level").GetString() != content.Levels[content.Entry].Id ||
+            segments[0].GetProperty("ticks").GetUInt64() < ready.Ticks ||
+            segments[0].GetProperty("frames").GetUInt64() < ready.Frames ||
+            segments[count-1].GetProperty("session").GetGuid() != root.GetProperty("sessionId").GetGuid() ||
+            segments[count-1].GetProperty("world").GetGuid() != root.GetProperty("worldId").GetGuid()) return false;
+        ulong ticks = route.GetProperty("earlierTicks").GetUInt64(), frames = route.GetProperty("earlierFrames").GetUInt64();
+        ulong hits = route.GetProperty("earlierHits").GetUInt64();
+        bool compacted = count==193 && segments[1].GetProperty("generation").GetUInt64()>2;
+        if (!compacted && (ticks!=0 || frames!=0 || hits!=0)) return false;
+        ulong generation = 0, sequence = 0;
+        int previous = -1;
+        var sessions = new HashSet<Guid> { Guid.Empty };
+        var worlds = new HashSet<Guid> { Guid.Empty };
+        var observed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var combined = new HashSet<string>(game.GetProperty("native").Deserialize<string[]>()!, StringComparer.OrdinalIgnoreCase);
+        var assemblies = new HashSet<string>(game.GetProperty("managed").Deserialize<string[]>()!, StringComparer.Ordinal);
+        var seenManaged = new HashSet<string>(StringComparer.Ordinal);
+        if (!combined.IsSubsetOf(packaged) || !assemblies.Contains("Game.Logic")) return false;
+        foreach (var part in segments.EnumerateArray())
+        {
+            int index = content.LevelIndex(part.GetProperty("level").GetString()!);
+            ulong stamp = part.GetProperty("generation").GetUInt64(), request = part.GetProperty("sequence").GetUInt64();
+            if (index < 0 || stamp <= generation || !sessions.Add(part.GetProperty("session").GetGuid()) ||
+                !worlds.Add(part.GetProperty("world").GetGuid()) ||
+                (generation == 0 ? stamp != 1 || request != 0 : request <= sequence)) return false;
+            bool gap = compacted && generation==1;
+            if ((!gap && stamp!=checked(generation+1)) || request<stamp-1) return false;
+            string? operation = part.GetProperty("operation").GetString();
+            bool title = index==content.Entry;
+            bool valid = operation switch
+            {
+                "Launch" => generation==0 && title,
+                "NewGame" or "Recover" or "Continue" => !title && (gap || previous==content.Entry),
+                "Retry" => !title && (gap || previous==index),
+                "Enter" => !title && (gap || previous!=content.Entry),
+                "Complete" or "Title" => title && generation!=0 && (gap || previous!=content.Entry),
+                _ => false
+            };
+            if (!valid || generation==0 && operation!="Launch") return false;
+            if (part.GetProperty("checkpoint").GetString() is { } point &&
+                (operation is not ("Continue" or "Retry" or "Recover") ||
+                 !content.Levels[index].Checkpoints.Any(c=>c.Id==point))) return false;
+            generation = stamp;
+            sequence = request;
+            previous = index;
+            hits = checked(hits + part.GetProperty("hits").GetUInt64());
+            ticks = checked(ticks + part.GetProperty("ticks").GetUInt64());
+            frames = checked(frames + part.GetProperty("frames").GetUInt64());
+            var level = content.Levels[index];
+            var names = new HashSet<string>(part.GetProperty("native").Deserialize<string[]>()!, StringComparer.OrdinalIgnoreCase);
+            var required = packaged.Where(n => n switch
+            {
+                "NcmaAnimationKernel.dll" => level.Skin,
+                "NcmaText.dll" => level.Fonts,
+                _ => true
+            });
+            var loaded = part.GetProperty("managed").Deserialize<string[]>()!;
+            if (!names.IsSubsetOf(packaged) || !names.IsSupersetOf(required) ||
+                !loaded.Contains("Game.Logic") || !assemblies.IsSupersetOf(loaded)) return false;
+            seenManaged.UnionWith(loaded);
+            observed.UnionWith(names);
+        }
+        return combined.IsSupersetOf(observed) &&
+            (compacted || combined.SetEquals(observed) && assemblies.SetEquals(seenManaged)) &&
+            hits == game.GetProperty("landedHits").GetUInt64() &&
+            ticks == root.GetProperty("tick").GetUInt64() && frames == root.GetProperty("renderedFrames").GetUInt64();
     }
 
     private static bool TryReady(WorkflowPhysicalPins pins, string path, out GameReady? value)

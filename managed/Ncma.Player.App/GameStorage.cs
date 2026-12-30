@@ -10,10 +10,12 @@ internal sealed class GameStorage
     private readonly string root;
     public string Report { get; }
 
-    internal GameStorage(GameIdentity id, string localData)
+    internal GameStorage(GameIdentity id, string localData, bool preview = false)
     {
         root = GamePayload.DirectoryPath(localData);
-        foreach (string leaf in new[] { "NcmaGames", id.ProjectId.ToString("N"), id.DataSlot })
+        root = EnsureChild(root, "NcmaGames");
+        if (preview) root = EnsureChild(root, "Previews");
+        foreach (string leaf in new[] { id.ProjectId.ToString("N"), id.DataSlot })
             root = EnsureChild(root, leaf);
         Report = Path.Combine(EnsureChild(root, "Logs"), $"player-{Environment.ProcessId}-{Guid.NewGuid():N}.json");
     }
@@ -34,7 +36,8 @@ internal sealed class GameStorage
 
     // Startup reads settings before the renderer has negotiated its ABI. Only
     // a committed write may create Settings or Saves; missing is not an error.
-    private string? Existing(string directory, string name)
+    internal string CheckedPath(string directory, string name) => Path.Combine(EnsureChild(root, directory), name);
+    internal string? Existing(string directory, string name)
     {
         string parent = GamePayload.DirectoryPath(Path.Combine(root, directory), allowMissingLeaf: true);
         string path = Path.Combine(parent, name);
@@ -48,7 +51,7 @@ internal sealed class GameStorage
         }
     }
 
-    private static bool Present(string path)
+    internal static bool Present(string path)
     {
         try
         {

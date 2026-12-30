@@ -8,7 +8,7 @@ internal static unsafe partial class Program
     private static void SceneUiRelocatedInteraction(string repo,string configuration,string runtime,string project,string output,Action<bool,string> pass,RenderingApphostPartition? partition=null)
     {
         var json=new JsonSerializerOptions{WriteIndented=true};int checks=0;var productsEvidence=new List<object>();
-        using var products=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(repo,"out/verification/m2-7",configuration,"packages.json")));
+        using var products=SceneUiTestProducts.Open(repo,configuration);
         foreach(var(key,kind) in new[]{("playerDx11","player"),("playerNull","null"),("editor","editor")}){
             string source=products.RootElement.GetProperty(key).GetString()!,dest=Path.Combine(output,"product-"+kind);DeploymentManifest.Validate(source);Directory.CreateDirectory(dest);
             using var manifest=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(source,DeploymentManifest.FileName)));

@@ -31,6 +31,7 @@ public sealed class SceneUiPresentation : IDisposable
     private ulong _surfacePreparation, _surfaceContent, _surfaceRuntimeRevision;
     private bool _surfaceReady, _surfaceDirty, _surfaceRecovery;
     private bool _disposed;
+    public System.Numerics.Vector2? InputCaretPixels => _canvas?.InputCaretPixels;
     public ulong Preparations => _canvas?.Preparations ?? 0;
     public ulong TextPreparations => _text?.PrepareCalls ?? 0;
     public bool TextLoaded => _text is not null;

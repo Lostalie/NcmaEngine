@@ -38,6 +38,7 @@ public sealed record BuildProfile(string File, Guid ProjectId, string ProfileId,
     Setting<ImmutableArray<string>> ExcludePlugins, Setting<WindowSettings> Window, Setting<GameBrand> Brand)
 {
     public BuildPurpose Purpose { get; internal init; }
+    public ImmutableArray<LevelDefinition> Levels { get; internal init; } = [];
     public string? ReferenceProfile { get; internal init; }
     public string? Icon { get; internal init; }
     public bool Distributable => Purpose is BuildPurpose.Release or BuildPurpose.LowSpec or BuildPurpose.Demo;

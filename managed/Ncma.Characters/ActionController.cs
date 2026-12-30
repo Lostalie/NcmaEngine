@@ -81,11 +81,11 @@ internal sealed class ActionController
     }
     private static bool Within(double phase,float begin,float end)=>phase>=begin&&phase<end;
     private static bool Overlap(double a,double b,float begin,float end)=>a<end&&b>begin;
-    internal bool Prepare(Guid id,InputState input,bool controlled,bool moving,double h)
+    internal bool Prepare(Guid id,InputState input,bool controlled,bool moving,double h, GameBindings? bindings = null)
     {
         var a=_actors[id];var d=a.Definition;var next=a.Committed.Copy();a.Candidate=next;
-        bool attack=a.Requested==ActionRequest.Attack || controlled&&input.Focused&&input.Pressed(74);
-        bool dodge=a.Requested==ActionRequest.Dodge || controlled&&input.Focused&&input.Pressed(75);
+        bool attack=a.Requested==ActionRequest.Attack || controlled&&input.Focused&&input.Pressed((bindings ?? GameBindings.Default)[GameAction.Attack]);
+        bool dodge=a.Requested==ActionRequest.Dodge || controlled&&input.Focused&&input.Pressed((bindings ?? GameBindings.Default)[GameAction.Dodge]);
         ulong tick=_world!.Tick;
         if(next.AttackBuffered&&tick>next.AttackExpiry)next.AttackBuffered=false;
         if(next.DodgeBuffered&&tick>next.DodgeExpiry)next.DodgeBuffered=false;
@@ -134,6 +134,12 @@ internal sealed class ActionController
         if(_world!.Tick!=_tick)throw new InvalidOperationException("Action clock lost its committed quantum.");
         _events.Clear();foreach(var pair in _startupHealth)_health[pair.Key]=_world.Get<HealthData>(_world.FindEntity(pair.Key));
     }
+    internal void Hazard(Guid actor, float damage)
+    {
+        if (damage > 0 && float.IsFinite(damage) && _health.TryGetValue(actor,out var hp))
+            _health[actor] = hp with { Current = Math.Max(0,hp.Current - damage) };
+    }
+
     internal void StageHits(Func<Guid,float,uint,Guid> query)
     {
         foreach(var a in _actors.Values) {

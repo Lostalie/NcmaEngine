@@ -1,19 +1,19 @@
 # M12 · 关卡与游戏流程实施计划
 
-**2026-12-29 · 规划阶段，尚未开发或验收。** 目标是让玩家在独立的 Windows x64 / DX11 游戏中从标题开始，失败后从检查点重试，退出重开后继续，通关后回到标题。更新游戏后仍能读取兼容的进度，读不回时保留旧档并指明恢复办法。
+**2026-12-30 · M12.1～M12.5 已实现，M12.6 本机专项自动检查通过，人工签收待完成。** 玩家在独立的 Windows x64 / DX11 游戏中从标题开始，失败后从检查点重试，退出重开后继续，通关后回到标题。更新游戏后仍能读取兼容的进度，读不回时保留旧档并指明恢复办法。
 
-[版本路线](ROADMAP.md#m9-之后的版本路线) · [架构边界](ARCHITECTURE.md#m12-关卡切换与进度规划) · [样例](#两份可玩的样例) · [实施顺序](#实施顺序) · [验收表](#m126-联合验收)
+[版本路线](ROADMAP.md#m9-之后的版本路线) · [架构边界](ARCHITECTURE.md#m12-关卡切换与进度) · [制作与试玩](M12_WORKSPACE.md) · [本机结果和人工待办](M12_VERIFICATION.md) · [样例](#两份可玩的样例) · [实施顺序](#实施顺序) · [验收表](#m126-联合验收)
 
 ## 两份可玩的样例
 
-首版建议做两个离线样例，各自有标题场景和一个可玩关卡。每份成品在同一进程、同一窗口内往返。沿用每份配置只选择一种画面模式的约束，分别验证两条路径。
+[样例生成器](../managed/Ncma.Editor.Services.Tests/WindowsGameTests.M12Scenes.cs)提供两个离线样例，各自有标题场景和一个可玩关卡。每份成品在同一进程、同一窗口内往返。沿用每份配置只选择一种画面模式的约束，分别验证两条路径。
 
 | 样例 | 玩家要完成的操作 | 观察结果 |
 | --- | --- | --- |
 | 2D 灯塔控制台 · `Flat2D` | 从标题进入设置，用中文输入法填写显示名，重绑确认键。进入控制台，按提示依次点亮信号。第一步后保存，故意输错，再重试 | 键盘和鼠标能完成同一流程。重试保留第一步，原按键不再触发确认。通关返回标题后，显示名、按键和音量仍有效 |
 | 3D 路灯守卫 · `Scene3DWithHud` | 经过琥珀色路灯保存，走向薄荷绿路灯。先让角色倒下并重试。退出重开，选择继续，再击中目标通关 | 重生点、角色朝向、跟随镜头和 HUD 一致。一次有效命中只扣一次血、响一次并更新一次计数。两盏灯保留相同模型和不同材质 |
 
-3D 标题使用带相机的场景叠加菜单。两盏灯来自 [M11 练习](M11_WORKSPACE.md)，Player 仅读取已展开的场景对象。2D 样例和切换机制可先行，接入 3D 内容前，用[两盏灯的导出用例](../managed/Ncma.Editor.Services.Tests/WindowsGameTests.M11.cs)核对重开后和脱离作者目录后两份对象的模型与材质。旧版单场景工程仍须能直接启动。
+3D 标题使用带相机的场景叠加菜单。两盏灯来自 [M11 练习](M11_WORKSPACE.md)，Player 仅读取已展开的场景对象。用[两盏灯的导出用例](../managed/Ncma.Editor.Services.Tests/WindowsGameTests.M11.cs)核对重开后和脱离作者目录后两份对象的模型与材质。旧版单场景工程仍须能直接启动。
 
 ## 实施顺序
 
@@ -26,17 +26,17 @@
 | M12.5 音量与反馈 | 总音量、界面音、游戏音效和命中反馈 | 两组可独立调节，静音和音量跨启动保留，命中反馈与提交记录对应 |
 | M12.6 联合验收 | 两个可重建样例、独立成品、异常恢复记录与 M13 回放输入 | 按 F01～F08 逐项留证，分开记录自动结果和人工体验 |
 
-M12.1～M12.2 先解决同一进程内的往返。M12.3 复用同一条加载路径，M12.4～M12.5 接入玩家操作和反馈。小阶段同步写用例，仅做必要的静态或编译检查。功能、集成、烟测和测量集中在 M12.6。
+小阶段同步编写用例。功能、集成、烟测和测量集中在 M12.6。两种引擎配置分别验证，面向玩家的包都按 Release 构建。操作步骤见[工作区指南](M12_WORKSPACE.md)。
 
 ## M12.1 关卡目录与入口
 
-[烘焙器](../managed/Ncma.Editor.Services/GameCooker.cs)已按发布配置输出多份镜像。[运行清单](../managed/Ncma.Application.Runtime/GameContent.cs)按数组下标选入口，[渲染输入](../managed/Ncma.Editor.Services/GameRenderInputs.cs)只保存入口相机。[成品加载器](../managed/Ncma.Player.App/GameLaunch.cs)校验整组镜像，但启动时只交出入口镜像。第一步是让每个目标场景都有可验证的身份与依赖。
+[关卡目录](../managed/Ncma.ProjectModel/LevelCatalog.cs)在 v3 发布配置中绑定场景与锚点。[构建预检和烘焙](../managed/Ncma.Editor.Services/GameRenderInputs.cs)核对每份镜像使用的画面模式、相机和 UI。运行清单 v2 将场景与关卡按同一顺序写入，[成品加载器](../managed/Ncma.Player.App/GameLaunch.cs)对照每份镜像复核后才选择入口。
 
 - **作者侧。** 沿用 v2 `.ncmaproject`、`.ncexport` 和[构建设置](../managed/Ncma.Editor.Services/GameExportWorkspace.cs)。为需要切换的配置增加版本化关卡映射。每个关卡 ID 指向一份已选场景。关卡内的检查点 ID 指向该场景的对象 UUID。复制关卡分配新 ID，重排或改名保留原 ID。编辑后复用项目变更审阅与恢复。
 - **发布侧。** 以现有场景集合和启动场景为准，烘焙关卡 ID 到镜像、相机、UI 和重生点的对应关系。拒绝重复 ID、缺失锚点、配置外目标和错误画面模式。纯 2D 沿用 UI 包，3D 逐场景验证几何与唯一相机。[低配对照](../managed/Ncma.ProjectModel/ProfilePolicy.cs)须同时核对与正式版共用的关卡和检查点映射。更新计划摘要、运行清单读写和游戏 SDK 版本检查，旧格式保持原有严格校验。
 - **运行侧。** 游戏脚本只提交已声明的关卡和检查点 ID。加载器只解析当前包内的受检条目。文件名、数组位置、内容摘要和运行句柄都不能充当跨版本进度标识。
 
-**第一项开发任务**　在 `Flat2D` 工程中声明 `title` 和 `console` 两个关卡。在发布列表中把 `title` 排到第二位，仍指定它为启动场景。构建预览应列出每个 ID、当前镜像和检查点对应的对象。配套编写重排、重复 ID 和配置外引用用例。新增 Player 宿主源文件时同步更新 [Windows 游戏 SDK 的文件清单](../managed/Ncma.Editor.Services/WindowsGameSdk.cs)。
+**最小复现**　在 `Flat2D` 工程中声明 `title` 和 `console` 两个关卡。在发布列表中把 `title` 排到第二位，仍指定它为启动场景。构建预览应列出每个 ID、当前镜像和检查点对应的对象。[目录用例](../managed/Ncma.Editor.Services.Tests/M12Tests.cs)覆盖重排、相机替换、重复 ID 和配置外引用。新增 Player 宿主源文件时同步更新 [Windows 游戏 SDK 的文件清单](../managed/Ncma.Editor.Services/WindowsGameSdk.cs)。
 
 ## M12.2 场景切换
 
@@ -47,13 +47,13 @@ M12.1～M12.2 先解决同一进程内的往返。M12.3 复用同一条加载路
 3. **切换或取消。** 准备失败时释放候选，恢复原关卡和原暂停状态，提示失败目标与重试办法。目标就绪后同时切换当前会话、呈现和输入绑定，撤销旧 UI 票据，让旧命令与实体引用失效。用 UUID 在新实例解析对象，重置时间累积，避免补跑加载期间的固定步。
 4. **收尾。** 停止旧会话，按持有关系释放物理、渲染、音频和资源租约。关闭失败保留责任和诊断，阻止后续切换直到处理完毕。已提交的切换、伤害和存档不能重放。脚本自行执行的外部 I/O 不在引擎恢复范围内。
 
-[编辑器试跑](../managed/Ncma.Editor.Services/EditorSessionOwner.cs)和独立 Player 共用关卡选择与切换规则。编辑器按已审阅的配置运行，使用隔离的进度和设置。停止后返回原编辑文档和选择。切换过场景的 Play 不向原文档写回，单场景继续沿用[原有差异审阅](../managed/Ncma.Editor.Services/EditorRuntimeChanges.cs)。
+[关卡试跑](../managed/Ncma.Editor.Services/GameExportWorkspace.Release.cs)在独立 Player 子进程执行经过审阅的暂存包。试跑进度与设置位于预览槽，关闭窗口后保留原编辑文档和选择。单场景 Play 继续使用[原有差异审阅](../managed/Ncma.Editor.Services/EditorRuntimeChanges.cs)。
 
 ## M12.3 检查点与升级
 
 **续玩只保存游戏规则需要的进度。** [运行快照](../managed/Ncma.Scene/RuntimeSceneInstance.cs)绑定原会话，恢复时还要核对当前修订。跨进程继续时从当前版本的场景镜像重新创建实例，再应用经过验证的进度。角色从锚点恢复，镜头重新跟随。敌人、计时和临时效果由关卡规则重建。
 
-| 操作 | 建议的首版行为 |
+| 操作 | 首版行为 |
 | --- | --- |
 | 新游戏 | 有进度时先确认。新关卡成功进入并写入新起点前保留原档。取消回到标题 |
 | 到达检查点 | 从已提交状态生成候选。写入成功后才显示“已保存”。写入失败提示重试，“继续”仍使用上一次有效记录 |
@@ -61,7 +61,7 @@ M12.1～M12.2 先解决同一进程内的往返。M12.3 复用同一条加载路
 | 返回标题或退出 | 保留最后一次成功保存的检查点。重新启动时校验存档，再决定是否允许继续 |
 | 通关 | 记录完成状态并返回标题。已通关显示“再玩一次”，存档写入失败时可重试保存，不能重复结算 |
 
-**存放与隔离。** 复用 [GameStorage](../managed/Ncma.Player.App/GameStorage.cs) 的用户目录、摘要校验和同目录替换。首版建议每个 `ProjectId + DataSlot` 有一份自动检查点，使用独立文件，保留游戏脚本现有 0～31 号槽。Release 与 LowSpec 共用 `game`，Demo 使用 `demo`。按键和音量写入同一数据槽的设置区，重试或开新局不重置设置。
+**存放与隔离。** 复用 [GameStorage](../managed/Ncma.Player.App/GameStorage.cs) 的用户目录、摘要校验和同目录替换。每个 `ProjectId + DataSlot` 有一份自动检查点，使用独立文件，保留游戏脚本现有 0～31 号槽。Release 与 LowSpec 共用 `game`，Demo 使用 `demo`。按键和音量写入同一数据槽的设置区，重试或开新局不重置设置。
 
 **升级与恢复。** 记录格式版本、项目、数据槽、关卡 ID、检查点 ID、进度修订和有界玩法数据。只对已声明的版本逐步迁移。显示名变化保留原 ID，替换或删除锚点需要显式迁移规则。[M10 示例](../managed/Ncma.Editor.Services/StarterProject.cs)的 0 号槽保存四字节横坐标，只有该游戏明确提供转换规则时才导入，不能按长度猜测其他项目的数据。
 
@@ -69,20 +69,20 @@ M12.1～M12.2 先解决同一进程内的往返。M12.3 复用同一条加载路
 
 ## M12.4 菜单、输入与 HUD
 
-- **按键。** 从[键鼠状态](../managed/Ncma.Managed/GameplayContext.cs)映射到移动、交互、攻击、确认、返回和暂停等动作。让[角色移动](../managed/Ncma.Characters/CharacterPlayRuntime.cs)、[攻击与闪避](../managed/Ncma.Characters/ActionController.cs)以及菜单读取同一套动作映射，替换各自写死的键码。重绑时显示冲突，支持取消、确认替换和恢复默认。保留可用的确认与返回路径。未配置时兼容 WASD、J/K、P/M。现有脚本仍可读取未被 UI 消费的原始按键。
+- **按键。** [GameBindings](../managed/Ncma.Managed/GameFlow.cs) 从[键鼠状态](../managed/Ncma.Managed/GameplayContext.cs)映射到移动、交互、攻击、确认、返回和暂停等动作。让[角色移动](../managed/Ncma.Characters/CharacterPlayRuntime.cs)、[攻击与闪避](../managed/Ncma.Characters/ActionController.cs)以及菜单读取同一套动作映射，替换各自写死的键码。重绑时显示冲突，支持取消、确认替换和恢复默认。保留可用的确认与返回路径。未配置时兼容 WASD、J/K、P/M。现有脚本仍可读取未被 UI 消费的原始按键。
 - **焦点。** 先处理失焦、最小化和窗口关闭，再由输入法、重绑或当前菜单独占相应输入，最后才送给玩法。暂停、失焦、改变 DPI 或切换场景时，释放输入捕获，清除待处理的按下和松开事件。恢复焦点时保留玩家主动暂停，不模拟新的按下。
-- **暂停。** [现有玩法 UI](../managed/Ncma.Gameplay/PlaySession.UiInput.cs)只接收运行中会话的动作。暂停时由宿主处理继续、重试、设置和回标题，沿用已发布 UI 的受检动作，不推进固定步。标题场景可正常呈现和响应菜单，不能提前触发关卡计时、攻击或自动覆盖进度。
-- **文字与画面。** [平台适配](../managed/Ncma.Ui.Rendering/UiWindowInput.cs)目前只收到已提交字符。补齐中文输入法的预编辑、候选位置、确认、取消和焦点切换。只把已确认文本送给游戏。按钮、滑块和文本框沿用[动作路由](../managed/Ncma.Application.Runtime/SceneUiActions.cs)。HUD 从已提交数据更新血量、目标和保存状态，不改写已发布的 UI 包。
+- **暂停。** [玩法 UI](../managed/Ncma.Gameplay/PlaySession.UiInput.cs)只接收运行中会话的动作。暂停时由宿主处理继续、重试、设置和回标题，沿用已发布 UI 的受检动作，不推进固定步。标题场景可正常呈现和响应菜单，不能提前触发关卡计时、攻击或自动覆盖进度。
+- **文字与画面。** [Windows 输入法桥接](../managed/Ncma.Platform/WindowsGameIme.cs)读取预编辑文本并定位候选窗口，已确认的字符沿原平台事件路径进入[界面](../managed/Ncma.Ui.Rendering/UiWindowInput.Viewport.cs)。只把已确认文本送给游戏。按钮、滑块和文本框沿用[动作路由](../managed/Ncma.Application.Runtime/SceneUiActions.cs)。HUD 从已提交数据更新血量、目标和保存状态，不改写已发布的 UI 包。
 
 ## M12.5 音量与命中反馈
 
 [游戏服务](../managed/Ncma.Player.App/GameServices.cs)已支持静音、音效请求和有效命中累计。[音频实现](../managed/Ncma.Player.App/GameAudio.cs)使用 WinMM，当前最多 8 个声部。沿用短 PCM16 音效及已有优先级，给界面音和游戏音效分别设置增益，最终音量由总音量和对应分组共同决定。静音保留各组数值，旧版静音设置继续生效。
 
-当前暂停会拦下全部音效。改为主动暂停时仍可试听界面音，游戏音效暂停，失焦时两组都暂停。按已提交的 `CombatEvent` 区分会话、固定步、攻击者、动作实例和目标。仅为造成正伤害的命中触发反馈，同一步命中两个目标也能分辨。格挡、取消、重复通知和显示恢复不追加命中音。饱和时按原优先级处理并记录丢弃。换关或退出要回收声部与缓冲，设备不可用单独报告，实际听感由人工核对。
+主动暂停时仍可试听界面音，游戏音效暂停，失焦时两组都暂停。按已提交的 `CombatEvent` 区分会话、固定步、攻击者、动作实例和目标。仅为造成正伤害的命中触发反馈，同一步命中两个目标也能分辨。格挡、取消、重复通知和显示恢复不追加命中音。饱和时按原优先级处理并记录丢弃。换关或退出要回收声部与缓冲，设备不可用单独报告，实际听感由人工核对。
 
 ## M12.6 联合验收
 
-以下均为待执行用例。冻结源码、SDK、两个样例、发布配置、旧档样本与回放输入。引擎开发回归分别记录 Debug 和 Release，分发成品使用 Release。验收分为自动检查和实际操作，记录每条用例对应的构建、结果、失败步骤与恢复证据。
+以下是验收标准，逐项结果和保留项见[验证记录](M12_VERIFICATION.md)。源码、SDK、两个样例、发布配置、旧档样本与回放输入均需留证。通过自动检查后，中文输入法实机表现、真实听感和完整试玩仍需人工签收。
 
 | 编号 | 操作 | 通过条件与证据 |
 | --- | --- | --- |
@@ -97,7 +97,7 @@ M12.1～M12.2 先解决同一进程内的往返。M12.3 复用同一条加载路
 
 **启动验收要保留原有约束。** [成品启动检查](../managed/Ncma.Editor.Services/GameHostCommand.cs)会对照就绪信号与退出报告的会话、进程、计划摘要及实际加载模块。多场景成品需能从同一次启动追踪到各段会话，分别核对标题就绪和进入关卡后的模块。标题就绪仍须达到至少 2 个固定步和 3 个提交帧。新版用运行 ID 关联各会话和最终报告，分段记录步数并核对总数，避免把换关后从零开始的 tick 与上一场景比较。旧版仍校验原会话。只看到标题或正常关窗不能判定通关成功。
 
-**建议复用的测试入口**　F01～F02 从[发布清单](../managed/Ncma.Application.Tests/ExportManifestTests.cs)和[拒绝路径](../managed/Ncma.Editor.Services.Tests/WindowsGameTests.Refusals.cs)扩展。[存档回放](../managed/Ncma.Editor.Services.Tests/WindowsGameTests.Replay.cs)、[玩法 UI](../managed/Ncma.Gameplay.Tests/GameplayUiCases.cs)、[动作联合检查](../managed/Ncma.Player.Tests/ActionJointChecks.cs)及[成品搬移](../managed/Ncma.Editor.Services.Tests/WindowsGameTests.Relocated.cs)可用于扩展 F03～F08。
+**执行入口**　[目录和编辑器测试](../managed/Ncma.Editor.Services.Tests/M12Tests.cs)覆盖 F01～F07 的规则与拒绝路径。[成品测试](../managed/Ncma.Editor.Services.Tests/WindowsGameTests.M12.cs)核对试跑、发布与搬移，[跨进程用例](../managed/Ncma.Editor.Services.Tests/WindowsGameTests.M12Upgrade.cs)核对升级与重开，[回放](../managed/Ncma.Editor.Services.Tests/WindowsGameTests.M12Replay.cs)记录输入、故障恢复和渲染开销。
 
 ## 阶段边界
 

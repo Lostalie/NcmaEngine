@@ -78,21 +78,22 @@ internal static unsafe partial class Program
             if(editor){var value=new CandidatePresentation(plugins,null,true,false,false);value.Start();host=value;}
             else{var value=new PlayerPresentation(plugins,false);value.Start();host=value;}
             var renderer=(RendererSession)Field(host,"_renderer").GetValue(host)!;
-            var cache=(RenderResourceCache)Field(host,editor?"_sceneCache":"_cache").GetValue(host)!;
+            var owner=editor?host:EnvironmentProductEvidence.PlayerLevel(host);
+            var cache=(RenderResourceCache)Field(owner,editor?"_sceneCache":"Cache").GetValue(owner)!;
             var fixture=new SkinFixture(output);var(authoring,_,_)=fixture.Scene(2);var document=BakeRenderScene(authoring);var snapshot=document.CaptureSnapshot();
             using var assets=SceneAssetPreparation.Prepare(fixture.Root,fixture.Project,snapshot,true);
-            string slot=editor?"_pendingScene":"_scene";Pass(Field(host,slot).GetValue(host) is null,"test never overwrites existing owner");
-            var scene=new SceneRenderSession(renderer,cache,document.World);Field(host,slot).SetValue(host,scene);
+            string slot=editor?"_pendingScene":"Scene";Pass(Field(owner,slot).GetValue(owner) is null,"test never overwrites existing owner");
+            var scene=new SceneRenderSession(renderer,cache,document.World);Field(owner,slot).SetValue(owner,scene);
             bool armed=false,fired=false,pending=false;
             bool Allowed(){if(armed&&!fired&&renderer.SkinStats.Meshes==1){fired=true;renderer.SubmitResources(1,[],new(0,0,64,64),Vector4.Zero,new(Vector3.Zero,Vector3.UnitY,Vector4.Zero));pending=true;return false;}return true;}
             var shaders=SceneRuntimeShaders.PrepareDefault(renderer,true,Allowed);
             try {
                 armed=true;Reject(()=>scene.Prepare(assets,snapshot,poseKernel:kernel,shaders:shaders));
                 PluginException? close=null;try{host.Dispose();}catch(PluginException error){close=error;}
-                Pass(fired&&close is{Result:PluginResult.Busy,Phase:"destroy_mesh"}&&ReferenceEquals(scene,Field(host,slot).GetValue(host)),"actual host retains failed scene through native Busy close");
+                Pass(fired&&close is{Result:PluginResult.Busy,Phase:"destroy_mesh"}&&ReferenceEquals(scene,Field(owner,slot).GetValue(owner)),"actual host retains failed scene through native Busy close");
                 Pass(ReferenceEquals(renderer,Field(host,"_renderer").GetValue(host))&&renderer.SkinStats.Meshes==1,"host retains downstream native dependencies");
                 renderer.Present();pending=false;Pass(renderer.Stats.ValidationErrors==0&&renderer.Stats.ValidationWarnings==0,"host API0/0 before unload");
-                host.Dispose();Pass(scene.PreparationPhase==ScenePreparationPhase.Closed&&Field(host,slot).GetValue(host) is null&&Field(host,"_renderer").GetValue(host) is null,"host close retry drains scene before unload");
+                host.Dispose();Pass(scene.PreparationPhase==ScenePreparationPhase.Closed&&Field(owner,slot).GetValue(owner) is null&&Field(host,"_renderer").GetValue(host) is null,"host close retry drains scene before unload");
             }finally{if(pending)renderer.Present();host.Dispose();}
         }
         File.WriteAllText(Path.Combine(output,"results.json"),JsonSerializer.Serialize(new{cases,realAsciiAndBinaryFbx=true,hostFaultAttachment="test-only owner field",deviceLossRecovery=false,fullStageAccepted=false}));

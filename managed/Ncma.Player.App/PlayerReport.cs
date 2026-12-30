@@ -7,6 +7,11 @@ public sealed record GamePauseSummary(ulong Episodes, double TotalMs, double Unf
     double KeyMs, double ScriptMs, bool Paused, bool Unfocused, bool CannotPresent, bool Key, bool Script);
 public sealed record GameFrameSummary(ulong Samples, double DurationMs, double P50Ms, double P95Ms,
     double P99Ms, double PeakMs, ulong Over80Ms, GamePauseSummary Pauses);
+public sealed record GameLevelSegment(string Level, string Operation, Guid Session, Guid World, ulong Generation,
+    ulong Sequence, ulong Ticks, ulong Frames, ulong Hits, string? Checkpoint, string[] Native, string[] Managed);
+public sealed record GameRouteReport(Guid Run, GameLevelSegment[] Segments, ulong EarlierTicks, ulong EarlierFrames, ulong EarlierHits,
+    ulong Rejected, ulong Failures, ulong CloseFailures, ulong SaveFailures, string? LastFailure, string? LastSaveFailure,
+    int Writes, int Migrations, int Restores, ulong Revision, bool Completed);
 public sealed record GameSessionReport(string PlanHash, long CuesPlayed, long CuesDropped, long SavesCommitted,
     string[] Managed, string[] Native, string[] Types, uint AllowedSolvers, uint ActiveSolvers,
     ulong PlaneSteps, int PlaneBodies, ulong LandedHits, GameFrameSummary? Cadence, string? FailureStage, string? FailureSite)
@@ -14,6 +19,12 @@ public sealed record GameSessionReport(string PlanHash, long CuesPlayed, long Cu
     // null = no device was created. Zero counters alone never prove validation ran.
     public bool? Dx11DebugLayerEnabled { get; init; }
     public string? NativeFailureCode { get; init; }
+    public ulong ImpactRequests { get; init; }
+    public long EffectsPlayed { get; init; }
+    public long InterfacePlayed { get; init; }
+    public long AudioUnavailable { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GameRouteReport? Route { get; init; }
 }
 public sealed record PlayerModule(string Id, uint AbiMajor, uint AbiMinor, ulong Capabilities = 0);
 public sealed record PlayerReport(int SchemaVersion, string Mode, string Renderer, Guid ProjectId, Guid SessionId,

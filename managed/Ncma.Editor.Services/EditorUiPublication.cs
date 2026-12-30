@@ -44,7 +44,7 @@ public sealed class EditorUiPublication:IEditCommandSceneParticipant,IDisposable
     {
         if(reference is null||_pins.ContainsKey(reference))return;
         if(_pins.Count>=32)throw new EditRejectedException("ui_selection_pin_budget");
-        var package=RuntimeUiPackage.Open(_root,_project,reference);
+        var package=RuntimeUiPackage.OpenProject(_root,_project,reference);
         try{SceneUiPresentation.Validate(package,_actions is not null);_actions?.Validate(package.Capture());_pins.Add(reference,package);}catch{package.Dispose();throw;}
     }
     public UiSelectionReview Review(EditorViewStamp stamp,Guid target,UiPackageReference? package)

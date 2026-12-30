@@ -91,7 +91,8 @@ internal static partial class WindowsGameTests
                     }
                     runtimeOrigin = selfContained ? "bundled" : "shared-net8";
                     Console.WriteLine($"  verified coreclr + hostpolicy: {runtimeOrigin}");
-                    running = now;
+                    if (ready.Run.HasValue) EnterPublishedLevel(proc,exe,ready,user);
+                    running = clock.Elapsed.TotalSeconds;
                 }
                 if (now >= next)
                 {
@@ -129,7 +130,12 @@ internal static partial class WindowsGameTests
         ulong frames = data.GetProperty("renderedFrames").GetUInt64();
         ulong tick = data.GetProperty("tick").GetUInt64();
         Check(data.GetProperty("projectId").GetGuid() == projectId &&
-              data.GetProperty("sessionId").GetGuid() == ready.Session &&
+              (ready.Run.HasValue ? GameHostCommand.ValidateRoute(
+                   GameContent.Read(File.ReadAllBytes(Path.Combine(root,GameContent.FileName)),
+                       payload.Files.Single(f => f.Path==GameContent.FileName).Sha256,payload), data,ready,
+                   payload.Files.Where(f => f.Path.StartsWith("plugins/",StringComparison.Ordinal))
+                       .Select(f => Path.GetFileName(f.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase)) :
+                   data.GetProperty("sessionId").GetGuid() == ready.Session) &&
               game.GetProperty("planHash").GetString() == payload.PlanHash &&
               data.GetProperty("reason").GetString() == "window_closed" &&
               data.GetProperty("exitCode").GetInt32() == 0 &&

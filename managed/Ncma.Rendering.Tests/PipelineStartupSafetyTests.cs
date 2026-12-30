@@ -62,9 +62,11 @@ internal static unsafe partial class Program
             if(editorHost){var editor=new CandidatePresentation(plugins,null,true,false,false);host=editor;editor.Start();}
             else{var player=new PlayerPresentation(plugins,false);host=player;player.Start();}
             var renderer=(RendererSession)Field(host,"_renderer").GetValue(host)!;
-            Check(Field(host,"_pipelineStartup").GetValue(host) is null,"never overwrite actual host owner");
+            var owner=editorHost?host:EnvironmentProductEvidence.PlayerLevel(host);
+            string slot=editorHost?"_pipelineStartup":"PipelineStartup";
+            Check(Field(owner,slot).GetValue(owner) is null,"never overwrite actual host owner");
             // Test-only owner attachment. Product shutdown/retry methods are unchanged.
-            var startup=new ScenePipelineStartup(renderer);Field(host,"_pipelineStartup").SetValue(host,startup);bool pending=false,fired=false;
+            var startup=new ScenePipelineStartup(renderer);Field(owner,slot).SetValue(owner,startup);bool pending=false,fired=false;
             try {
                 AggregateException? failure=null;
                 try{startup.Prepare(document.World,snapshot,(e,a,s)=>new Scene3DPipeline(e,a,shadows:s),null,()=>{
@@ -72,9 +74,9 @@ internal static unsafe partial class Program
                 catch(AggregateException error){failure=error;}
                 Pass(fired&&failure?.InnerExceptions.Count==2&&startup.HasRetainedProbe,"actual host retains injected failed no-post startup probe");
                 PluginException? close=null;try{host.Dispose();}catch(PluginException error){close=error;}
-                Pass(close is{Result:PluginResult.Busy,Phase:"destroy_scene_pipeline"}&&ReferenceEquals(startup,Field(host,"_pipelineStartup").GetValue(host))&&ReferenceEquals(renderer,Field(host,"_renderer").GetValue(host)),"host failed close retains startup owner and native dependencies");
+                Pass(close is{Result:PluginResult.Busy,Phase:"destroy_scene_pipeline"}&&ReferenceEquals(startup,Field(owner,slot).GetValue(owner))&&ReferenceEquals(renderer,Field(host,"_renderer").GetValue(host)),"host failed close retains startup owner and native dependencies");
                 renderer.Present();pending=false;Pass(renderer.Stats.ValidationErrors==0&&renderer.Stats.ValidationWarnings==0,"host fault API0/0");
-                host.Dispose();Pass(!startup.HasRetainedProbe&&Field(host,"_pipelineStartup").GetValue(host) is null&&Field(host,"_renderer").GetValue(host) is null,"host explicit close retry drains then unloads");
+                host.Dispose();Pass(!startup.HasRetainedProbe&&Field(owner,slot).GetValue(owner) is null&&Field(host,"_renderer").GetValue(host) is null,"host explicit close retry drains then unloads");
             }finally{if(pending)renderer.Present();host.Dispose();}
         }
         File.WriteAllText(Path.Combine(output,"results.json"),JsonSerializer.Serialize(new{cases,actualGpu=true,hostFaultAttachment="test-only owner field",deviceLossRecovery=false,fullStageAccepted=false}));

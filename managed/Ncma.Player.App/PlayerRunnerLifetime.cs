@@ -23,6 +23,7 @@ public sealed partial class PlayerRunner : IDisposable
     private string? _failedService;
     private Exception? _shutdownFailure;
     private RuntimeSessionOwner? owner;
+    private GameServices? closingServices;
     private PhysicsService? physics;
     private PlayerPresentation? presentation;
     private Ncma.Scene.Rendering.PreparedSceneAssetLease? renderAssets;
@@ -35,7 +36,7 @@ public sealed partial class PlayerRunner : IDisposable
         get {
             VerifyThread();
             return new(_phase,_generation,_shutdownAttempts,_failedService,(_shutdownFailure as PluginException)?.Result,
-                presentation is not null,owner is not null,physics is not null,renderAssets is not null||uiPackage is not null,
+                presentation is not null,owner is not null||retiring?.Owner is not null,physics is not null,renderAssets is not null||uiPackage is not null||retiring is not null,
                 shaderFiles is not null||shadowLibrary is not null||postLibrary is not null);
         }
     }
@@ -71,11 +72,14 @@ public sealed partial class PlayerRunner : IDisposable
         uint attempt=checked(_shutdownAttempts+1);
         _phase=PlayerRunnerPhase.Closing;_closing=true;_shutdownAttempts=attempt;
         _failedService=null;_shutdownFailure=null;
-        string service="presentation_shutdown_failed";
+        string service="level_shutdown_failed";
         try {
+            retiring?.Dispose(); retiring=null;
+            service="presentation_shutdown_failed";
             LastNativeFailureDiagnostic??=presentation?.FirstNativeFailure;
             presentation?.Dispose();presentation=null;
             service="runtime_shutdown_failed";owner?.Dispose();owner=null;
+            service="game_services_shutdown_failed";closingServices?.ReleaseRuntime();closingServices=null;
             service="physics_shutdown_failed";physics?.Dispose();physics=null;
             service="render_asset_shutdown_failed";renderAssets?.Dispose();renderAssets=null;
             service="ui_package_shutdown_failed";uiPackage?.Dispose();uiPackage=null;

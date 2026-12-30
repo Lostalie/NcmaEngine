@@ -17,7 +17,7 @@ internal static class GraphicsRecoveryJointPlayerWindow
         visible.Focused = 1;
         var renderer = EnvironmentProductEvidence.Field<RendererSession>(host, "_renderer");
         var diagnostic = host.FirstNativeFailure;
-        var hud = EnvironmentProductEvidence.Field<SceneUiPresentation>(host, "_ui").Runtime;
+        var hud = EnvironmentProductEvidence.PlayerField<SceneUiPresentation>(host, "Ui").Runtime;
         var hidden = visible;
         hidden.Minimized = 1;
         hidden.FramebufferWidth = hidden.FramebufferHeight = 0;
@@ -66,7 +66,7 @@ internal static class GraphicsRecoveryJointPlayerWindow
         evidence.Pass(renderer.IsClosed && EnvironmentProductEvidence.Field<RendererSession>(host, "_renderer").ReadFrameState().Generation != generation,
             "second trusted SDK recovery retires device and creates a distinct generation");
         evidence.Pass(Draw(visible).SequenceEqual(original) && snapshot() == state && host.FirstNativeFailure == diagnostic &&
-            ReferenceEquals(hud, EnvironmentProductEvidence.Field<SceneUiPresentation>(host, "_ui").Runtime),
+            ReferenceEquals(hud, EnvironmentProductEvidence.PlayerField<SceneUiPresentation>(host, "Ui").Runtime),
             "second Player recovery keeps exact image, CPU state, widgets and historical diagnostic");
         costs.Window($"mode-{mode}-second-generation", EnvironmentProductEvidence.Field<RendererSession>(host, "_renderer"), () => host.Present(play), () => host.LastPresentationCosts);
         evidence.Pass(snapshot() == state, "new generation cost window retains exact graph/solver state");

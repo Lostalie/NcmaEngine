@@ -16,7 +16,7 @@ public sealed partial class UiWindowInput
     // Origin is in framebuffer pixels. Hosts apply capture to camera/picking AND gameplay before
     // advancing. This overload is CPU-only; it neither prepares GPU resources nor invokes scripts.
     public UiInputDisposition Pump(UiRuntime runtime, WindowState state, ReadOnlySpan<InputEvent> events,
-        Vector2 framebufferOrigin, bool otherUiCaptured = false)
+        Vector2 framebufferOrigin, bool otherUiCaptured = false, int? confirm = null, bool composing = false)
     {
         VerifyOwner(); ArgumentNullException.ThrowIfNull(runtime); _ = runtime.Stamp;
         Validate(state, events, framebufferOrigin);
@@ -48,6 +48,10 @@ public sealed partial class UiWindowInput
                         else dragging = false;
                         input = new(e.Action == 1 ? UiInputKind.PointerDown : UiInputKind.PointerUp, checked(++sequence), point);
                         break;
+                    case 2 when keyboardEligible && e.Action == 1 && confirm == e.Key + 384:
+                        capturePointer = true;
+                        input = new(UiInputKind.Activate, checked(++sequence), default);
+                        break;
                     case 2:
                         capturePointer |= dragging || hit;
                         break;
@@ -59,13 +63,16 @@ public sealed partial class UiWindowInput
                         capturePointer |= hit;
                         input = new(UiInputKind.Scroll, checked(++sequence), pointer, Delta: (float)(-e.Y * 32));
                         break;
-                    case 1 when e.Action is 1 or 2 && e.Key == 258 && (keyboardEligible || bounds.Contains(pointer)):
+                    case 1 when composing:
+                        captureKeyboard = true;
+                        break;
+                    case 1 when e.Action is 1 or 2 && e.Key == 258 && (confirm.HasValue || keyboardEligible || bounds.Contains(pointer)):
                         keyboardEligible = true; captureKeyboard = true;
                         input = new(UiInputKind.Tab, checked(++sequence), default, Reverse: reverse);
                         break;
                     case 1 when keyboardEligible:
                         input = e switch {
-                            { Action: 1, Key: 257 or 32 } => new(UiInputKind.Activate, checked(++sequence), default),
+                            { Action: 1 } when (confirm.HasValue ? e.Key == confirm.Value : e.Key is 257 or 32) => new(UiInputKind.Activate, checked(++sequence), default),
                             { Action: 1 or 2, Key: 259 } => new(UiInputKind.Backspace, checked(++sequence), default),
                             { Action: 1 or 2, Key: 263 } => new(UiInputKind.Left, checked(++sequence), default),
                             { Action: 1 or 2, Key: 262 } => new(UiInputKind.Right, checked(++sequence), default),
@@ -92,6 +99,15 @@ public sealed partial class UiWindowInput
             return new(true, captureKeyboard, capturePointer, false);
         }
         finally { Array.Clear(_inputs); }
+    }
+
+    public void Preedit(UiRuntime runtime, string text)
+    {
+        VerifyOwner();
+        if (runtime.Focus == Guid.Empty || runtime.Element(runtime.Focus).Kind != UiKind.TextInput ||
+            runtime.Widget(runtime.Focus).Composition == text) return;
+        runtime.Input(runtime.Stamp, [new(text.Length == 0 ? UiInputKind.CompositionCancel : UiInputKind.Composition,
+            checked(++_sequence), default, text)]);
     }
 
     public void Cancel(UiRuntime runtime)

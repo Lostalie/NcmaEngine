@@ -30,6 +30,7 @@ internal sealed unsafe partial class EditorPresenter
             _changes?.Cancel();
             _restoreProject = null;
             _profilesDialog = false;
+            _levels = null;
         }
         if (ReviewingUiFile) CancelUiFileReview();
         _newProject = _showProjectInfo = _showGuide = _showSceneFiles = false;
@@ -211,7 +212,7 @@ internal sealed unsafe partial class EditorPresenter
     {
         if (AssetPreviewActive) { ShelfCommand(action, e, text); return true; }
         if (_prefabDialog) { PrefabCommand(action, e, text); return true; }
-        if (_profilesDialog) { ProfileCommand(action, e); return true; }
+        if (_profilesDialog) { ProfileCommand(action, e, text); return true; }
         if (_scriptDialog) { ScriptCommand(action, e, text); return true; }
         if (_newProject) { CreationCommand(action, e, text); return true; }
         if (ReviewingUiFile)

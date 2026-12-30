@@ -105,10 +105,11 @@ public sealed class AuthoringProject
 
     private BuildProfile ParseProfile(Field profile)
     {
-        int schema = profile.Schema(1, 2);
+        int schema = profile.Schema(1, 2, 3);
         string[] fields = ["schemaVersion", "profileId", "platform", "rid", "renderer", "configuration", "runtimeMode", "quality",
             "startupScene", "scenes", "assetRoots", "dynamicAssets", "plugins", "excludePlugins", "window", "brand"];
-        profile.Object(schema == 1 ? fields : [.. fields, "purpose", "referenceProfile", "icon"]);
+        if (schema >= 2) fields = [.. fields, "purpose", "referenceProfile", "icon"];
+        profile.Object(schema == 3 ? [.. fields, "levels"] : fields);
         var profileId = profile.Need("profileId").Id();
         var purpose = ProfilePolicy.Purpose(profile, schema, profileId);
         Setting<T> Get<T>(string key, T fallback, Func<Field, T> parse, ValueOrigin from = ValueOrigin.Default)
@@ -173,10 +174,11 @@ public sealed class AuthoringProject
                 return new(f.Need("displayName").Text(), f.Need("version").Version());
             })) {
                 Purpose = purpose, Icon = icon,
+                Levels = schema == 3 ? LevelCatalog.Read(profile.Need("levels"), scenes.Value, CaptureScene) : [],
                 ReferenceProfile = !profile.Child("referenceProfile").Missing ? profile.Child("referenceProfile").Id() :
                     purpose == BuildPurpose.LowSpec ? "release" : null
             };
-        if (schema == 2) ProfilePolicy.Validate(profile, result, StartupScene);
+        if (schema >= 2) ProfilePolicy.Validate(profile, result, StartupScene);
         return result;
     }
 }

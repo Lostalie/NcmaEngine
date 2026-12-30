@@ -25,14 +25,21 @@ public sealed partial class ProjectChanges
         {
             var diagnostics = new List<string>();
             ExportLibraries.Capture(saved,id,diagnostics);
+            var levels = GameRenderInputs.Review(saved.Analysis,id,null,files,diagnostics);
             var plan = new ExportPlan(project.Root,saved.Revision,saved.Analysis,new(id,""),[],"",null,
-                saved.Issues.Any(GameExportWorkspace.NeedsCompiler),diagnostics);
+                saved.Issues.Any(GameExportWorkspace.NeedsCompiler),diagnostics,levels);
             var p = plan.Profile;
             yield return $"入口    {p.StartupScene.Value}";
             yield return $"存档槽    {p.DataSlot}";
             yield return $"配置    {p.Configuration.Value}    /    {p.RuntimeMode.Value}    /    {p.Renderer.Value}";
             yield return $"名称    {p.Brand.Value.DisplayName}";
             foreach (var file in p.Scenes.Value) yield return "场景    " + file;
+            foreach (var row in p.Levels)
+            {
+                yield return $"关卡    {row.Id}    →    {row.Scene}";
+                foreach (var point in row.Checkpoints)
+                    yield return $"检查点    {row.Id} / {point.Id}    →    {point.ObjectId:D}";
+            }
             foreach (var path in p.DynamicAssets.Value) yield return "动态资源    " + path;
             foreach (var plugin in plan.Plugins) yield return $"插件    {plugin.Id} {plugin.Version}    ·    {plugin.Source} / {plugin.License}";
             foreach (var excluded in p.ExcludePlugins.Value) yield return "明确排除    " + excluded;

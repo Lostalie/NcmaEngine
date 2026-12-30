@@ -41,6 +41,15 @@ public sealed class UiRuntime
     public UiWidgetState Widget(Guid id) { _document.VerifyAccess(); return _state.TryGetValue(id, out var state) ? state : throw new ArgumentException("Stateful widget required."); }
     public UiElement Element(Guid id) { _document.VerifyAccess(); return _elements.GetValueOrDefault(id) ?? throw new ArgumentException("Unknown UI element."); }
     public string Text(Guid id) { var e = Element(id); return e.Kind == UiKind.TextInput ? _state[id].Text : e.Text; }
+    // Only committed text reaches action proposals or persistence.
+    public string DisplayText(Guid id)
+    {
+        var value = Text(id);
+        if (id != _focus || Element(id).Kind != UiKind.TextInput) return value;
+        var state = _state[id];
+        return state.Composition.Length == 0 ? value : value.Insert(state.Caret, state.Composition);
+    }
+
     public void SetText(Guid id, string text)
     {
         _document.VerifyAccess(); UiCodec.Text(text, 16384); var e = Element(id);
@@ -56,6 +65,7 @@ public sealed class UiRuntime
         _elements[id] = e with { Visible = visible, Enabled = enabled }; _layout.UpdateFlags(id, visible, enabled);
         _presentation = checked(_presentation + 1); _layoutDirty = true; _inputPrepared = false;
         _actions.Clear(); // Old interaction proposals never cross a changed visible/enabled topology.
+        ClearComposition(_focus);
         _focus = _capture = Guid.Empty; // Safe conservative cancellation on changed interaction topology.
     }
     public void SetValue(Guid id, float value)
@@ -67,7 +77,7 @@ public sealed class UiRuntime
     public void PreparedText(Guid elementId, IUiTextMetrics metrics)
     {
         _document.VerifyAccess(); var e = _elements.GetValueOrDefault(elementId) ?? throw new ArgumentException("Missing UI text element.");
-        _layout.UpdateText(elementId, Text(elementId), metrics); _layoutDirty = true; _inputPrepared = false;
+        _layout.UpdateText(elementId, DisplayText(elementId), metrics); _layoutDirty = true; _inputPrepared = false;
     }
     public void Bind(Guid playSession, Guid world, ulong committedTick)
     {
@@ -136,7 +146,7 @@ public sealed class UiRuntime
         _document.VerifyAccess();
         if (expected != _stamp || !_inputPrepared) throw new InvalidOperationException("Stale/unprepared UI input.");
         int potentialActions = 0;
-        foreach (var e in input) if (e.Kind is UiInputKind.PointerDown or UiInputKind.PointerMove or UiInputKind.PointerUp or UiInputKind.Activate or UiInputKind.Text or UiInputKind.Backspace) potentialActions++;
+        foreach (var e in input) if (e.Kind is UiInputKind.PointerDown or UiInputKind.PointerMove or UiInputKind.PointerUp or UiInputKind.Activate or UiInputKind.Text or UiInputKind.Backspace or UiInputKind.Left or UiInputKind.Right) potentialActions++;
         if (input.Length > MaxInputBatch || _actions.Count + potentialActions > MaxQueuedActions) throw new InvalidOperationException("UI input/action queue backpressure; no partial application.");
         ulong last = _lastSequence;
         foreach (var e in input) {
@@ -167,8 +177,22 @@ public sealed class UiRuntime
                     } break;
                 case UiInputKind.Text: case UiInputKind.Backspace: case UiInputKind.Left: case UiInputKind.Right:
                 case UiInputKind.Composition: case UiInputKind.CompositionCancel:
+                    if (_focus != Guid.Empty && _elements[_focus].Kind == UiKind.Slider &&
+                        e.Kind is UiInputKind.Left or UiInputKind.Right)
+                    {
+                        float oldValue = _state[_focus].Value;
+                        float value = Math.Clamp(oldValue + (e.Kind == UiInputKind.Left ? -.05f : .05f), 0, 1);
+                        if (value != oldValue)
+                        {
+                            _state[_focus] = _state[_focus] with { Value = value };
+                            Emit(_focus, e, value);
+                            visual = true;
+                        }
+                        break;
+                    }
                     if (_focus != Guid.Empty && _elements[_focus].Kind == UiKind.TextInput) { var before = _state[_focus]; EditText(_focus, e); visual = before != _state[_focus]; } break;
             }
+            if (oldFocus != _focus) ClearComposition(oldFocus);
             _lastSequence = e.Sequence;
             if (visual || oldFocus != _focus || oldCapture != _capture) _presentation = checked(_presentation + 1);
         }
@@ -190,6 +214,12 @@ public sealed class UiRuntime
             if(Candidate(i)){_focus=_boxes[i].Id;return;}
         }
     }
+    private void ClearComposition(Guid id)
+    {
+        if (_state.TryGetValue(id, out var state) && state.Composition.Length > 0)
+            _state[id] = state with { Composition = "" };
+    }
+
     private void EditText(Guid id, UiInput input)
     {
         var state = _state[id];int previous=0,next=state.Text.Length;
@@ -205,7 +235,9 @@ public sealed class UiRuntime
                 if (state.Caret == 0) return; state = state with { Text = state.Text.Remove(previous, state.Caret - previous), Caret = previous, Composition = "" }; break;
             case UiInputKind.Left: state = state with { Caret = previous }; break;
             case UiInputKind.Right: state = state with { Caret = next }; break;
-            case UiInputKind.Composition: state = state with { Composition = input.Text }; break;
+            case UiInputKind.Composition:
+                state = state with { Composition = input.Text.Length + state.Text.Length <= 16384 ? input.Text : "" };
+                break;
             case UiInputKind.CompositionCancel: state = state with { Composition = "" }; break;
         }
         _state[id] = state;

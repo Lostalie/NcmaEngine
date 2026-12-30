@@ -187,7 +187,7 @@ internal sealed unsafe partial class CandidatePresentation
         var world=projection.Scene.World;var snapshot=projection.Scene.CaptureSnapshot();
         PreflightPost(world,snapshot);
         if(_editor!.RenderAssets is {} assets){_environmentStartup=new(_renderer,_sceneCache);_environmentStartup.Prepare(world,assets,snapshot,()=>!_closed&&!_graphicsRecoveryPoisoned);}
-        if(_sceneHudPackage is not null){_sceneHud??=new(_uiTextResources);_sceneHud.Prepare(_sceneHudPackage,_renderer,plugins,new(width,height,1,default),interactive:uiActions is not null);}
+        if(_sceneHudPackage is not null){_sceneHud??=new(_uiTextResources);_sceneHud.Prepare(_sceneHudPackage,_renderer,plugins,new(width,height,1,default),interactive:uiActions is not null || LevelPreview);}
         if(_playHud is not null){
             if(!ReferenceEquals(_playHudOwner,_editor.Play)||_sceneHudPackage is null)throw new InvalidOperationException("Retained Play HUD owner changed.");
             _playHud.Prepare(_sceneHudPackage,_renderer,plugins,new(width,height,1,default),interactive:true);

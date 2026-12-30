@@ -114,7 +114,10 @@ public sealed partial class ProjectChanges
                     steps.Add(new(change.Path, old?.Identity, change.Before, staged.Identity, change.After));
                 }
                 journal = new(1, review.Id, project.ProjectId, ProjectFile, pins.ObservedIdentity(project.Root),
-                    review.Before, review.Candidate, [.. steps]);
+                    review.Before, review.Candidate, [.. steps])
+                {
+                    LevelProfile = review.Kind==ProjectChangeKind.EditLevels ? review.Selection.ProfileId : null
+                };
                 Open(file,true).Write(StarterProject.Json(journal));
                 // Rename only retained, verified handles. No pathname overwrite.
                 for (int i = 0; i < moves.Count; i++)

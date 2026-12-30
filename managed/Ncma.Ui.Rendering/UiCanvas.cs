@@ -39,6 +39,7 @@ public sealed class UiCanvas : IDisposable, IUiTextMetrics
     private bool _disposed;
     public UiRuntime Runtime { get; }
     public ulong Preparations { get; private set; }
+    public Vector2? InputCaretPixels { get; private set; }
     private UiCanvas(UiDocument document, RendererSession renderer, TextService? text,UiRuntime? retainedRuntime=null)
     {
         ArgumentNullException.ThrowIfNull(document); _definition = document.Capture(); _renderer = renderer ?? throw new ArgumentNullException(nameof(renderer)); _text = text;
@@ -85,13 +86,27 @@ public sealed class UiCanvas : IDisposable, IUiTextMetrics
         if (!_runs.TryGetValue(element.Id, out var run) || run.Text.Text != element.Text || run.Text.FontId != element.Font || run.Size != element.FontSize) throw new InvalidOperationException("Matching prepared text required.");
         return new(run.Text.Metrics.ContentWidth, run.Text.Metrics.ContentHeight);
     }
+    private static (float Width,float Height) TextSize(UiElement e, string content, float width, float height, float scale)
+    {
+        var pad = e.Layout.Padding;
+        width = Math.Max(1, width - pad.Left - pad.Right);
+        height = Math.Max(1, height - pad.Top - pad.Bottom);
+        // Keep single-line edits visible near the caret, without growing the layout slot.
+        if (e.Kind == UiKind.TextInput && !content.Contains('\n'))
+            width = Math.Max(width, Math.Min(MathF.Floor(4096 / scale), (content.Length + 1) * e.FontSize * 1.25f));
+        return (width,height);
+    }
+
+    private static UiLayoutBox Inset(UiLayoutBox box, float left, float top, float width, float height) =>
+        box with { Rect = new(0,0,width,height), Transform = Matrix3x2.CreateTranslation(left,top) * box.Transform };
+
     public void Prepare(UiViewport viewport)
     {
         ObjectDisposedException.ThrowIf(_disposed, this); _ = Runtime.Stamp; viewport.Validate();
         if (_preparedViewport == viewport && _preparedRevision == Runtime.PresentationRevision) return;
         _preparedRevision = ulong.MaxValue; // A failed new preparation cannot submit an old list as current UI.
         foreach (var e in _textElements) {
-            string content = Runtime.Text(e.Id);
+            string content = Runtime.DisplayText(e.Id);
             if (content.Length == 0) {
                 if(_runs.Remove(e.Id,out var old)){_retained.Add(old.Image);_retained.Add(old.Text);}
                 if(!_emptyText.Contains(e.Id)){Runtime.PreparedText(e.Id,this);_emptyText.Add(e.Id);}
@@ -105,6 +120,7 @@ public sealed class UiCanvas : IDisposable, IUiTextMetrics
             if(_preparedViewport==viewport&&_runs.TryGetValue(e.Id,out var current)&&current.Text.Text==content&&current.Scale==viewport.Scale&&current.Size==e.FontSize)continue;
             float w = e.Layout.WidthMode == UiSizing.Fixed ? Math.Max(1, e.Layout.Width) : Math.Clamp(viewport.Width / viewport.Scale, 1, Math.Min(e.Layout.MaxWidth, 4096 / viewport.Scale));
             float h = e.Layout.HeightMode == UiSizing.Fixed ? Math.Max(1, e.Layout.Height) : Math.Clamp(viewport.Height / viewport.Scale, 1, Math.Min(e.Layout.MaxHeight, 4096 / viewport.Scale));
+            (w,h) = TextSize(e, content, w, h, viewport.Scale);
             if(PrepareRun(e, content, w, h, viewport.Scale))Runtime.PreparedText(e.Id, this);
         }
         // Final sized wrapping is resolved in a bounded second pass. A later incompatible intrinsic
@@ -115,13 +131,22 @@ public sealed class UiCanvas : IDisposable, IUiTextMetrics
         foreach (var box in boxes) {
             var e = Runtime.Element(box.Id);
             if (!_runs.TryGetValue(e.Id, out var run)) continue;
-            if (e.Layout.WidthMode == UiSizing.Fill && run.Width != Math.Max(1, box.Rect.Width) || e.Layout.HeightMode == UiSizing.Fill && run.Height != Math.Max(1, box.Rect.Height)) {
-                PrepareRun(e, run.Text.Text, Math.Max(1, box.Rect.Width), Math.Max(1, box.Rect.Height), viewport.Scale); Runtime.PreparedText(e.Id, this);
+            var size = TextSize(e,run.Text.Text,box.Rect.Width,box.Rect.Height,viewport.Scale);
+            if (e.Layout.WidthMode == UiSizing.Fill && run.Width != size.Width ||
+                e.Layout.HeightMode == UiSizing.Fill && run.Height != size.Height) {
+                PrepareRun(e,run.Text.Text,size.Width,size.Height,viewport.Scale);
+                Runtime.PreparedText(e.Id,this);
             }
         }
+        InputCaretPixels = null;
         boxes = Runtime.Layout(viewport); var builder = _builder;builder.Reset();
         foreach (var box in boxes) {
             var e = Runtime.Element(box.Id); var fill = Resolve(e.Style.FillToken, e.Style.Fill); var foreground = Resolve(e.Style.ForegroundToken, e.Style.Foreground);
+            if (!box.Enabled && e.Kind is UiKind.Button or UiKind.Slider or UiKind.TextInput)
+            {
+                fill = fill with { A = fill.A * .55f };
+                foreground = foreground with { A = foreground.A * .54f };
+            }
             if (fill.A > 0) builder.Quad(box, _white, fill, viewport.Scale, e.Style.CornerRadius);
             if (e.Kind == UiKind.Image) {
                 if (e.Image == Guid.Empty || !_images.TryGetValue(e.Image, out var image)) throw new ArgumentException("Missing UI image asset.");
@@ -131,15 +156,44 @@ public sealed class UiCanvas : IDisposable, IUiTextMetrics
                 float value = Runtime.Widget(e.Id).Value;
                 if (value > 0) builder.Quad(box with { Rect = box.Rect with { Width = box.Rect.Width * value } }, _white, foreground, viewport.Scale, e.Style.CornerRadius);
             }
-            if (_runs.TryGetValue(e.Id, out var text) && (e.Kind != UiKind.TextInput || Runtime.Widget(e.Id).Text.Length != 0)) {
-                float w = Math.Min(box.Rect.Width, text.Width), h = Math.Min(box.Rect.Height, text.Height);
-                builder.Quad(box with { Rect = new(0, 0, w, h) }, text.Image, foreground, viewport.Scale, 0, new(0, 0, w / text.Width, h / text.Height));
+            bool editing = Runtime.Focus == e.Id && e.Kind == UiKind.TextInput;
+            var pad = e.Layout.Padding;
+            float width = Math.Max(0,box.Rect.Width-pad.Left-pad.Right);
+            float height = Math.Max(0,box.Rect.Height-pad.Top-pad.Bottom);
+            float caret = 0, scroll = 0;
+            if (_runs.TryGetValue(e.Id, out var text)) {
+                if (editing)
+                {
+                    var widget = Runtime.Widget(e.Id);
+                    int end = widget.Caret + widget.Composition.Length;
+                    if (end == text.Text.Text.Length) caret = text.Text.Metrics.ContentWidth;
+                    else if (end > 0)
+                    {
+                        using var prefix = _text!.Prepare(_fonts[e.Font], text.Text.Text[..end], e.FontSize,
+                            text.Width, text.Height, viewport.Scale, wrap: false);
+                        caret = prefix.Metrics.ContentWidth;
+                    }
+                    scroll = Math.Clamp(caret + 2 - width, 0, Math.Max(0,text.Width - width));
+                }
+                float w = Math.Min(width, text.Width), h = Math.Min(height, text.Height);
+                builder.Quad(Inset(box,pad.Left,pad.Top,w,h), text.Image, foreground, viewport.Scale, 0,
+                    new(scroll / text.Width, 0, w / text.Width, h / text.Height));
+            }
+            if (editing)
+            {
+                float x = pad.Left + Math.Clamp(caret - scroll,0,Math.Max(0,width-2));
+                float h = Math.Min(height,e.FontSize * 1.45f);
+                builder.Quad(Inset(box,x,pad.Top,Math.Min(width,1.5f),h),_white,foreground,viewport.Scale);
+                InputCaretPixels = Vector2.Transform(new(x,pad.Top + h), box.Transform) * viewport.Scale;
             }
             if (Runtime.Focus == e.Id) {
-                // Stable visible focus; no wall-clock blinking/extra per-frame invalidation.
-                float thickness = Math.Min(2, Math.Min(box.Rect.Width, box.Rect.Height));
-                builder.Quad(box with { Rect = new(0, 0, box.Rect.Width, thickness) }, _white, foreground, viewport.Scale);
-                builder.Quad(box with { Rect = new(0, 0, thickness, box.Rect.Height) }, _white, foreground, viewport.Scale);
+                // The renderer uses the local transform for position. Rect supplies the extent only.
+                float w = box.Rect.Width, h = box.Rect.Height;
+                float thickness = Math.Min(2,Math.Min(w,h)/2);
+                builder.Quad(Inset(box,0,0,w,thickness),_white,foreground,viewport.Scale);
+                builder.Quad(Inset(box,0,h-thickness,w,thickness),_white,foreground,viewport.Scale);
+                builder.Quad(Inset(box,0,thickness,thickness,h-2*thickness),_white,foreground,viewport.Scale);
+                builder.Quad(Inset(box,w-thickness,thickness,thickness,h-2*thickness),_white,foreground,viewport.Scale);
             }
         }
         if (builder.VertexCount == 0) builder.Quad(new(Guid.NewGuid(), new(0, 0, 1, 1), Matrix3x2.Identity, new(0, 0, 1, 1), 1, true, -1), _white, UiColor.Transparent);
@@ -152,7 +206,8 @@ public sealed class UiCanvas : IDisposable, IUiTextMetrics
     {
         if (_runs.TryGetValue(e.Id, out var old) && old.Text.Text == content && old.Width == width && old.Height == height && old.Scale == scale && old.Size == e.FontSize) return false;
         if (_text is null || !_fonts.TryGetValue(e.Font, out var font)) throw new ArgumentException("Text has no explicit prepared font asset.");
-        var text = _text.Prepare(font, content, e.FontSize, width, height, scale);
+        var text = _text.Prepare(font, content, e.FontSize, width, height, scale,
+            wrap: e.Kind != UiKind.TextInput || content.Contains('\n'));
         UiGpuImage image;
         try { image = _renderer.CreateUiImage(text.Metrics.Width, text.Metrics.Height, text.CopyRgba()); }
         catch { text.Dispose(); throw; }

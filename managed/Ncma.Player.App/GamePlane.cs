@@ -3,9 +3,9 @@ using Ncma.Runtime;
 
 namespace Ncma.Player.App;
 
-// The owning PhysicsService closes this simulation after Play. The observer sees only
+// Each activation owns a simulation in the run's service. The observer sees only
 // committed ticks, including multiple fixed steps in the same frame; pausing does not step it.
-internal sealed class GamePlane : IGamePhysics2D, ICommittedStepObserver
+internal sealed class GamePlane : IGamePhysics2D, ICommittedStepObserver, IDisposable
 {
     private const int Limit = 4096;
     private readonly PhysicsSimulation world;
@@ -24,6 +24,8 @@ internal sealed class GamePlane : IGamePhysics2D, ICommittedStepObserver
         world = service.CreateWorld(PhysicsSimulationSettings.TwoD);
         world.Resume();
     }
+
+    public void Dispose() => world.Dispose();
 
     private void Require(int count)
     {

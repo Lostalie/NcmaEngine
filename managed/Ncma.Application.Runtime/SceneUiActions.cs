@@ -50,14 +50,15 @@ public sealed class SceneUiActions
         foreach (var route in _routes)
             if (!play.AcceptsUiAction(route.Key, route.Value)) throw new InvalidOperationException("UI routes were not installed before gameplay startup.");
     }
-    internal GameplayUiAction Map(UiRuntime runtime, UiAction action)
+    public GameplayUiAction Map(UiRuntime runtime, UiAction action)
     {
+        if (action.Stamp != runtime.Stamp) throw new ArgumentException("Stale UI proposal.");
         var element = runtime.Element(action.Element);
         if (element.Action != action.Action || !_routes.TryGetValue(action.Action, out var kind))
             throw new ArgumentException("Foreign UI element/action.");
         bool supported = element.Kind switch {
             UiKind.Button => kind == GameplayUiActionKind.Activate && action.Kind is UiInputKind.PointerUp or UiInputKind.Activate,
-            UiKind.Slider => kind == GameplayUiActionKind.ValueChanged && action.Kind is UiInputKind.PointerDown or UiInputKind.PointerMove,
+            UiKind.Slider => kind == GameplayUiActionKind.ValueChanged && action.Kind is UiInputKind.PointerDown or UiInputKind.PointerMove or UiInputKind.Left or UiInputKind.Right,
             UiKind.TextInput => kind == GameplayUiActionKind.TextChanged && action.Kind is UiInputKind.Text or UiInputKind.Backspace,
             _ => false
         };

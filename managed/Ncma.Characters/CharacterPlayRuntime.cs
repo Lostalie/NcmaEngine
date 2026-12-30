@@ -20,6 +20,8 @@ public sealed partial class CharacterPlayRuntime : IDisposable, IWorldSystem, IC
     private readonly GraphRootMotionSet _graphRoots;
     private readonly ActionController _actions;
     private readonly ICommittedCombatSink? _combatSink;
+    private readonly IControlledHealthSink? healthSink;
+    private readonly Guid controlled;
     private Domain? _domain;
     private bool _disposed;
     private sealed record Binding(Guid Id, CharacterData? Character, BoxColliderData? Box);
@@ -42,6 +44,17 @@ public sealed partial class CharacterPlayRuntime : IDisposable, IWorldSystem, IC
         try{_graphRoots=new(play.Scene.World,assets,animators,128-_roots.TrackCount,262144-_roots.RetainedKeyCount);try{_actions=new(play.Scene.World,_roots);}catch{_graphRoots.Dispose();throw;}}catch{_roots.Dispose();throw;}
         _bindings = SceneStartupEntities.EitherByUuid<CharacterData, BoxColliderData>(play.Scene.World)
             .Select(o => new Binding(play.Scene.World.GetUuid(o), play.Scene.World.Has<CharacterData>(o) ? CharacterData.Generated.Read(play.Scene.World, o) : null, play.Scene.World.Has<BoxColliderData>(o) ? play.Scene.World.Get<BoxColliderData>(o) : null)).ToArray();
+        if (play.Services is IControlledHealthSink sink && play.Services.Flow != null)
+        {
+            foreach (var binding in _bindings)
+                if (binding.Character is { Controlled:true } && play.Scene.World.Has<HealthData>(play.Scene.World.FindEntity(binding.Id)))
+                {
+                    controlled = binding.Id;
+                    healthSink = sink;
+                    sink.PublishHealth(play.Scene.World.Get<HealthData>(play.Scene.World.FindEntity(controlled)).Current);
+                    break;
+                }
+        }
         _coordinator = new(play, _bindings.Select(b => b.Id).ToArray(), () => {
             _profileTick=0;_roots.Initialize(play.Scene.World);_graphRoots.Initialize(play.Scene.World);_actions.Initialize(play.Scene.World,play.SessionId);return _domain = new Domain(physics, _bindings);
         },StageCombat);
@@ -66,20 +79,24 @@ public sealed partial class CharacterPlayRuntime : IDisposable, IWorldSystem, IC
     public void FixedUpdate(World world, double delta)
     {
         if (_disposed || world != _play.Scene.World || _domain is null || !Status.SnapshotValid) throw new InvalidOperationException("Stale character domain.");
-        var input = _play.Input; float h = (float)delta;
+        var input = _play.Input;
+        var bindings = _play.Services?.Flow?.Bindings ?? GameBindings.Default;
+        float h = (float)delta;
         _actionMs=_rootMs=_queryMs=_combatMs=0;long preparation=ProfileTime,actionTime=ProfileTime;
-        _actions.BeginStep();_actionMs+=ProfileElapsed(actionTime);
+        _actions.BeginStep();
+        if (healthSink != null) _actions.Hazard(controlled,healthSink.TakePendingDamage());
+        _actionMs+=ProfileElapsed(actionTime);
         for (int i = 0; i < _bindings.Length; ++i)
         {
             var binding = _bindings[i]; if (binding.Character is not { } data) continue;
             var state = _domain.Character(i);
-            V3 direction = data.Controlled && input.Focused ? new((input.Held(68) ? 1 : 0) - (input.Held(65) ? 1 : 0), 0, (input.Held(83) ? 1 : 0) - (input.Held(87) ? 1 : 0)) : V3.Zero;
+            V3 direction = data.Controlled && input.Focused ? new((input.Held(bindings[GameAction.Right]) ? 1 : 0) - (input.Held(bindings[GameAction.Left]) ? 1 : 0), 0, (input.Held(bindings[GameAction.Backward]) ? 1 : 0) - (input.Held(bindings[GameAction.Forward]) ? 1 : 0)) : V3.Zero;
             if(!_actions.Alive(binding.Id))direction=V3.Zero;
             if (direction.LengthSquared() > 1) direction = V3.Normalize(direction);
             float vertical = state.Velocity.Y;
             if (state.Ground == GroundState.Ground && vertical <= state.GroundVelocity.Y) vertical = state.GroundVelocity.Y - 1;
             vertical = MathF.Max(-100, vertical + data.Gravity * h);
-            if (_actions.Alive(binding.Id) && data.Controlled && input.Focused && input.Pressed(32) && state.Ground == GroundState.Ground) vertical = data.JumpSpeed;
+            if (_actions.Alive(binding.Id) && data.Controlled && input.Focused && input.Pressed(bindings[GameAction.Jump]) && state.Ground == GroundState.Ground) vertical = data.JumpSpeed;
             V3 velocity = direction * data.Speed + new V3(0, vertical, 0);
             if (state.Ground == GroundState.Ground) velocity += new V3(state.GroundVelocity.X, 0, state.GroundVelocity.Z);
             var start = world.Get<TransformData>(world.FindEntity(binding.Id)); float turn = 0;
@@ -91,7 +108,7 @@ public sealed partial class CharacterPlayRuntime : IDisposable, IWorldSystem, IC
             }
             if(_roots.Contains(binding.Id)) {
                 actionTime=ProfileTime;
-                bool rootMode=!_actions.Owns(binding.Id)||_actions.Prepare(binding.Id,input,data.Controlled,direction.LengthSquared()>1e-6f,delta);
+                bool rootMode=!_actions.Owns(binding.Id)||_actions.Prepare(binding.Id,input,data.Controlled,direction.LengthSquared()>1e-6f,delta,bindings);
                 _actionMs+=ProfileElapsed(actionTime);long rootTime=ProfileTime;
                 var root=_roots.Prepare(binding.Id,start,delta);_rootMs+=ProfileElapsed(rootTime);
                 // Root motion REPLACES horizontal input and input turn, not an additive second writer.
@@ -115,6 +132,7 @@ public sealed partial class CharacterPlayRuntime : IDisposable, IWorldSystem, IC
         _roots.Commit(world,h);
         _graphRoots.Commit(world);
         _actions.Commit(world);
+        healthSink?.PublishHealth(_actions.Health(controlled).Current);
         if (_combatSink != null && !_actions.Committed.IsEmpty) _combatSink.ObserveCommitted(_actions.Committed);
         _commitMs=ProfileElapsed(start);
         _profileTick=world.Tick;

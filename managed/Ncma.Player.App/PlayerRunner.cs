@@ -33,7 +33,9 @@ public sealed partial class PlayerRunner
         _replay = input;
         try
         {
-            return RunCore(game.Options with { Ticks = 155, MaxRuntimeSeconds = 30 }, null,
+            var budget = game.Flow == null ? game.Options with { Ticks=155,MaxRuntimeSeconds=30 } :
+                game.Options with { Ticks=1800,MaxRuntimeSeconds=150,MemoryCheckpoints=true,PresentationCosts=true };
+            return RunCore(budget, null,
                 Path.Combine(game.Source.Root, "plugins"), false, null, capture, game: game);
         }
         finally { _replay = null; }
@@ -96,6 +98,8 @@ public sealed partial class PlayerRunner
                     phase = "dependencies";
                     checkpoint = "ui";
                     uiPackage = Ncma.Ui.Rendering.RuntimeUiPackage.Open(project.Root, project.Configuration.ProjectId, uiSelection);
+                    if (game?.Content.Levels is { } levels && uiPackage.HasFonts != levels[game.Content.Entry].Fonts)
+                        throw new InvalidDataException("game_ui_fonts");
                     if (game is not null) uiActions = GameLaunch.Actions(uiPackage.Capture());
                     Ncma.Ui.Rendering.SceneUiPresentation.Validate(uiPackage, uiActions is not null);
                     uiActions?.Validate(uiPackage.Capture());
@@ -110,11 +114,14 @@ public sealed partial class PlayerRunner
                     shaderFiles = RuntimeShaderFileSet.ForHost(AppContext.BaseDirectory,project.Root,project.Configuration.ShaderPackages);
                     if (uiPackage is not null && shaderFiles is not null) _ = shaderFiles.Get(ShaderProfile.Flat2D,false,false);
                     Ncma.Rendering.Scene.SceneEnvironmentPreflight.RequireShaderClosure(shaderFiles,startup);
-                    if(Ncma.Scene.Rendering.SceneShadowState.Read(startup)?.Quality==Ncma.Assets.SceneShadowQuality.High&&Ncma.Rendering.Scene.ScenePostProcessPreflight.HasGeometry(startup))
+                    if(game?.Content is { Levels: not null, Shadows: not null } ||
+                       Ncma.Scene.Rendering.SceneShadowState.Read(startup)?.Quality==Ncma.Assets.SceneShadowQuality.High&&Ncma.Rendering.Scene.ScenePostProcessPreflight.HasGeometry(startup))
                         shadowLibrary=RuntimeShadowLibrary.ForHost(AppContext.BaseDirectory,project.Root,project.Configuration.ShadowLibrary);
-                    if(Ncma.Rendering.Scene.ScenePostProcessPreflight.HasSettings(startup)&&Ncma.Rendering.Scene.ScenePostProcessPreflight.HasGeometry(startup)) {
+                    if(game?.Content is { Levels: not null, Post: not null } ||
+                       Ncma.Rendering.Scene.ScenePostProcessPreflight.HasSettings(startup)&&Ncma.Rendering.Scene.ScenePostProcessPreflight.HasGeometry(startup)) {
                         postLibrary=RuntimePostProcessLibrary.ForHost(AppContext.BaseDirectory,project.Root,project.Configuration.PostProcessLibrary);
-                        Ncma.Rendering.Scene.ScenePostProcessPreflight.ValidateFiles(startup,postLibrary);
+                        if (Ncma.Rendering.Scene.ScenePostProcessPreflight.HasSettings(startup))
+                            Ncma.Rendering.Scene.ScenePostProcessPreflight.ValidateFiles(startup,postLibrary);
                     }
                 }
                 phase = "dependencies";
@@ -153,7 +160,7 @@ public sealed partial class PlayerRunner
                 checkpoint = "physics";
                 physics = game is null ? new(plugins, project.Configuration.PhysicsEnabled, characterSupport:hasPhysics) :
                     new(plugins, (game.Content.Box2D ? PhysicsSolvers.Box2D : PhysicsSolvers.None) |
-                        (game.Content.Jolt ? PhysicsSolvers.Jolt : PhysicsSolvers.None), characterSupport:hasPhysics);
+                        (game.Content.Jolt ? PhysicsSolvers.Jolt : PhysicsSolvers.None), characterSupport:hasPhysics || game.RequiresCharacterPhysics);
                 if (physics.Inspect() is { Enabled: true } inspected) modules = [new("ncma.physics", inspected.AbiMajor, inspected.AbiMinor, (ulong)inspected.Capabilities)];
                 if (!options.Headless)
                 {
@@ -190,6 +197,8 @@ public sealed partial class PlayerRunner
                 }
                 checkpoint = "bind";
                 if (presentation is not null) presentation.BindScene(play, renderAssets!, project.Configuration.SceneCamera,sceneRuntime?.Characters,sceneRuntime?.Animators);
+                game?.Flow?.Enable(play.SessionId);
+                game?.Services.Activate();
                 CheckRun();memory?.Observe(MemoryCheckpoint.RuntimeReady);
                 if(presentation is not null)presentation.ObserveResourceMemory(RendererMemoryCheckpoint.RuntimeReady);else resourceMemory?.Observe(RendererMemoryCheckpoint.RuntimeReady,null);
                 checkpoint = "running";
@@ -217,12 +226,14 @@ public sealed partial class PlayerRunner
                         var state = presentation.PollForVerification();
                         if (state.CloseRequested != 0) throw new InvalidOperationException("game_probe_closed");
                         if (!_replay(play, presentation, state)) frameCapture = null;
+                        if (EndReplay) { EndReplay = false; loopOutcome=LoopCostOutcome.Stopped; break; }
                     }
                     else
 #endif
                     if (presentation is not null && !presentation.Pump(play)) { reason = "window_closed"; loopOutcome=LoopCostOutcome.Stopped; break; }
                     if (game is not null)
-                        game.Services.Control(play, presentation!.PauseKey, presentation.Suspended, presentation.MuteKey);
+                        game.Services.Control(play, presentation!.PauseKey,
+                            presentation.Suspended || game.Flow?.Retiring == true, presentation.MuteKey);
                     loopCosts?.Phase(LoopCostPhase.Input);
                     trustedInput?.Invoke(play, play.Tick + 1);CheckRun();
                     loopCosts?.Phase(LoopCostPhase.Simulation);
@@ -233,7 +244,11 @@ public sealed partial class PlayerRunner
                     else
                     {
                         double now = clock.Elapsed.TotalSeconds;
-                        status = play.AdvanceFrame(now - previous); previous = now;
+                        double frameDelta = now - previous;
+#if !NCMA_SHIPPING
+                        if (_replay != null && game?.Flow != null) frameDelta = options.FixedDelta;
+#endif
+                        status = play.AdvanceFrame(frameDelta); previous = now;
                         if (options.SimulationCosts) simulationCosts=sceneRuntime?.ReadSimulationCosts();
                         loopCosts?.Phase(LoopCostPhase.Presentation);
                         try{presentation!.Present(play,frameCapture);}
@@ -257,6 +272,11 @@ public sealed partial class PlayerRunner
                     if (status.State == PlayState.Faulted) { exit = 5; reason = "gameplay_fault"; break; }
                     game?.Services.Commit();
                     game?.ObserveFrame(status, presentation!);
+                    if (game?.Flow != null && AdvanceLevel(game, options, postModules, ref play, ref sceneRuntime))
+                    {
+                        status = play.Status;
+                        previous = clock.Elapsed.TotalSeconds;
+                    }
                     if(loopOutcome!=LoopCostOutcome.Recovered)loopOutcome=LoopCostOutcome.Completed;
                     } finally { loopCosts?.End(status?.FrameCount??0,loopOutcome); }
                 }
@@ -292,6 +312,8 @@ public sealed partial class PlayerRunner
         finally
         {
             try {
+            game?.Flow?.Close();
+            closingServices = game?.Services;
             dx11DebugLayerEnabled = presentation?.Dx11DebugLayerEnabled;
             costs=presentation?.LastPresentationCosts;
             output=presentation?.CaptureOutput();
@@ -312,11 +334,17 @@ public sealed partial class PlayerRunner
             status?.SessionId ?? Guid.Empty, status?.WorldId ?? Guid.Empty, options.Ticks, status?.Tick ?? 0, options.FixedDelta,
             status?.State ?? PlayState.Stopped, exit, reason, fault, errors.ToArray(), null, digest, count,
             clock.Elapsed.TotalSeconds, modules, rendered, validationErrors, validationWarnings) { PresentationCosts=costs, SimulationCosts=simulationCosts, LoopCosts=loopCosts?.Capture(), FrameRateLimit=options.FrameRateLimit, PresentationStages=stages?.Capture(), Output=output, MemoryCheckpoints=memory?.Capture(), ResourceMemory=resourceMemory?.Capture() };
-        if (game is not null) report = report with { Game = new(game.Content.Identity.PlanHash,
-            game.Services.CuesPlayed, game.Services.CuesDropped, game.Services.SavesCommitted,
-            game.Modules, game.Native, game.Types, game.AllowedSolvers, game.ActiveSolvers, game.Services.Plane?.Steps ?? 0,
-            game.Services.Plane?.Bodies ?? 0, game.Services.LandedHits, game.Cadence(), gameFailure, gameSite)
+        var route = game?.Route(status, rendered);
+        if (game is not null) report = report with { Tick = report.Tick + game.PriorTicks, Game = new(game.Content.Identity.PlanHash,
+            game.PriorCues + game.Services.CuesPlayed, game.PriorDrops + game.Services.CuesDropped, game.PriorSaves + game.Services.SavesCommitted,
+            game.Modules, game.Native, game.Types, game.AllowedSolvers, game.ActiveSolvers, game.PriorSteps + (game.Services.Plane?.Steps ?? 0),
+            game.Services.Plane?.Bodies ?? 0, game.PriorHits + game.Services.LandedHits, game.Cadence(), gameFailure, gameSite)
         {
+            Route = route,
+            ImpactRequests = game.PriorImpacts + game.Services.ImpactRequests,
+            AudioUnavailable = game.PriorUnavailable + game.Services.Unavailable,
+            EffectsPlayed = game.PriorEffects + game.Services.EffectsPlayed,
+            InterfacePlayed = game.PriorInterface + game.Services.InterfacePlayed,
             Dx11DebugLayerEnabled = dx11DebugLayerEnabled,
             NativeFailureCode = LastNativeFailureDiagnostic?.NativeCode is int code ? $"0x{unchecked((uint)code):X8}" : null
         } };

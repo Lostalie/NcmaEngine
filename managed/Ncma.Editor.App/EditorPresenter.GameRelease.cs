@@ -10,6 +10,8 @@ internal sealed unsafe partial class EditorPresenter
     private string _packFeed = "";
     private GameBuildOperation? _buildingGame;
     private GameInstallReview? _installReview;
+    private GamePreviewReview? _levelReview;
+    private Task<ExportLaunch>? _trialGame;
     private ExportRecovery? _gameRecovery;
     private ExportReceipt? _gameResult;
     private GamePluginEvidence? _gameEvidence;
@@ -18,7 +20,7 @@ internal sealed unsafe partial class EditorPresenter
     private Task<GameArchive>? _zipping;
     private GameArchive? _archive;
     private string _releaseNote = "";
-    private bool GameBusy => _buildingGame != null || _publishingGame != null || _zipping != null;
+    private bool GameBusy => _trialGame != null || _buildingGame != null || _publishingGame != null || _zipping != null;
 
     private void StopGameExport()
     {
@@ -40,6 +42,7 @@ internal sealed unsafe partial class EditorPresenter
     {
         if (GameBusy) throw new InvalidOperationException("export_busy");
         _installReview = null;
+        _levelReview = null;
         _gameRecovery = null;
         _gameResult = null;
         _archive = null;
@@ -50,11 +53,17 @@ internal sealed unsafe partial class EditorPresenter
     {
         if (!GameBusy) return;
         if (_buildingGame?.Result.IsCompleted == false || _publishingGame?.IsCompleted == false ||
-            _zipping?.IsCompleted == false) return;
+            _trialGame?.IsCompleted == false || _zipping?.IsCompleted == false) return;
         try
         {
             _releaseNote = "";
-            if (_zipping is not null) _archive = _zipping.GetAwaiter().GetResult();
+            if (_trialGame != null)
+            {
+                var play = _trialGame.GetAwaiter().GetResult();
+                _releaseNote = play.Passed ? $"试跑结束 · {play.Ticks} 步 / {play.Frames} 帧 · 编辑文档未写回" :
+                    "试跑结束 · " + play.Reason;
+            }
+            else if (_zipping is not null) _archive = _zipping.GetAwaiter().GetResult();
             else
             {
                 _gameResult = (_publishingGame ?? _buildingGame!.Result).GetAwaiter().GetResult();
@@ -71,6 +80,7 @@ internal sealed unsafe partial class EditorPresenter
         }
         finally
         {
+            _trialGame = null;
             _buildingGame = null;
             _publishingGame = null;
             _zipping = null;
@@ -84,10 +94,11 @@ internal sealed unsafe partial class EditorPresenter
     {
         "prepare" => _export?.DependenciesReview,
         "compile" => _buildingGame?.Waiting,
-        "review" or "zip" => _gameResult,
+        "review" or "zip" or "levels" => _gameResult,
+        "trial" => _levelReview,
         "launch" => _installReview,
         "restore" => _gameRecovery,
-        "cancel" => (object?)_buildingGame ?? (object?)_publishingGame ?? _zipping,
+        "cancel" => (object?)_trialGame ?? (object?)_buildingGame ?? (object?)_publishingGame ?? _zipping,
         _ => _exportOptions
     };
 
@@ -96,7 +107,7 @@ internal sealed unsafe partial class EditorPresenter
         if (captured == null || !ReferenceEquals(captured, GameIntent(name))) return;
         if (GameBusy && name is not ("compile" or "cancel")) return;
         var service = _export!;
-        if (_authoring != null && name is "tools" or "prepare" or "compile" or "review" or "launch" or "restore")
+        if (_authoring != null && name is "tools" or "prepare" or "compile" or "review" or "launch" or "restore" or "levels" or "trial")
             RequireSaved();
         switch (name)
         {
@@ -120,7 +131,17 @@ internal sealed unsafe partial class EditorPresenter
                 StopGameExport();
                 _releaseNote = "已请求取消，正在等待当前任务退出。";
                 break;
+            case "levels":
+                _installReview = null;
+                _levelReview = service.ReviewLevels((ExportReceipt)captured);
+                break;
+            case "trial":
+                _gameCancel = new();
+                _trialGame = service.PlayLevels((GamePreviewReview)captured, _gameCancel.Token);
+                _levelReview = null;
+                break;
             case "review":
+                _levelReview = null;
                 _installReview = service.ReviewInstall((ExportReceipt)captured);
                 break;
             case "launch":
@@ -161,7 +182,8 @@ internal sealed unsafe partial class EditorPresenter
                 "cook" => "正在烘焙场景和资源…",
                 "publish" => "正在构建 Windows 游戏包…",
                 "verify" => "正在核验文件与依赖…",
-                _ => _zipping != null ? "正在压缩并解压复验…" :
+                _ => _trialGame != null ? "关卡试跑中 · 在游戏窗口中操作，关闭窗口后返回编辑。" :
+                    _zipping != null ? "正在压缩并解压复验…" :
                     _publishingGame != null ? "正在核对并切换，请等待游戏窗口正常关闭…" : "正在核验工具链…"
             }, Visual.Heading);
             if (_buildingGame?.Waiting is { } ready)
@@ -193,6 +215,16 @@ internal sealed unsafe partial class EditorPresenter
             if (product.Step == ExportStep.Staged)
             {
                 Note(ref label, "构建仅生成候选包，尚未切换。");
+                if (!_export!.Profiles[_exportProfile].Levels.IsEmpty)
+                {
+                    Command(31, "审阅关卡试跑", "levels");
+                    if (_levelReview != null)
+                    {
+                        Note(ref label, "试跑执行此包的游戏脚本，使用独立进度和设置。关闭游戏后原场景与选择保持不变。", Visual.Warning);
+                        Note(ref label, "试跑摘要   " + _levelReview.Approval);
+                        Command(32, "确认试跑候选包 · 60 秒内有效", "trial", primary:true);
+                    }
+                }
                 Command(13, "审阅切换与启动验证", "review");
                 if (_installReview is not null)
                 {

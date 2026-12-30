@@ -6,6 +6,7 @@ namespace Ncma.Export;
 
 public sealed record ExportOptions(string ProfileId, string OutputDirectory, string? StartupScene = null,
     string? DisplayName = null, string? RuntimeMode = null);
+public sealed record ExportLevelView(string Id, Guid? Camera, Guid? UiDocument);
 public sealed record ExportInput(string File, long Length, string Sha256);
 public sealed record PreviousGame(string Identity, long Size, ImmutableArray<string> Modules, string DirectoryIdentity);
 public sealed record ExportModule(string PluginId, string Id, string BuildUnit, int? NativeAbi)
@@ -17,7 +18,8 @@ public sealed record ExportPlugin(string Id, string Version, string ManifestSha2
 // Cold, immutable plan. Never an authorization; neither a command line nor a live scene.
 public sealed class ExportPlan
 {
-    public const string Recipe = "ncma.windows.dx11.v1";
+    public const string Recipe = "ncma.windows.dx11.v2";
+    public ImmutableArray<ExportLevelView> LevelViews { get; }
     public string SourceRoot { get; }
     public string SourceRevision { get; }
     public ExportOptions Options { get; }
@@ -50,8 +52,10 @@ public sealed class ExportPlan
     private static string Digest(object value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
 
     internal ExportPlan(string root, string revision, PluginAnalysis analysis, ExportOptions options,
-        ImmutableArray<ExportInput> inputs, string parentIdentity, PreviousGame? previous, bool deferredScripts, IEnumerable<string> problems)
+        ImmutableArray<ExportInput> inputs, string parentIdentity, PreviousGame? previous, bool deferredScripts, IEnumerable<string> problems,
+        ImmutableArray<ExportLevelView> levelViews)
     {
+        LevelViews = levelViews;
         SourceRoot = root;
         SourceRevision = revision;
         Previous = previous;
@@ -77,6 +81,8 @@ public sealed class ExportPlan
             if (runtime is not ("FrameworkDependent" or "SelfContained")) throw new ArgumentException("export_runtime_mode");
             p = p with { RuntimeMode = new(runtime, ValueOrigin.Review) };
         }
+        if (!LevelViews.Select(l => l.Id).SequenceEqual(p.Levels.Select(l => l.Id)))
+            throw new InvalidDataException("export_level_views");
         Profile = p;
         ScriptRoot = analysis.Project.ScriptRoot.Value;
         RequiresScriptCompilation = deferredScripts;
@@ -106,7 +112,7 @@ public sealed class ExportPlan
         EstimatedBytes = previous?.Size ?? inputs.Where(i => p.Scenes.Value.Contains(i.File) || p.DynamicAssets.Value.Contains(i.File)
             || p.AssetRoots.Value.Any(r => i.File.StartsWith(r + "/", StringComparison.Ordinal))).Sum(i => i.Length);
         InputHash = Digest(inputs);
-        RecipeHash = Digest(new { Recipe, Profile, ScriptRoot, RequiresScriptCompilation, Plugins, Modules, Units, ToolUnits, Physics.Box2D, Physics.Jolt, Render.View,
+        RecipeHash = Digest(new { Recipe, Profile, LevelViews, ScriptRoot, RequiresScriptCompilation, Plugins, Modules, Units, ToolUnits, Physics.Box2D, Physics.Jolt, Render.View,
             providers = Closure.Providers.ToArray(), edges = Closure.Edges, fallbacks = Closure.Fallbacks });
         Hash = Digest(new { SourceRoot, SourceRevision, InputHash, RecipeHash, Options, ParentIdentity, Previous, Diagnostics });
     }

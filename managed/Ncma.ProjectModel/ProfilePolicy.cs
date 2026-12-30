@@ -30,7 +30,7 @@ internal static class ProfilePolicy
 {
     internal static BuildPurpose Purpose(Field f, int schema, string id)
     {
-        if (schema == 2)
+        if (schema >= 2)
             return Enum.Parse<BuildPurpose>(f.Need("purpose").OneOf(Enum.GetNames<BuildPurpose>()));
         // The original closed schema has no purpose property. Only its reserved IDs carry a preset.
         return id switch {
@@ -73,7 +73,7 @@ internal static class ProfilePolicy
             !delta.RemovedPlugins.IsEmpty || !delta.AddedPlugins.IsEmpty ||
             !delta.AddedAssets.IsEmpty || !delta.RemovedAssets.IsEmpty ||
             !main.AssetRoots.Value.Order(StringComparer.Ordinal).SequenceEqual(low.AssetRoots.Value.Order(StringComparer.Ordinal)) ||
-            !baseline.Providers.SequenceEqual(target.Providers))
+            !baseline.Providers.SequenceEqual(target.Providers) || !LevelCatalog.Compatible(main.Levels, low.Levels))
             throw new PluginConflict("low_spec_content_mismatch", [low.ProfileId, main.ProfileId]);
     }
 }

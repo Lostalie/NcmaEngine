@@ -47,14 +47,18 @@ internal struct GamePauseTimes
 }
 
 // No alternate project, probing folder or caller-supplied argument parsing in the shipping entry.
-internal sealed class GameLaunch : IDisposable
+internal sealed partial class GameLaunch : IDisposable
 {
     private readonly RuntimeSceneImage[] images;
     private readonly Assembly[] scripts;
     private readonly ComponentRegistry components;
     internal readonly PlayerSource Source;
     internal readonly GameContent Content;
-    internal readonly GameServices Services;
+    internal GameServices Services { get; private set; }
+    internal GameFlowRun? Flow { get; }
+    internal bool Ready => ready;
+    internal bool RequiresCharacterPhysics { get; }
+    internal (RuntimeSceneImage Image, ComponentRegistry Components) Select(int index) => (images[index], components);
     internal readonly PlayerOptions Options;
     internal (RuntimeSceneImage Image, ComponentRegistry Components) Baked => (images[Content.Entry], components);
 
@@ -84,7 +88,7 @@ internal sealed class GameLaunch : IDisposable
         return code;
     }
 
-    internal GameLaunch(string root, ShippingLink linked, string localData)
+    internal GameLaunch(string root, ShippingLink linked, string localData, bool preview = false)
     {
         var seal = GamePayload.Verify(root);
         var inventory = seal.Files.ToDictionary(f => f.Path, StringComparer.Ordinal);
@@ -119,6 +123,7 @@ internal sealed class GameLaunch : IDisposable
             if (image.ObjectCount != info.ObjectCount) throw new InvalidDataException("game_object_count");
             var snapshot = image.CopySnapshot();
             CharacterComponents.RequireComposition(snapshot);
+            if (Content.Levels != null && CharacterComponents.HasPhysics(snapshot)) RequiresCharacterPhysics = true;
             if (CharacterComponents.HasPhysics(snapshot) && !Content.Jolt)
                 throw new InvalidDataException("game_scene_jolt_required");
             if (SceneUiState.Resolve(snapshot, null) is { } ui &&
@@ -132,16 +137,44 @@ internal sealed class GameLaunch : IDisposable
                 if (Ncma.Rendering.Scene.ScenePostProcessPreflight.HasSettings(snapshot) && Content.Post is null)
                     throw new InvalidDataException("game_scene_post");
             }
+            if (Content.Levels is { } catalog)
+            {
+                GameLevel level = catalog[i];
+                if (level.Skin != snapshot.Objects.Any(o => o.Components.Any(c => c.TypeId == SkinnedMeshData.TypeId)) ||
+                    level.Fonts && SceneUiState.Resolve(snapshot, null) == null)
+                    throw new InvalidDataException("game_level_modules");
+                if (display.View == "Flat2D")
+                {
+                    if (SceneUiState.Resolve(snapshot, null) == null || SceneAssetPreparation.References(snapshot).Length != 0 ||
+                        snapshot.Objects.SelectMany(o => o.Components).Any(c =>
+                            c.TypeId.StartsWith("ncma.render.", StringComparison.Ordinal) ||
+                            c.TypeId.StartsWith("ncma.animation.", StringComparison.Ordinal) ||
+                            c.TypeId == "ncma.action.definition"))
+                        throw new InvalidDataException("game_flat_scene");
+                }
+                else
+                {
+                    var cameras = snapshot.Objects.Where(o => o.Components.Any(c => c.TypeId == CameraData.TypeId)).ToArray();
+                    if (!Ncma.Rendering.Scene.ScenePostProcessPreflight.HasGeometry(snapshot) ||
+                        cameras.Length != 1 || cameras[0].Id != level.Camera)
+                        throw new InvalidDataException("game_level_camera");
+                }
+                foreach (var point in level.Checkpoints)
+                    if (!snapshot.Objects.Any(o => o.Id == point.ObjectId && o.Components.Any(c => c.TypeId == "ncma.transform")))
+                        throw new InvalidDataException("game_level_anchor");
+            }
             images[i] = image;
         }
-        var storage = new GameStorage(id, localData);
+        var storage = new GameStorage(id, localData, preview && Content.Levels != null);
         Options = new(null, false, "d3d11", null, 1d / 60, double.PositiveInfinity, storage.Report, false, false)
         {
             FrameRateLimit = display.FrameLimit,
             WindowSize = new((uint)display.Width, (uint)display.Height),
             WindowMode = display.Fullscreen ? Platform.WindowMode.BorderlessPixels : Platform.WindowMode.Windowed
         };
-        Services = new(storage, Content.Resources, (r, limit) => Read(r.File, limit));
+        if (Content.Levels != null) Flow = new(Content, storage);
+        Services = new(storage, Content.Resources, (r, limit) => Read(r.File, limit)) { Level = Flow?.Active };
+        Services.Activate();
     }
 
     // Bounded launch-to-close cadence, not a GPU timer. Includes pacing, pause and minimized spans.
@@ -196,6 +229,12 @@ internal sealed class GameLaunch : IDisposable
         ulong submitted = presentation.TotalSubmittedFrames;
         if (submitted < 3) return;
         using var process = System.Diagnostics.Process.GetCurrentProcess();
+        ReadModules(process);
+        Signal(process, status, submitted);
+    }
+
+    private void ReadModules(System.Diagnostics.Process process)
+    {
         Modules = AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic)
             .Select(a => a.GetName().Name ?? "").Where(n => n.StartsWith("Ncma", StringComparison.Ordinal) || n == "Game.Logic")
             .Order(StringComparer.Ordinal).ToArray();
@@ -203,8 +242,12 @@ internal sealed class GameLaunch : IDisposable
             .Where(m => string.Equals(Path.GetDirectoryName(m.FileName), Path.Combine(Source.Root, "plugins"), StringComparison.OrdinalIgnoreCase))
             .Select(m => m.ModuleName).Order(StringComparer.Ordinal).ToArray();
         Types = components.Describe().Select(c => c.TypeId).Order(StringComparer.Ordinal).ToArray();
+    }
+
+    private void Signal(System.Diagnostics.Process process, PlayStatus status, ulong submitted)
+    {
         var notice = new GameReady(process.Id, process.StartTime.ToFileTimeUtc(), Content.Identity.PlanHash,
-            status.SessionId, status.Tick, submitted, Path.GetFileName(Options.Report));
+            status.SessionId, status.Tick, submitted, Path.GetFileName(Options.Report)) { Run = Flow?.RunId };
         string file = Path.Combine(Path.GetDirectoryName(Options.Report)!, notice.Name);
         using var signal = File.Open(file, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         System.Text.Json.JsonSerializer.Serialize(signal, notice);
@@ -220,11 +263,12 @@ internal sealed class GameLaunch : IDisposable
         foreach (var image in images) _ = catalog.ResolveBindings(image);
     }
 
-    internal PreparedSceneAssetLease Prepare()
+    internal PreparedSceneAssetLease Prepare(int? target = null)
     {
         var refs = images.SelectMany(i => SceneAssetPreparation.References(i.CopySnapshot())).Distinct();
         using var packages = RuntimePackageSet.Prepare(Source.Root, Content.Identity.ProjectId, refs, Content.PackagesHash);
         using var lease = packages.AcquireLease();
+        if (target is int index) return SceneAssetPreparation.FromLease(images[index].CopySnapshot(), lease);
         for (int i = 0; i < images.Length; ++i)
         {
             if (i == Content.Entry) continue;
@@ -233,18 +277,11 @@ internal sealed class GameLaunch : IDisposable
         return SceneAssetPreparation.FromLease(images[Content.Entry].CopySnapshot(), lease);
     }
 
-    internal static SceneUiActions Actions(UiDefinition definition)
-    {
-        var actions = definition.Elements.Where(e => e.Action.Length > 0).Select(e =>
-            new SceneUiAction(e.Action, e.Kind switch
-            {
-                UiKind.Button => GameplayUiActionKind.Activate,
-                UiKind.Slider => GameplayUiActionKind.ValueChanged,
-                UiKind.TextInput => GameplayUiActionKind.TextChanged,
-                _ => throw new InvalidDataException("game_ui_route")
-            })).Distinct().ToArray();
-        return new(actions);
-    }
+    internal static SceneUiActions Actions(UiDefinition definition) => LevelUiRoutes.Describe(definition);
 
-    public void Dispose() => Services.Dispose();
+    public void Dispose()
+    {
+        Flow?.Close();
+        Services.Dispose();
+    }
 }

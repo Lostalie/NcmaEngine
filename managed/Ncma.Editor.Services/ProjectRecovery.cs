@@ -7,7 +7,11 @@ namespace Ncma.Editor.Services;
 
 internal sealed record ProjectSwitch(string Path, string? OldId, string? OldHash, string NewId, string NewHash);
 internal sealed record ProjectJournal(int Version, Guid Id, Guid ProjectId, string Project, string RootId,
-    string Before, string After, ProjectSwitch[] Steps);
+    string Before, string After, ProjectSwitch[] Steps)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LevelProfile { get; init; }
+}
 
 // Recovery is explicit. An untrusted on-disk journal cannot supply absolute
 // paths, change a different tree, or turn an unknown file into a removal.
@@ -26,7 +30,7 @@ public sealed partial class ProjectRecovery
 
     internal static void ValidateName(string project, string path)
     {
-        if (path == project || path is "Scenes/Demo.ncmascene" or PluginProjectSnapshot.Settings or NetworkPackage.Manifest)
+        if (path == project || LevelCopyPath(path) || path is "Scenes/Demo.ncmascene" or PluginProjectSnapshot.Settings or NetworkPackage.Manifest)
             return;
         const string root = "Settings/BuildProfiles/";
         if (!path.StartsWith(root, StringComparison.Ordinal) || !path.EndsWith(".ncexport", StringComparison.Ordinal) ||

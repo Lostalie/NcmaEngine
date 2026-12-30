@@ -27,12 +27,12 @@ internal static unsafe partial class Program
             host.Start();host.PrepareBeforeGameplay(runtimeScene,assets);play.Start(_=>throw new Exception("No behaviour expected"));host.BindScene(play,assets,camera);
             for(int i=0;i<36;i++)play.AdvanceFrame(1d/60);play.Pause();
             byte[] Draw(){byte[]? pixels=null;host.Pump(play);host.Present(play,(p,_,_)=>pixels=p);return pixels??throw new Exception("No Player capture");}
-            var before=Draw();var scene=EnvironmentProductEvidence.Field<SceneRenderSession>(host,"_scene");var animation=scene.Animation;
+            var before=Draw();var scene=EnvironmentProductEvidence.PlayerField<SceneRenderSession>(host,"Scene");var animation=scene.Animation;
             var status=play.Status;var world=runtimeScene.World;
             var stale=host.ReviewGraphicsRecovery();play.Step();Reject(()=>host.RebuildGraphics(stale));
             Pass(play.Tick==status.Tick+1,"stale review cannot reset committed gameplay");status=play.Status;before=Draw();
             var review=host.ReviewGraphicsRecovery();Task.Run(()=>Reject(()=>host.RebuildGraphics(review))).GetAwaiter().GetResult();
-            host.RebuildGraphics(review);Pass(ReferenceEquals(animation,EnvironmentProductEvidence.Field<SceneRenderSession>(host,"_scene").Animation)&&play.Status==status,"exact CPU animation and paused clock retained");
+            host.RebuildGraphics(review);Pass(ReferenceEquals(animation,EnvironmentProductEvidence.PlayerField<SceneRenderSession>(host,"Scene").Animation)&&play.Status==status,"exact CPU animation and paused clock retained");
             var memoryRows=resourceMemory.Capture().Samples;
             Pass(memoryRows.Length==3&&memoryRows.All(s=>s.State==RendererMemoryState.Available)&&memoryRows[0].Ledger!.Generation!=memoryRows[2].Ledger!.Generation,"resource ledger preserves actual renderer replacement");
             Pass(before.SequenceEqual(Draw())&&ReferenceEquals(world,runtimeScene.World),"exact final skinned pixels and original World");Reject(()=>host.RebuildGraphics(review));
@@ -46,7 +46,7 @@ internal static unsafe partial class Program
             Reject(()=>host.RebuildGraphics(host.ReviewGraphicsRecovery(true)));
             var nativeDiagnostic=old.ReadFirstFailure();
             Pass(nativeDiagnostic is {Operation:(uint)GpuFailureOperation.ExplicitAbandon,NativeCode:null,DeviceReason:0}&&host.FirstNativeFailure==nativeDiagnostic,"approved abandonment copied before failed-close retry");
-            Pass(!old.IsClosed&&ReferenceEquals(animation,EnvironmentProductEvidence.Field<SceneAnimationSession>(host,"_retainedAnimation"))&&play.Status==status,"failed retirement retains original device and gameplay");
+            Pass(!old.IsClosed&&ReferenceEquals(animation,EnvironmentProductEvidence.PlayerField<SceneAnimationSession>(host,"RetainedAnimation"))&&play.Status==status,"failed retirement retains original device and gameplay");
             held.Dispose();host.RebuildGraphics(host.ReviewGraphicsRecovery(true));
             Pass(host.FirstNativeFailure==nativeDiagnostic,"first numeric diagnosis survives fresh renderer generation");
             Pass(old.IsClosed&&host.FirstGraphicsFailure==diagnostic&&before.SequenceEqual(Draw()),"fresh retry retains first fault and exact animated image");

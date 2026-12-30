@@ -95,7 +95,7 @@ internal static unsafe partial class Program
                 Pass(Position()==new Vector3(2,0,1),"Player text proposal consumes through fixed step");
                 Input([Pointer(1,58,98),Pointer(0,58,98)],58,98);
                 Pass(Position()==new Vector3(2,.5f,1),"Player slider normalized value");
-                var hud=EnvironmentProductEvidence.Field<SceneUiPresentation>(player,"_ui");
+                var hud=EnvironmentProductEvidence.PlayerField<SceneUiPresentation>(player,"Ui");
                 Pass(hud.Runtime.Widget(text.Id).Text=="A","Player owns runtime widget text");
                 player.Present(play,(pixels,w,h)=>File.WriteAllBytes(Path.Combine(output,"player-interactive.rgba"),pixels));
                 Input([Pointer(1,20,20),Pointer(0,20,20)],delta:0);play.Pause();player.ProcessInput(play,state,[]);play.Step();play.Resume();Input([]);

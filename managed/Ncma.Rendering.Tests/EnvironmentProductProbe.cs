@@ -21,6 +21,8 @@ internal sealed class EnvironmentProductEvidence
         if(oracle is not null){int x=(int)w/2,y=(int)h/2;var position=new Vector3(((x+.5f)/w*2-1)*2*w/h,(1-(y+.5f)/h*2)*2,-4);var expected=oracle.Evaluate(position,Vector3.UnitZ,new(.6f,.25f,.1f),0,.6f,1,strength,rotation);int error=0;for(int c=0;c<3;c++)error=Math.Max(error,Math.Abs(data[(y*(int)w+x)*4+c]-(int)MathF.Round(expected[c]*255)));MaxPixelError=Math.Max(MaxPixelError,error);Check(error<=3,label+" independent pixel "+error);}
         Check(data.Length==checked((int)(w*h*4)),"capture dimensions");Frames.Add(new{label,width=w,height=h,sha256=Convert.ToHexString(SHA256.HashData(data))});
     }
+    internal static object PlayerLevel(object player) => Field<object>(player, "_view");
+    internal static T PlayerField<T>(object player, string name) => Field<T>(PlayerLevel(player), name);
     internal static T Field<T>(object owner,string name)=>(T)(owner.GetType().GetField(name,BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(owner)??throw new Exception("Missing "+name));
     internal static Program.IblImageOracle Oracle(JsonElement request,string name){string path=request.GetProperty(name).GetString()!;byte[] bytes=File.ReadAllBytes(path);return new(EnvironmentPackage.Decode(bytes,Convert.ToHexString(SHA256.HashData(bytes))));}
     internal static string[] NativePaths(string root){

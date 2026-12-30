@@ -31,10 +31,14 @@ if(args.Length==2&&args[0]=="--ai-relocated-product-child") return AiRelocatedPr
 if(args.Length==2&&args[0]=="--workflow-evidence") return WorkflowEvidenceHarness.Run(args[1]);
 if(args.Length==2&&args[0]=="--workflow-native-build") return WorkflowNativeDriver.Run(args[1]);
 if(args.Length==2&&args[0]=="--workflow-sdk-prepare-inputs") return WorkflowSdkInputPreparation.Run(args[1]);
-if (args.Length >= 3 && args[2] is "--windows-game-tests" or "--windows-game-soak" or "--windows-game-refusals" or "--m10-game-tests" or "--m11-game-tests")
+if (args.Length >= 3 && args[2] is "--windows-game-tests" or "--windows-game-soak" or "--windows-game-refusals" or "--m10-game-tests" or "--m11-game-tests" or "--m12-game-tests")
     return WindowsGameTests.Run(args);
 string root = Path.GetFullPath(args[0]);
 string output = Path.GetFullPath(Path.Combine(root,"out/verification/m2/editor-services",Guid.NewGuid().ToString("N"))); Directory.CreateDirectory(output);
+if(args.Length==3&&args[2]=="--m12-samples")
+    return CaseHarness.Run("M12 samples",WindowsGameTests.SampleProjects(root,output,Path.GetFullPath(args[1])));
+if(args.Length==3&&args[2]=="--m12-tests")
+    return CaseHarness.Run("M12 game flow",M12Tests.Cases(output));
 if(args.Length==3&&args[2]=="--m11-host-tests")
     return CaseHarness.Run("M11 DX11 editor", WorkspaceStyleTests.PrefabHostCases(args[1],output));
 if(args.Length==3&&args[2]=="--m11-workspace-tests")

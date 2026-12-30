@@ -25,15 +25,10 @@ internal sealed partial class PlayerPresentation
     private bool _graphicsBusy,_graphicsRejected,_graphicsFailed,_terminalClose;
     private PlayerGraphicsReview? _graphicsReview;
     private long _graphicsReviewTime;
-    private PlaySession? _boundPlay;
-    private IRootMotionPresentation? _rootMotion;
-    private SceneAnimatorRuntime? _animators;
     private RuntimeShaderFileSet? _shaderFiles;
     private RuntimePostProcessLibrary? _postLibrary;
     private PostProcessModules? _postModules;
     private RuntimeShadowLibrary? _shadowLibrary;
-    private RuntimeUiPackage? _uiPackage;
-    private SceneAnimationSession? _retainedAnimation;
     private RenderWindowFault? _firstGraphicsFailure;
     private NativeFailureDiagnostic? _firstNativeFailure;
     private ulong _retiredSubmitted,_retiredErrors,_retiredWarnings;
@@ -61,10 +56,10 @@ internal sealed partial class PlayerPresentation
     }
     private PlayerGraphicsReview GraphicsStamp(Guid token,bool abandon)
     {
-        var play=_boundPlay??throw new InvalidOperationException("No bound Player session.");
-        if(play.State is not (PlayState.Running or PlayState.Paused)||_assets is null)throw new InvalidOperationException("Only healthy bound gameplay permits graphics recovery.");
+        var play=_view.BoundPlay??throw new InvalidOperationException("No bound Player session.");
+        if(play.State is not (PlayState.Running or PlayState.Paused)||_view.Assets is null)throw new InvalidOperationException("Only healthy bound gameplay permits graphics recovery.");
         var frame=_renderer?.ReadFrameState()??default;
-        return new(token,play.Status,play.Scene.Revision,_assets.Assets.Identity,frame.Generation,frame.Frame,abandon);
+        return new(token,play.Status,play.Scene.Revision,_view.Assets.Assets.Identity,frame.Generation,frame.Frame,abandon);
     }
     internal PlayerGraphicsReview ReviewGraphicsRecovery(bool abandonActiveFrame=false)
     {
@@ -81,20 +76,20 @@ internal sealed partial class PlayerPresentation
         if(_terminalClose||_graphicsReview!=review||Stopwatch.GetElapsedTime(_graphicsReviewTime)>TimeSpan.FromSeconds(60)||GraphicsStamp(review.Token,review.AbandonActiveFrame)!=review)
             throw new InvalidOperationException("Stale or unapproved Player graphics recovery.");
         _graphicsReview=null;_graphicsBusy=true;_graphicsRejected=false;_graphicsFailed=true;
-        var play=_boundPlay!;
+        var play=_view.BoundPlay!;
         try {
             ObserveResourceMemory(RendererMemoryCheckpoint.BeforeGraphicsRetirement);
-            _uiInput?.Cancel();play.CancelPresentationInput();_focused=false;Array.Clear(_held);Array.Clear(_pressed);Array.Clear(_released);
+            _view.UiInput?.Cancel();play.CancelPresentationInput();_focused=false;Array.Clear(_held);Array.Clear(_pressed);Array.Clear(_released);
             _windowSurface?.BeginShutdown();
             if(_renderer is {} old){var frame=old.ReadFrameState();if(frame.Active&&!frame.Failed){
                 if(!review.AbandonActiveFrame)throw new InvalidOperationException("Unapproved incomplete frame.");
                 old.AbandonFrameForShutdown(frame.Frame);
             }}
             RememberNativeFailure();
-            if(_retainedAnimation is null&&_scene is {PreparationPhase:ScenePreparationPhase.Ready})_retainedAnimation=_scene.RetainAnimationForRecovery();
-            _scene?.Dispose();_scene=null;
-            _environmentPreflight?.Dispose();_environmentPreflight=null;_pipelineStartup?.Dispose();_pipelineStartup=null;
-            _ui?.RetireGraphics();_cache?.Dispose();_cache=null;
+            if(_view.RetainedAnimation is null&&_view.Scene is {PreparationPhase:ScenePreparationPhase.Ready})_view.RetainedAnimation=_view.Scene.RetainAnimationForRecovery();
+            _view.Scene?.Dispose();_view.Scene=null;
+            _view.EnvironmentPreflight?.Dispose();_view.EnvironmentPreflight=null;_view.PipelineStartup?.Dispose();_view.PipelineStartup=null;
+            _view.Ui?.RetireGraphics();_view.Cache?.Dispose();_view.Cache=null;
             _postRuntime?.Dispose();_postRuntime=null;_highShadows=null;
             _pipeline?.Dispose();_pipeline=null;
             if(_renderer is {} retiring){var stats=retiring.Stats;ObserveResourceMemory(RendererMemoryCheckpoint.BeforeRendererClose);retiring.Dispose();
@@ -108,23 +103,23 @@ internal sealed partial class PlayerPresentation
                 _shaderFiles?.InstallSelection(_renderer,Approved);
                 if(_shadowLibrary is not null)_highShadows=_shadowLibrary.Prepare(_renderer,_shaderFiles!,Approved);
                 if(_postLibrary is not null)_postRuntime=new(_renderer,_shaderFiles!,_postLibrary,_postModules??PostProcessModules.Official(),Approved);
-                _pipeline=new(_renderer);_cache=new(_renderer);
+                _pipeline=new(_renderer);_view.Cache=new(_renderer);
                 var snapshot=play.Scene.CaptureSnapshot();
-                _pipelineStartup=new(_renderer);_pipelineStartup.PreparePost(play.Scene.World,snapshot,_postRuntime);
-                _pipelineStartup.Prepare(play.Scene.World,snapshot,pipelineFactory,_postRuntime,Approved,_highShadows);
-                _environmentPreflight=new(_renderer,_cache);_environmentPreflight.Prepare(play.Scene.World,_assets!,snapshot,Approved);
-                if(_ui is not null)_ui.Prepare(_uiPackage!,_renderer,plugins,new(width,height,1,default),interactive:_uiActions is not null);
-                _scene=new(_renderer,_cache,play.Scene.World);
-                _scene.Prepare(_assets!,snapshot,pipelineFactory:ScenePipelineStartup.Bind(_renderer,play.Scene.World,pipelineFactory,Approved),
-                    poseKernel:_poseKernel,play:play,interpolateTransforms:Ncma.Characters.CharacterComponents.HasPhysics(snapshot),
-                    rootMotion:_rootMotion,animators:_animators,environmentPreparationAllowed:Approved,postProcessing:_postRuntime,
-                    highShadows:_highShadows,retainedAnimation:_retainedAnimation,deferPlayObserver:true);
-                _environmentPreflight.Dispose();_environmentPreflight=null;_pipelineStartup.Dispose();_pipelineStartup=null;
+                _view.PipelineStartup=new(_renderer);_view.PipelineStartup.PreparePost(play.Scene.World,snapshot,_postRuntime);
+                _view.PipelineStartup.Prepare(play.Scene.World,snapshot,pipelineFactory,_postRuntime,Approved,_highShadows);
+                _view.EnvironmentPreflight=new(_renderer,_view.Cache);_view.EnvironmentPreflight.Prepare(play.Scene.World,_view.Assets!,snapshot,Approved);
+                if(_view.Ui is not null)_view.Ui.Prepare(_view.UiPackage!,_renderer,plugins,new(width,height,1,default),interactive:_view.UiActions is not null);
+                _view.Scene=new(_renderer,_view.Cache,play.Scene.World);
+                _view.Scene.Prepare(_view.Assets!,snapshot,pipelineFactory:ScenePipelineStartup.Bind(_renderer,play.Scene.World,pipelineFactory,Approved),
+                    poseKernel:_view.PoseKernel,play:play,interpolateTransforms:Ncma.Characters.CharacterComponents.HasPhysics(snapshot),
+                    rootMotion:_view.RootMotion,animators:_view.Animators,environmentPreparationAllowed:Approved,postProcessing:_postRuntime,
+                    highShadows:_highShadows,retainedAnimation:_view.RetainedAnimation,deferPlayObserver:true);
+                _view.EnvironmentPreflight.Dispose();_view.EnvironmentPreflight=null;_view.PipelineStartup.Dispose();_view.PipelineStartup=null;
                 scope.Validate();
             }
-            if(_graphicsRejected||!ReferenceEquals(play,_boundPlay)||play.Status!=review.Play||play.Scene.Revision!=review.SceneRevision||_assets!.Assets.Identity!=review.Assets)
+            if(_graphicsRejected||!ReferenceEquals(play,_view.BoundPlay)||play.Status!=review.Play||play.Scene.Revision!=review.SceneRevision||_view.Assets!.Assets.Identity!=review.Assets)
                 throw new InvalidOperationException("Player recovery state changed during preparation.");
-            _scene.CompleteDeferredAnimationBinding();_uiInput?.Observe();_graphicsFailed=false;
+            _view.Scene.CompleteDeferredAnimationBinding();_view.UiInput?.Observe();_graphicsFailed=false;
             ObserveResourceMemory(RendererMemoryCheckpoint.AfterGraphicsRebuild);
         }catch(Exception error){RememberNativeFailure(error);throw;}finally{_graphicsBusy=false;}
     }
