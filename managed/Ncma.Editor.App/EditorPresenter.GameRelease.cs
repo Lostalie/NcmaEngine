@@ -6,6 +6,7 @@ namespace Ncma.Editor.App;
 
 internal sealed unsafe partial class EditorPresenter
 {
+    private SolverPackaging _solverPackaging;
     private string _kitPath = Path.Combine(AppContext.BaseDirectory, "tools", "game-sdk");
     private string _packFeed = "";
     private GameBuildOperation? _buildingGame;
@@ -118,8 +119,13 @@ internal sealed unsafe partial class EditorPresenter
                 ClearExport();
                 _exportOptions = _exportOptions! with { };
                 break;
+            case "solver":
+                _solverPackaging = _solverPackaging == SolverPackaging.Shared ? SolverPackaging.SelectedOnly : SolverPackaging.Shared;
+                ClearExport();
+                _exportOptions = _exportOptions! with { };
+                break;
             case "tools":
-                service.ReviewOffline(new(_kitPath, _packFeed == "" ? null : _packFeed));
+                service.ReviewOffline(new(_kitPath, _packFeed == "" ? null : _packFeed, _solverPackaging));
                 break;
             case "prepare":
                 _buildingGame = service.PrepareOffline((GameDependencyReview)captured);
@@ -254,6 +260,8 @@ internal sealed unsafe partial class EditorPresenter
                 var tools = request.Tools;
                 Note(ref label, $".NET SDK {tools.Sdk}   ·   引用包 {tools.Net8}   ·   离线包 {tools.Packages.Length}");
                 Note(ref label, "游戏 SDK    " + tools.KitSha256);
+                Note(ref label, $"物理库  {tools.Solvers.Source ?? "无"}  ·  需要 {tools.Solvers.Requested} / 编译 {tools.Solvers.Binary}");
+                if (tools.Solvers.Reason != null) Note(ref label, "未选求解器仍随共享库入包  " + tools.Solvers.Reason, Visual.Warning);
                 foreach (var pack in tools.Packages) Note(ref label, pack.Path + "   " + pack.Sha256);
                 Note(ref label, "只允许可信 SDK 和本地依赖。在新工作目录生成输入并还原，不执行游戏。", Visual.Warning);
                 Command(21, "批准离线准备 · 60 秒内有效", "prepare");

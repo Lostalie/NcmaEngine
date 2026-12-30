@@ -36,6 +36,7 @@ public sealed class UiRuntime
     public UiViewport PreparedViewport { get { _document.VerifyAccess(); if (!_inputPrepared) throw new InvalidOperationException("Prepare UI layout before input."); return _viewport; } }
     public Guid Focus { get { _document.VerifyAccess(); return _focus; } }
     public Guid Capture { get { _document.VerifyAccess(); return _capture; } }
+    public ulong LayoutPasses { get { _document.VerifyAccess(); return _layout.LayoutPasses; } }
     public ulong PresentationRevision { get { _document.VerifyAccess(); return _presentation; } }
     public int QueuedActions { get { _document.VerifyAccess(); return _actions.Count; } }
     public UiWidgetState Widget(Guid id) { _document.VerifyAccess(); return _state.TryGetValue(id, out var state) ? state : throw new ArgumentException("Stateful widget required."); }

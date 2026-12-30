@@ -55,9 +55,31 @@ internal static class SimulationCostCases
             play.AdvanceFixedStep(); Check(play.LastSimulationCosts is { Kind:SimulationAdvanceKind.FixedStep, SourceFrameCount:0, TickAfter:1, IncludesUpdate:false }, "headless no Update/frame claim");
             Reject(() => play.AdvanceFrame(0));
         }
+        using (var play = new PlaySession(CreateScene("Trace steps"), FrameTimePolicy.Strict)) {
+            play.EnableStepTimeline();
+            play.Start(_ => throw new Exception("No behaviours"));
+            Reject(play.EnableStepTimeline);
+            play.AdvanceFrame(3d / 60);
+            Check(play.FixedStepTimings is [{Attempt:1,Committed:true},{Attempt:2,Committed:true},{Attempt:3,Committed:true}],
+                "catch-up exposes every published step");
+            foreach (var step in play.FixedStepTimings)
+                Check(step.End >= step.Start && step.Setup >= 0 && step.Preflight == null &&
+                    step.Coupled == null && step.Prepare >= 0 && step.Install >= 0,
+                    "comparable monotonic fixed-step clock");
+            play.AdvanceFrame(0);
+            Check(play.FixedStepTimings.IsEmpty, "zero steps cannot replay previous work");
+            play.Pause(); play.Step();
+            Check(play.FixedStepTimings is [{Attempt:4,Committed:true}], "single-step on pause");
+            play.Stop();
+            Check(play.FixedStepTimings.IsEmpty, "stop retires step records");
+        }
         using (var play = new PlaySession(CreateScene("Fault costs"), FrameTimePolicy.Strict)) {
-            play.EnableSimulationCosts(); play.AddSystem(new FailSecondStep()); play.Start(_ => throw new Exception("No behaviours"));
+            play.EnableStepTimeline(); play.AddSystem(new FailSecondStep()); play.Start(_ => throw new Exception("No behaviours"));
             play.AdvanceFrame(3d/60);
+            var attempts = play.FixedStepTimings;
+            Check(attempts is [{Attempt:1,Committed:true},{Attempt:2,Committed:false}] &&
+                attempts[0].End <= attempts[1].Start && attempts[1].End >= attempts[1].Start,
+                "second attempt remains on timeline without credit for uncommitted progress");
             Check(play.State == PlayState.Faulted && play.LastSimulationCosts is { Completed:false, IncludesUpdate:false, TickBefore:0, TickAfter:1, CommittedSteps:1 }, "partial fixed-step fault never enters Update or claims successful whole advance");
         }
         using (var off = Create(false)) using (var on = Create(true)) {

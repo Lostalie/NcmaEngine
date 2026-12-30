@@ -27,6 +27,10 @@ public sealed partial class PlayerRunner
     // script API, game option or externally selectable input source.
     internal delegate bool ReplayInput(PlaySession play, PlayerPresentation player, Ncma.Platform.WindowState state);
     private ReplayInput? _replay;
+    internal ReplayEvidence? ReplayProfile { get; set; }
+    internal string? ProfileFile { get; set; }
+    internal bool PlainReplay { get; set; }
+    private PerformanceRecorder? recorder;
     internal PlayerReport VerifyGame(GameLaunch game, ReplayInput input, Action<byte[], uint, uint> capture)
     {
         if (_runActive || _replay is not null) throw new InvalidOperationException("game_probe_busy");
@@ -35,6 +39,9 @@ public sealed partial class PlayerRunner
         {
             var budget = game.Flow == null ? game.Options with { Ticks=155,MaxRuntimeSeconds=30 } :
                 game.Options with { Ticks=1800,MaxRuntimeSeconds=150,MemoryCheckpoints=true,PresentationCosts=true };
+            if (PlainReplay) budget = budget with { PresentationCosts=false, MemoryCheckpoints=false };
+            if (ProfileFile != null) budget = budget with { ProfileOutput=ProfileFile, SimulationCosts=true,
+                LoopCosts=true, MemoryCheckpoints=true, PresentationCosts=true };
             return RunCore(budget, null,
                 Path.Combine(game.Source.Root, "plugins"), false, null, capture, game: game);
         }
@@ -50,7 +57,18 @@ public sealed partial class PlayerRunner
     {
         ArgumentNullException.ThrowIfNull(options);BeginRun();
         try { return ExecuteCore(options,cancelled,pluginRoot,visible,trustedInput,capture,postModules,pipelineFactory,uiActions,confirmGraphicsRecovery,game); }
-        finally { try{if(_phase==PlayerRunnerPhase.Running)TryShutdown();}finally{_runActive=false;} }
+        finally
+        {
+            try
+            {
+#if !NCMA_SHIPPING
+                recorder?.Dispose();
+                recorder = null;
+#endif
+                if (_phase == PlayerRunnerPhase.Running) TryShutdown();
+            }
+            finally { _runActive=false; }
+        }
     }
     private PlayerReport ExecuteCore(PlayerOptions options,Func<bool>? cancelled,string? pluginRoot,bool visible,
         Action<PlaySession,ulong>? trustedInput,Action<byte[],uint,uint>? capture,Ncma.Rendering.Scene.PostProcessModules? postModules,
@@ -181,6 +199,9 @@ public sealed partial class PlayerRunner
                     advanceMode: options.Headless ? PlayAdvanceMode.FixedSteps : PlayAdvanceMode.Frames) { Services = game?.Services },
                     compose: p =>
                     {
+#if !NCMA_SHIPPING
+                        if (options.ProfileOutput != null) p.EnableStepTimeline();
+#endif
                         if (uiPackage is not null) uiActions?.Install(p);
                         if (game?.Content.Box2D == true)
                         {
@@ -192,6 +213,9 @@ public sealed partial class PlayerRunner
                 if (game is not null)
                 {
                     var solvers = physics.Inspect();
+                    game.BinarySolvers = (uint)solvers.BinarySolvers;
+                    if (game.Content.PhysicsLink is { } link && game.BinarySolvers != link.Solvers)
+                        throw new InvalidDataException("game_solver_mismatch");
                     game.AllowedSolvers = (uint)solvers.AllowedSolvers;
                     game.ActiveSolvers = (uint)solvers.ActiveSolvers;
                 }
@@ -201,10 +225,19 @@ public sealed partial class PlayerRunner
                 game?.Services.Activate();
                 CheckRun();memory?.Observe(MemoryCheckpoint.RuntimeReady);
                 if(presentation is not null)presentation.ObserveResourceMemory(RendererMemoryCheckpoint.RuntimeReady);else resourceMemory?.Observe(RendererMemoryCheckpoint.RuntimeReady,null);
+#if !NCMA_SHIPPING
+                if (options.ProfileOutput != null)
+                    recorder = new(options, project, renderer, presentation, game, ReplayProfile, clock);
+#endif
                 checkpoint = "running";
                 running = true; double previous = clock.Elapsed.TotalSeconds;
                 while (options.Ticks is null || play.Tick < options.Ticks)
                 {
+#if !NCMA_SHIPPING
+                    lastRelease = null;
+                    recorder?.Begin(play, sceneRuntime, game);
+                    bool profiledTransition = false;
+#endif
                     loopCosts?.Begin();
                     var loopOutcome=LoopCostOutcome.Faulted;
                     try {
@@ -240,6 +273,9 @@ public sealed partial class PlayerRunner
                     if (options.Headless) {
                         status = play.AdvanceFixedStep();
                         if (options.SimulationCosts) simulationCosts=sceneRuntime?.ReadSimulationCosts();
+#if !NCMA_SHIPPING
+                        recorder?.Simulated(play, simulationCosts, sceneRuntime, game);
+#endif
                     }
                     else
                     {
@@ -250,6 +286,9 @@ public sealed partial class PlayerRunner
 #endif
                         status = play.AdvanceFrame(frameDelta); previous = now;
                         if (options.SimulationCosts) simulationCosts=sceneRuntime?.ReadSimulationCosts();
+#if !NCMA_SHIPPING
+                        recorder?.Simulated(play, simulationCosts, sceneRuntime, game);
+#endif
                         loopCosts?.Phase(LoopCostPhase.Presentation);
                         try{presentation!.Present(play,frameCapture);}
                         catch when(confirmGraphicsRecovery is not null&&play.State is PlayState.Running or PlayState.Paused){
@@ -270,16 +309,35 @@ public sealed partial class PlayerRunner
                         CheckRun();
                     }
                     if (status.State == PlayState.Faulted) { exit = 5; reason = "gameplay_fault"; break; }
+#if !NCMA_SHIPPING
+                    if (recorder != null) loopCosts!.Phase(LoopCostPhase.Control);
+#endif
                     game?.Services.Commit();
                     game?.ObserveFrame(status, presentation!);
+#if !NCMA_SHIPPING
+                    if (loopOutcome != LoopCostOutcome.Recovered) recorder?.Presented(presentation);
+                    recorder?.Transition();
+#endif
                     if (game?.Flow != null && AdvanceLevel(game, options, postModules, ref play, ref sceneRuntime))
                     {
+#if !NCMA_SHIPPING
+                        profiledTransition = true;
+#endif
                         status = play.Status;
                         previous = clock.Elapsed.TotalSeconds;
                     }
                     if(loopOutcome!=LoopCostOutcome.Recovered)loopOutcome=LoopCostOutcome.Completed;
-                    } finally { loopCosts?.End(status?.FrameCount??0,loopOutcome); }
+                    }
+                    finally
+                    {
+                        loopCosts?.End(status?.FrameCount??0,loopOutcome);
+#if !NCMA_SHIPPING
+                        if (recorder != null && loopCosts?.Last is { } sample)
+                            recorder.Publish(sample, presentation, game, profiledTransition, lastRelease);
+#endif
+                    }
                 }
+                game?.ObserveBeforeClose();
                 status = play.Status; count = play.Scene.World.Count;
                 digest = Convert.ToHexString(SHA256.HashData(play.Scene.CaptureCheckpoint().CopyBytes()));
                 if (presentation is not null)
@@ -312,6 +370,9 @@ public sealed partial class PlayerRunner
         finally
         {
             try {
+#if !NCMA_SHIPPING
+            recorder?.Closing(presentation, game);
+#endif
             game?.Flow?.Close();
             closingServices = game?.Services;
             dx11DebugLayerEnabled = presentation?.Dx11DebugLayerEnabled;
@@ -341,6 +402,8 @@ public sealed partial class PlayerRunner
             game.Services.Plane?.Bodies ?? 0, game.PriorHits + game.Services.LandedHits, game.Cadence(), gameFailure, gameSite)
         {
             Route = route,
+            BinarySolvers = game.BinarySolvers, Payload = game.PayloadIdentity,
+            ClosingNative = game.ClosingNative, ClosingManaged = game.ClosingManaged,
             ImpactRequests = game.PriorImpacts + game.Services.ImpactRequests,
             AudioUnavailable = game.PriorUnavailable + game.Services.Unavailable,
             EffectsPlayed = game.PriorEffects + game.Services.EffectsPlayed,
@@ -348,6 +411,22 @@ public sealed partial class PlayerRunner
             Dx11DebugLayerEnabled = dx11DebugLayerEnabled,
             NativeFailureCode = LastNativeFailureDiagnostic?.NativeCode is int code ? $"0x{unchecked((uint)code):X8}" : null
         } };
+#if !NCMA_SHIPPING
+        if (recorder != null)
+        {
+            try
+            {
+                var end = recorder.Finish(report.ExitCode, report.Tick, rendered, digest, errors.Count == 0);
+                if (end.Produced != end.Written && report.ExitCode == 0)
+                    report = report with { ExitCode = 9, Reason = "profile_incomplete" };
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                report = report with { ExitCode = report.ExitCode == 0 ? 9 : report.ExitCode,
+                    Reason = report.ExitCode == 0 ? "profile_write_failed" : report.Reason, ReportError = "profile_write_failed" };
+            }
+        }
+#endif
         try { PlayerReports.Write(options.Report, report); }
         catch { report = report with { ReportError = "report_write_failed", ExitCode = exit == 0 ? 9 : exit,
             Reason = exit == 0 ? "report_write_failed" : reason }; }

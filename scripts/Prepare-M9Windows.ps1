@@ -121,6 +121,14 @@ if ($Stage -eq 'Assets') {
         Copy-Input "$root\managed\Ncma.Asset.ImportWorker\bin\$Configuration\net8.0\$name" "tools\import-worker\$name"
     }
     Copy-Input "$native\NcmaImportKernel.dll" 'tools\import-worker\NcmaImportKernel.dll'
+    $configCache = Get-Content -LiteralPath (Checked "$native\CMakeCache.txt") -Raw
+    if ($configCache -match '(?m)^NCMA_BUILD_SOLVER_VARIANTS:BOOL=(ON|YES|TRUE|1)\s*$') {
+        foreach ($solver in 'box2d','Jolt') {
+            foreach ($name in 'NcmaPhysics.dll','solver.json') {
+                Copy-Input "$native\m2\solvers\$solver\$name" "solvers\$solver\$name"
+            }
+        }
+    }
     foreach ($name in 'eigen','glfw','box2d','JoltPhysics') {
         foreach ($file in Get-ChildItem -LiteralPath (Checked "$root\engine\sdk\$name") -File) {
             if ($file.Name -match '^(LICENSE|COPYING)') {

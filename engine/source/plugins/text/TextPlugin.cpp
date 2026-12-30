@@ -16,8 +16,31 @@
 using Microsoft::WRL::ComPtr;
 namespace {
 const auto owner=std::this_thread::get_id();uint64_t context=0,resident=0;bool comOwned=false;
-ComPtr<IDWriteFactory5> factory;ComPtr<IDWriteInMemoryFontFileLoader> loader;ComPtr<ID2D1Factory> d2d;ComPtr<IWICImagingFactory> wic;
-struct Font {ComPtr<IDWriteFontCollection1> collection;ComPtr<IDWriteFontFace> face;ComPtr<IDWriteFontFallback> fallback;std::wstring name;uint32_t bytes=0;uint64_t pins=0;};
+ComPtr<IDWriteFactory5> factory;ComPtr<ID2D1Factory> d2d;ComPtr<IWICImagingFactory> wic;
+struct Font {
+    // The system loader retains each in-memory file, including rejected inputs.
+    // One registration per live font bounds that storage across scene changes.
+    ComPtr<IDWriteInMemoryFontFileLoader> loader;
+    ComPtr<IDWriteFontCollection1> collection;
+    ComPtr<IDWriteFontFace> face;
+    ComPtr<IDWriteFontFallback> fallback;
+    std::wstring name;
+    uint32_t bytes=0;
+    uint64_t pins=0;
+
+    HRESULT Close() noexcept {
+        fallback.Reset();
+        face.Reset();
+        collection.Reset();
+        if(!loader) return S_OK;
+        const HRESULT result=factory->UnregisterFontFileLoader(loader.Get());
+        if(SUCCEEDED(result)) loader.Reset();
+        return result;
+    }
+
+    // A partially constructed collection never reaches the public handle table.
+    ~Font() { (void)Close(); }
+};
 struct Run {uint64_t font=0;std::vector<uint8_t> rgba;NcmaTextMetricsV1 metrics{};};
 // Validate the SHAPED glyph runs, not each Unicode scalar independently: shaping can compose
 // combining marks or ligatures even when an individual scalar has no standalone glyph.
@@ -44,19 +67,23 @@ uint32_t NCMA_CALL Initialize(const uint8_t* input,uint32_t count,uint64_t* outp
         const uint64_t identity=NcmaPlugin::NewWindowsHandle();
         const HRESULT initialized=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);if(FAILED(initialized)&&initialized!=RPC_E_CHANGED_MODE)Check(initialized);comOwned=SUCCEEDED(initialized);
         try{Check(DWriteCreateFactory(DWRITE_FACTORY_TYPE_ISOLATED,__uuidof(IDWriteFactory5),reinterpret_cast<IUnknown**>(factory.GetAddressOf())));
-            Check(factory->CreateInMemoryFontFileLoader(&loader));Check(factory->RegisterFontFileLoader(loader.Get()));Check(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED,d2d.GetAddressOf()));
+            Check(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED,d2d.GetAddressOf()));
             Check(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&wic)));context=identity;*output=context;return NCMA_OK;
-        }catch(...){if(factory&&loader)(void)factory->UnregisterFontFileLoader(loader.Get());wic.Reset();d2d.Reset();loader.Reset();factory.Reset();if(comOwned)CoUninitialize();comOwned=false;throw;}});
+        }catch(...){wic.Reset();d2d.Reset();factory.Reset();if(comOwned)CoUninitialize();comOwned=false;throw;}});
 }
 uint32_t NCMA_CALL Shutdown(uint64_t handle,NcmaErrorV1* error) noexcept {return NcmaPlugin::Guard(error,[&]()->uint32_t{auto result=Validate(handle,error);if(result)return result;if(!fonts.empty()||!runs.empty())return NcmaPlugin::Error(error,NCMA_BUSY);
-    Check(factory->UnregisterFontFileLoader(loader.Get()));wic.Reset();d2d.Reset();loader.Reset();factory.Reset();if(comOwned)CoUninitialize();comOwned=false;context=0;return NCMA_OK;});}
+    wic.Reset();d2d.Reset();factory.Reset();if(comOwned)CoUninitialize();comOwned=false;context=0;return NCMA_OK;});}
 uint32_t NCMA_CALL Status(uint64_t handle,NcmaModuleStatusV1* output,NcmaErrorV1* error) noexcept {return NcmaPlugin::Guard(error,[&]()->uint32_t{auto result=Validate(handle,error);if(result)return result;if(!output)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);*output={sizeof(*output),1,fonts.size()+runs.size(),0,0};return NCMA_OK;});}
 uint32_t NCMA_CALL CreateFont(uint64_t handle,const uint8_t* bytes,uint32_t count,uint64_t* output,NcmaErrorV1* error) noexcept {
     return NcmaPlugin::Guard(error,[&]()->uint32_t{auto result=Validate(handle,error);if(result)return result;
         if(!bytes||!output||count<12||count>32u*1024*1024||fonts.size()>=4||resident+count>64ull*1024*1024)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
         auto font=std::make_unique<Font>();ComPtr<IDWriteFontFile> file;ComPtr<IDWriteFontSetBuilder1> builder;ComPtr<IDWriteFontSet> set;
-        // null owner makes the system loader copy the bounded font bytes.
-        Check(loader->CreateInMemoryFontFileReference(factory.Get(),bytes,count,nullptr,&file));Check(factory->CreateFontSetBuilder(&builder));Check(builder->AddFontFile(file.Get()));Check(builder->CreateFontSet(&set));Check(factory->CreateFontCollectionFromFontSet(set.Get(),&font->collection));
+        ComPtr<IDWriteInMemoryFontFileLoader> loader;
+        Check(factory->CreateInMemoryFontFileLoader(&loader));
+        Check(factory->RegisterFontFileLoader(loader.Get()));
+        font->loader=std::move(loader);
+        // The input is pinned only during this call. DirectWrite owns its copy.
+        Check(font->loader->CreateInMemoryFontFileReference(factory.Get(),bytes,count,nullptr,&file));Check(factory->CreateFontSetBuilder(&builder));Check(builder->AddFontFile(file.Get()));Check(builder->CreateFontSet(&set));Check(factory->CreateFontCollectionFromFontSet(set.Get(),&font->collection));
         if(!font->collection->GetFontFamilyCount())return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT,"Empty font collection.");
         ComPtr<IDWriteFontFamily> family;ComPtr<IDWriteLocalizedStrings> names;ComPtr<IDWriteFont> face;
         Check(font->collection->GetFontFamily(0,&family));Check(family->GetFamilyNames(&names));UINT32 length=0;Check(names->GetStringLength(0,&length));if(length>1024)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
@@ -70,7 +97,9 @@ uint32_t NCMA_CALL Prepare(uint64_t handle,const NcmaTextRequestV1* input,uint64
     return NcmaPlugin::Guard(error,[&]()->uint32_t{auto result=Validate(handle,error);if(result)return result;
         if(!input||!output||!metrics||input->struct_size!=sizeof(*input)||!input->text||input->text_bytes>65536||!fonts.contains(input->font)||runs.size()>=128||input->wrap>1||input->right_to_left>1)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
         const auto d=*input;if(!std::isfinite(d.size)||d.size<1||d.size>512||!std::isfinite(d.width)||d.width<=0||d.width>4096||!std::isfinite(d.height)||d.height<=0||d.height>4096||!std::isfinite(d.scale)||d.scale<.25f||d.scale>8||d.width*d.scale>4096||d.height*d.scale>4096)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
-        auto& font=*fonts.at(d.font);int count=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,reinterpret_cast<const char*>(d.text),static_cast<int>(d.text_bytes),nullptr,0);
+        auto& font=*fonts.at(d.font);
+        if(!font.collection) return NcmaPlugin::Error(error,NCMA_BUSY,"Retry font release.");
+        int count=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,reinterpret_cast<const char*>(d.text),static_cast<int>(d.text_bytes),nullptr,0);
         if(count<=0||count>16384)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT,"Text Unicode/length.");std::wstring text(static_cast<size_t>(count),L'\0');
         if(MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,reinterpret_cast<const char*>(d.text),static_cast<int>(d.text_bytes),text.data(),count)!=count)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
         std::vector<UINT32> points;for(size_t i=0;i<text.size();i++){UINT32 p=text[i];if(p>=0xd800&&p<=0xdbff){if(i+1==text.size()||text[i+1]<0xdc00||text[i+1]>0xdfff)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);p=0x10000+((p-0xd800)<<10)+(text[++i]-0xdc00);}if(p!=9&&p!=10&&p!=13&&p!=0x200d&&p!=0x200c&&!(p>=0x202a&&p<=0x202e)&&!(p>=0x2066&&p<=0x2069))points.push_back(p);}
@@ -94,7 +123,14 @@ uint32_t NCMA_CALL Copy(uint64_t handle,uint64_t key,uint8_t* output,uint32_t ca
     if(!output||capacity<bytes.size()){NcmaPlugin::Error(error,NCMA_BUFFER_TOO_SMALL);error->required_bytes=static_cast<uint32_t>(bytes.size());return NCMA_BUFFER_TOO_SMALL;}std::memcpy(output,bytes.data(),bytes.size());return NCMA_OK;});}
 uint32_t NCMA_CALL Release(uint64_t handle,uint64_t key,NcmaErrorV1* error) noexcept {return NcmaPlugin::Guard(error,[&]()->uint32_t{auto result=Validate(handle,error);if(result)return result;
     if(auto run=runs.find(key);run!=runs.end()){fonts.at(run->second->font)->pins--;resident-=run->second->rgba.size();runs.erase(run);return NCMA_OK;}
-    if(auto font=fonts.find(key);font!=fonts.end()){if(font->second->pins)return NcmaPlugin::Error(error,NCMA_BUSY);resident-=font->second->bytes;fonts.erase(font);return NCMA_OK;}return NcmaPlugin::Error(error,NCMA_INVALID_HANDLE);});}
+    if(auto font=fonts.find(key);font!=fonts.end()){
+        if(font->second->pins)return NcmaPlugin::Error(error,NCMA_BUSY);
+        Check(font->second->Close());
+        resident-=font->second->bytes;
+        fonts.erase(font);
+        return NCMA_OK;
+    }
+    return NcmaPlugin::Error(error,NCMA_INVALID_HANDLE);});}
 }
 extern "C" NCMA_EXPORT uint32_t NCMA_CALL ncma_plugin_get_api(uint32_t major,uint32_t minor,void* output,uint32_t capacity,NcmaErrorV1* error) noexcept {
     const NcmaTextApiV1 api{{sizeof(api),1,0,NCMA_TEXT_MODULE,7,Initialize,Shutdown,Status,NcmaPlugin::Diagnostic},CreateFont,Prepare,Copy,Release};return NcmaPlugin::CopyApi(major,minor,output,capacity,error,api);

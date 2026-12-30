@@ -60,8 +60,24 @@ public sealed class RenderAssetLease<T> : IDisposable where T : class, IDisposab
 // No parsing, hashing, resolver call, allocation or cache mutation is required by frame submission.
 public sealed class RenderResourceCache : IDisposable
 {
+    private ulong _acquisition;
+    public readonly record struct Residency(RenderAssetVersion Version, int Kind, ulong Bytes,
+        int References, ulong Created, ulong LastAcquired, string Fingerprint, ulong[] Dependencies);
+
+    // Explicit owner-thread snapshot. No leases or native addresses escape.
+    public Residency[] CaptureResidency(int maximum, out int omitted)
+    {
+        Verify();
+        if (maximum is < 1 or > 512) throw new ArgumentOutOfRangeException(nameof(maximum));
+        omitted = Math.Max(0, _entries.Count - maximum);
+        return _entries.OrderByDescending(p => p.Value.Bytes).ThenBy(p => p.Value.Created).Take(maximum)
+            .Select(p => new Residency(p.Key.Version, p.Key.Kind, p.Value.Bytes, p.Value.References,
+                p.Value.Created, p.Value.LastAcquired, p.Value.Fingerprint,
+                p.Value.Dependencies.OfType<RenderAssetLease<GpuTexture>>().Select(t => t.Entry.Created).ToArray())).ToArray();
+    }
+
     internal sealed class Entry(string fingerprint, ulong bytes, bool geometry)
-    { internal IDisposable? Resource; internal readonly string Fingerprint = fingerprint; internal readonly ulong Bytes = bytes; internal readonly bool Geometry = geometry; internal IDisposable[] Dependencies = []; internal int References; }
+    { internal IDisposable? Resource; internal readonly string Fingerprint = fingerprint; internal readonly ulong Bytes = bytes; internal readonly bool Geometry = geometry; internal IDisposable[] Dependencies = []; internal int References; internal ulong Created, LastAcquired; }
     private readonly RendererSession _renderer;
     private readonly int _thread = Environment.CurrentManagedThreadId;
     private readonly Dictionary<(int Kind, RenderAssetVersion Version, string Variant), Entry> _entries = [];
@@ -175,12 +191,25 @@ public sealed class RenderResourceCache : IDisposable
         Verify();
         var key = (kind, version, variant);
         foreach (var existing in _entries.Keys) if (existing.Kind == kind && existing.Version.AssetId == version.AssetId && existing.Version.Generation == version.Generation && existing.Version.ContentHash != version.ContentHash) throw new ArgumentException("Immutable generation hash changed.");
-        if (_entries.TryGetValue(key, out var old)) { if (old.Resource is null) throw new InvalidOperationException("Reentrant candidate acquisition."); if (old.Fingerprint != fingerprint) throw new ArgumentException("Immutable generation content changed."); var reused = new RenderAssetLease<T>(this, old); Reuses++; old.References++; return reused; }
+        if (_entries.TryGetValue(key, out var old)) { if (old.Resource is null) throw new InvalidOperationException("Reentrant candidate acquisition."); if (old.Fingerprint != fingerprint) throw new ArgumentException("Immutable generation content changed."); var reused = new RenderAssetLease<T>(this, old); Reuses++; old.References++; old.LastAcquired = ++_acquisition; return reused; }
         if (_entries.Count >= 512 || bytes > (geometry ? _geometryBudget - GeometryBytes : _textureBudget - TextureBytes)) throw new InvalidOperationException("Managed resource cache budget.");
         // Entry, external lease and dictionary storage all allocated BEFORE native publication.
         Entry candidate = new(fingerprint, bytes, geometry) { References = 1 }; var lease = new RenderAssetLease<T>(this, candidate);
         _entries.Add(key, candidate); if (geometry) GeometryBytes += bytes; else TextureBytes += bytes;
-        try { var created = create(); candidate.Resource = created.Resource; candidate.Dependencies = created.Dependencies; created.Resource.AttachCache(this); return lease; }
+        try
+        {
+            var created = create();
+            candidate.Resource = created.Resource;
+            candidate.Dependencies = created.Dependencies;
+            created.Resource.AttachCache(this);
+            candidate.Created = candidate.LastAcquired = ++_acquisition;
+            if (created.Resource is GpuMaterial material)
+            {
+                material.Source = version.AssetId;
+                material.CacheEntry = candidate.Created;
+            }
+            return lease;
+        }
         catch {
             // Never lose an already-published resource if an ownership invariant fails.
             // Retain the entry/dependencies for explicit diagnosis; do not force-release.

@@ -67,13 +67,19 @@ internal static unsafe partial class Program
         File.WriteAllBytes(project,JsonSerializer.SerializeToUtf8Bytes(new ProjectConfiguration(1,fixture.Project,"Player recovery","start.ncmascene","gameplay.dll","Direct3D11",[],SceneCamera:runCamera),new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.CamelCase}));
         using(var runner=new PlayerRunner()){
             PlaySession? original=null;Guid session=default,world=default;ulong tick=0;bool failed=false;int prompts=0;GpuViewTarget? held=null;PlayStatus? reviewed=null;
-            var report=runner.RunForVerification(new PlayerOptions(project,false,null,18,1d/60,60,Path.Combine(output,"runner.json"),false,false){MemoryCheckpoints=true},plugins,
+            string trace=Path.Combine(output,"recovery.nctrace");
+            var report=runner.RunForVerification(new PlayerOptions(project,false,null,18,1d/60,60,Path.Combine(output,"runner.json"),false,false)
+                {MemoryCheckpoints=true,LoopCosts=true,SimulationCosts=true,PresentationCosts=true,ProfileOutput=trace},plugins,
                 (_,_,_)=>{if(!failed&&held is not null){failed=true;throw new Exception("runner-private-capture");}},
                 trustedInput:(play,_)=>{original??=play;if(session==Guid.Empty){session=play.SessionId;world=play.Scene.World.Identity;}var value=play.Scene.World.Get<TransformData>(play.Scene.World.FindEntity(probe));Check(ReferenceEquals(original,play)&&play.SessionId==session&&play.Scene.World.Identity==world&&play.Tick>=tick&&value.Position.X==play.Tick&&value.Position.Z==1&&value.Scale.Y==2,"Runner retained private script state");tick=play.Tick;
                     if(!failed&&held is null&&play.Tick>=6)held=EnvironmentProductEvidence.Field<RendererSession>(EnvironmentProductEvidence.Field<PlayerPresentation>(runner,"presentation"),"_renderer").CreateViewTarget(16,16);},
                 confirmGraphicsRecovery:request=>{prompts++;reviewed??=original!.Status;Pass(request.Review.Play==original!.Status&&original.Status==reviewed&&request.Message.Contains("不重启脚本"),"runner exact approval preserves status during retry");if(request.Retry){held!.Dispose();held=null;}return true;});
             Pass(report.ExitCode==0&&failed&&prompts==2&&report.Tick>=18&&report.SessionId==session,$"actual PlayerRunner resumes same session after explicit failed-close retry: exit={report.ExitCode}, failed={failed}, prompts={prompts}, tick={report.Tick}, session={report.SessionId==session}");
             Pass(report.ValidationErrors==0&&report.ValidationWarnings==0&&runner.LastPresentationFailure is not null&&runner.Status.Phase==PlayerRunnerPhase.Idle,"cumulative API0/0, original failure retained and normal final shutdown");
+            var timeline=Ncma.Editor.Services.PerformanceTrace.Open(trace);
+            Pass(timeline.Select(Ncma.Editor.Services.ProfileFilter.Recovery).Length>0 &&
+                timeline.Select(Ncma.Editor.Services.ProfileFilter.Resources).Length>=2,
+                "profile retains recovery and source snapshots");
             var ledger=report.ResourceMemory!;
             Pass(ledger.OmittedObservations==0&&ledger.Samples.All(s=>s.State is RendererMemoryState.Available or RendererMemoryState.NoRenderer)&&ledger.Samples.Any(s=>s.Checkpoint==RendererMemoryCheckpoint.AfterGraphicsRebuild)&&ledger.Samples.Last() is {Checkpoint:RendererMemoryCheckpoint.AfterShutdown,State:RendererMemoryState.NoRenderer},"actual graphical runner report includes successful recovery and closed renderer absence");
             Pass(ledger.Samples.Where(s=>s.Ledger is not null).Select(s=>s.Ledger!.Generation).Distinct().Count()>=2,"actual runner report retains generations");

@@ -2,11 +2,21 @@
 uint32_t CreateScenePipelinePrepared(uint64_t context,uint64_t handle,const NcmaScenePipelineDescriptionV4* input,NcmaGpuResourceV3* output,NcmaErrorV1* error,const NcmaShaderPairV1* pair,const NcmaSceneShadersV1* shaders=nullptr,bool environment=false) noexcept {
  return NcmaPlugin::Guard(error,[&]()->uint32_t{
   auto valid=ResourceReady(context,handle,error);if(valid)return valid;if(!input||!output)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);const auto d=*input;
-  uint64_t bytes=static_cast<uint64_t>(d.width)*d.height*12+static_cast<uint64_t>(d.shadow_resolution)*d.shadow_resolution*4+(environment?424:408);
   if(d.struct_size!=16||!d.width||!d.height||d.width>4096||d.height>4096||(d.shadow_resolution&&(d.shadow_resolution<256||d.shadow_resolution>2048))||
-     (d.shadow_resolution&(d.shadow_resolution-1))||renderer->scenePipelines.size()>=8||bytes>512ull*1024*1024-renderer->sceneStats.resident_bytes)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
+     (d.shadow_resolution&(d.shadow_resolution-1))||renderer->scenePipelines.size()>=8)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
+  // Reserve the original full size for each plan. Find a live same-device
+  // scratch target only at creation, never in the submission or draw loop.
+  uint64_t reserved=static_cast<uint64_t>(d.width)*d.height*12+static_cast<uint64_t>(d.shadow_resolution)*d.shadow_resolution*4+(environment?424:408);
+  const Rendering::ScenePipelineKernel* existing=nullptr;
+  for(const auto& item:renderer->scenePipelines){
+   const auto& other=*item.second;
+   reserved+=other.SurfaceBytes()+other.ShadowBytes();
+   if(d.shadow_resolution && other.resolution==d.shadow_resolution)existing=&other;
+  }
+  if(reserved>512ull*1024*1024)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
   BusyScope busyScope;std::string message;auto candidate=std::make_unique<Rendering::ScenePipelineKernel>(*renderer->backend);
-  if(!candidate->Initialize(d,message,pair,shaders,environment))return FAILED(renderer->backend->GetDevice()->GetDeviceRemovedReason())?Failure(error,message):NcmaPlugin::Error(error,NCMA_INTERNAL_ERROR,message);
+  if(!candidate->Initialize(d,message,pair,shaders,environment,existing))return FAILED(renderer->backend->GetDevice()->GetDeviceRemovedReason())?Failure(error,message):NcmaPlugin::Error(error,NCMA_INTERNAL_ERROR,message);
+  const uint64_t bytes=candidate->ExclusiveBytes();
 #ifdef NCMA_RENDERER_TEST_WAIT
   if(testTonePreparationThrow)throw std::runtime_error("Injected pre-publication diagnostic failure");
 #endif
@@ -26,7 +36,7 @@ uint32_t NCMA_CALL DestroyScenePipeline(uint64_t context,uint64_t handle,NcmaGpu
   Validation(*renderer);
   if(p.environmentKey.value)--renderer->environments.at(p.environmentKey.value)->scenePins;
   if(p.post){auto& s=renderer->postStats;--s.bindings;s.targets-=p.post->TargetCount();s.programs-=p.post->ProgramCount();s.resident_bytes-=p.post->bytes;}
-  renderer->sceneStats.resident_bytes-=static_cast<uint64_t>(p.width)*p.height*12+static_cast<uint64_t>(p.resolution)*p.resolution*4+p.ConstantBytes()+8;renderer->scenePipelines.erase(key.value);return NCMA_OK;
+  renderer->sceneStats.resident_bytes-=p.ExclusiveBytes();renderer->scenePipelines.erase(key.value);return NCMA_OK;
  });
 }
 uint32_t NCMA_CALL ScenePipelineStats(uint64_t context,uint64_t handle,NcmaScenePipelineStatsV4* output,NcmaErrorV1* error) noexcept {

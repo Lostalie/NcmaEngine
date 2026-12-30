@@ -98,6 +98,41 @@ add_custom_command(TARGET NcmaPhysics POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/bin"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different $<TARGET_FILE:NcmaPhysics> "${CMAKE_BINARY_DIR}/bin/")
 
+# Offline SDK alternatives, never loaded alongside the shared editor physics owner.
+if(WIN32 AND MSVC)
+    option(NCMA_BUILD_SOLVER_VARIANTS "Build independently linked Player solvers" ON)
+    if(NCMA_BUILD_SOLVER_VARIANTS)
+        function(ncma_solver_variant target solver mask world minor)
+            set(entry "engine/source/plugins/physics/PhysicsPlugin.cpp")
+            set(implementation "engine/source/runtime/physics/runtime/PhysicsWorld${world}D.cpp")
+            set(script "${CMAKE_SOURCE_DIR}/engine/source/plugins/physics/SolverEvidence.cmake")
+            set(folder "${CMAKE_BINARY_DIR}/m2/solvers/${solver}")
+            add_library(${target} SHARED "${entry}" "${implementation}")
+            target_include_directories(${target} PRIVATE engine/source/plugins engine/source/runtime)
+            target_compile_definitions(${target} PRIVATE NCMA_PHYSICS_PLAYER_VARIANT NCMA_SOLVER_MASK=${mask})
+            target_link_libraries(${target} PRIVATE Ncma::Eigen ${solver})
+            target_compile_options(${target} PRIVATE /W4 /WX /permissive- /utf-8)
+            # Incremental MSVC links pad the read-only .ncmask section and retain old
+            # object slots. Require a full link for the exact 12-byte capability marker.
+            target_link_options(${target} PRIVATE /INCREMENTAL:NO "/MAP:$<TARGET_FILE_DIR:${target}>/link.map")
+            set_target_properties(${target} PROPERTIES
+                OUTPUT_NAME NcmaPhysics RUNTIME_OUTPUT_DIRECTORY "${folder}"
+                ARCHIVE_OUTPUT_DIRECTORY "${folder}" PDB_OUTPUT_DIRECTORY "${folder}"
+                COMPILE_PDB_NAME "${target}-objects" COMPILE_PDB_OUTPUT_DIRECTORY "${folder}"
+                MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" LINK_DEPENDS "${script}")
+            add_custom_command(TARGET ${target} POST_BUILD
+                COMMAND "${CMAKE_COMMAND}" "-DDLL=$<TARGET_FILE:${target}>"
+                "-DMAP=$<TARGET_FILE_DIR:${target}>/link.map" "-DLIB=$<TARGET_FILE:${solver}>"
+                "-DSOLVER=${solver}" "-DMASK=${mask}" "-DWORLD=${world}" "-DMINOR=${minor}"
+                "-DENTRY=${CMAKE_SOURCE_DIR}/${entry}" "-DIMPLEMENTATION=${CMAKE_SOURCE_DIR}/${implementation}"
+                "-DCOMPILER=${CMAKE_CXX_COMPILER_ID}-${CMAKE_CXX_COMPILER_VERSION}" "-DCONFIG=$<CONFIG>"
+                "-DOUTPUT=$<TARGET_FILE_DIR:${target}>/solver.json" -P "${script}" VERBATIM)
+        endfunction()
+        ncma_solver_variant(NcmaPhysicsBox2D box2d 1 2 1)
+        ncma_solver_variant(NcmaPhysicsJolt Jolt 2 3 2)
+    endif()
+endif()
+
 add_library(NcmaCore STATIC
     engine/source/runtime/assets/FbxCharacterImporter.cpp
     engine/source/runtime/ai/AgentCapabilityRegistry.cpp
@@ -916,6 +951,32 @@ if(NCMA_BUILD_TESTS)
                 set_tests_properties(NcmaWindowsGame.Soak PROPERTIES TIMEOUT 4800 RUN_SERIAL TRUE LABELS "M9;WindowsProduct;Long")
             endif()
             set(_m9cfg "$<IF:$<CONFIG:Debug>,Debug,Release>")
+            add_test(NAME NcmaEditorServiceTests.M13 COMMAND "${DOTNET_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/${_m9cfg}/net8.0/Ncma.Editor.Services.Tests.dll"
+                "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m2/plugins" --m13-tests)
+            set_tests_properties(NcmaEditorServiceTests.M13 PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE LABELS "M13")
+            # Keep performance experiments serial. Their SDK and saves are unique to the run.
+            foreach(_mode IN ITEMS FrameworkDependent SelfContained)
+                set(_m13samples Console Guard)
+                if(NCMA_BUILD_SOLVER_VARIANTS)
+                    list(APPEND _m13samples Flat FlatBox Action ActionBoth)
+                endif()
+                foreach(_sample IN LISTS _m13samples)
+                    if(_sample MATCHES "^(Console|Guard)$")
+                        set(_m13task --m13-game-tests)
+                    else()
+                        set(_m13task --m13-pack-tests)
+                    endif()
+                    set(_m13product "NcmaWindowsGame.M13.${_mode}.${_sample}")
+                    add_test(NAME "${_m13product}" COMMAND "${DOTNET_EXECUTABLE}"
+                        "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/${_m9cfg}/net8.0/Ncma.Editor.Services.Tests.dll"
+                        "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m13" "${_m13task}" "${_mode}" "${_sample}"
+                        "${CMAKE_SOURCE_DIR}/managed/Ncma.Player.App/bin/${_m9cfg}/net8.0"
+                        "${CMAKE_SOURCE_DIR}/managed/Ncma.CodeGen/bin/${_m9cfg}/netstandard2.0"
+                        "${NCMA_M9_RUNTIME_ASSETS}" "${NCMA_M9_OFFLINE_FEED}")
+                    set_tests_properties("${_m13product}" PROPERTIES TIMEOUT 2700 RUN_SERIAL TRUE LABELS "M13;WindowsProduct")
+                endforeach()
+            endforeach()
             add_test(NAME NcmaEditorServiceTests.M12 COMMAND "${DOTNET_EXECUTABLE}"
                 "${CMAKE_SOURCE_DIR}/managed/Ncma.Editor.Services.Tests/bin/${_m9cfg}/net8.0/Ncma.Editor.Services.Tests.dll"
                 "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/m12" --m12-tests)

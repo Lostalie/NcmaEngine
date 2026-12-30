@@ -61,7 +61,7 @@ internal sealed class ExportJournal : IDisposable
     public ExportReceipt Current { get; private set; } = null!;
     internal static string Digest(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
     internal static byte[] Encode(ExportReceipt receipt) => JsonSerializer.SerializeToUtf8Bytes(receipt, Json);
-    private static string Control(string target) => Path.Combine(Path.GetDirectoryName(target)!,
+    internal static string Control(string target) => Path.Combine(Path.GetDirectoryName(target)!,
         ".ncma-release-" + Digest(Encoding.UTF8.GetBytes(Path.GetFileName(target).ToUpperInvariant())));
     internal static string Location(string target, Guid job) => Path.Combine(Control(target), job.ToString("N"));
     internal static string Stamp(string folder)
@@ -137,7 +137,7 @@ internal sealed class ExportJournal : IDisposable
         if (t.OldIdentity != null) WorkflowEvidenceRules.Hash(t.OldIdentity);
     }
 
-    private ExportReceipt ReadJob(Guid job)
+    internal ExportReceipt ReadJob(Guid job)
     {
         string folder = Location(destination, job);
         string id = Stamp(folder);

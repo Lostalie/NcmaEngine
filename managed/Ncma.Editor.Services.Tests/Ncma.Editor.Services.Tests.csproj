@@ -3,6 +3,9 @@
     <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="M13Sdk" Value="$(NETCoreSdkVersion)" />
+  </ItemGroup>
   <PropertyGroup Condition="'$(NcmaEnableAI)' == 'true'">
     <DefineConstants>$(DefineConstants);NCMA_AI</DefineConstants>
   </PropertyGroup>

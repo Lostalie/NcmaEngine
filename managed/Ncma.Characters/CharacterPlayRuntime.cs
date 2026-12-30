@@ -136,6 +136,8 @@ public sealed partial class CharacterPlayRuntime : IDisposable, IWorldSystem, IC
         if (_combatSink != null && !_actions.Committed.IsEmpty) _combatSink.ObserveCommitted(_actions.Committed);
         _commitMs=ProfileElapsed(start);
         _profileTick=world.Tick;
+        if (_batches != null && _batchCount < _batches.Length)
+            _batches[_batchCount++] = new(Snapshot(_domain!.Counters), _domain.Movement);
     }
     private void StageCombat(MovementStepStamp stamp,ReadOnlySpan<NumericMovementResult> results)
     {
@@ -217,6 +219,9 @@ public sealed partial class CharacterPlayRuntime : IDisposable, IWorldSystem, IC
         public CharacterState Character(int binding) => _states[Array.IndexOf(_characters, binding)];
         public int ContactCount(int binding)=>_contactCounts[binding];
         public PhysicsCounters Counters=>_world!.NativeCounters;
+        internal bool Measure;
+        internal PhysicsBatchTiming Movement;
+        private long Timestamp => Measure ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         public Guid QueryTarget(Guid actor,float reach,uint mask)
         {
             int i=Array.FindIndex(bindings,b=>b.Id==actor),n=Array.IndexOf(_characters,i);
@@ -264,6 +269,8 @@ public sealed partial class CharacterPlayRuntime : IDisposable, IWorldSystem, IC
         }
         public NumericMovementReceipt Execute(MovementStepStamp stamp, double h, ReadOnlySpan<NumericMovementInput> inputs, Span<NumericMovementResult> output)
         {
+            var before = Measure ? Counters : default;
+            long start = Timestamp;
             Preflight(stamp, h, inputs);
             if (output.Length != bindings.Length) throw new ArgumentException("Numerical output capacity mismatch.");
             for (int n = 0; n < _characters.Length; ++n)
@@ -276,9 +283,17 @@ public sealed partial class CharacterPlayRuntime : IDisposable, IWorldSystem, IC
                 };
             }
             Array.Clear(_contactCounts);ulong next;
-            if(_characters.Length==0)next=_world!.Step((float)h);
+            long prepared = Timestamp, returned;
+            int contacts = 0;
+            if (_characters.Length == 0)
+            {
+                next = _world!.Step((float)h);
+                returned = Timestamp;
+            }
             else {
                 var receipt=_world!.StepCharacters(_sequence,(float)h,_velocities,_states,_contacts);next=receipt.Sequence;
+                returned = Timestamp;
+                contacts = checked((int)receipt.Contacts);
                 if(receipt.Contacts>_contacts.Length)throw new ArgumentException("Contact receipt budget.");
                 for(int n=0;n<receipt.Contacts;n++) {
                     var contact=_contacts[n];int character=Array.IndexOf(_characterIds,contact.Character);
@@ -287,7 +302,9 @@ public sealed partial class CharacterPlayRuntime : IDisposable, IWorldSystem, IC
                 }
             }
             if (next != stamp.Sequence) throw new ArgumentException("Numerical sequence mismatch.");
+            long validated = Timestamp;
             if (_boxes.Length != 0) _world.ReadBodyStates3D(next, _boxIds, _bodies);
+            long read = Timestamp;
             for (int i = 0; i < inputs.Length; ++i) output[i] = new(bindings[i].Id, inputs[i].Start);
             for (int n = 0; n < _boxes.Length; ++n)
             {
@@ -300,7 +317,17 @@ public sealed partial class CharacterPlayRuntime : IDisposable, IWorldSystem, IC
                 output[i] = new(bindings[i].Id, inputs[i].Start with { Position = c.Foot - new V3(0, bindings[i].Character!.Value.FootOffsetY, 0), Rotation = Q.Normalize(c.Rotation) });
             }
             for (int i = 0; i < output.Length; ++i) _published[i] = output[i].Transform;
-            _sequence = next; return new(stamp, output.Length);
+            _sequence = next;
+            if (Measure)
+            {
+                long end = Timestamp;
+                var counters = Counters;
+                Movement = new(PhysicsDimension.Three, next, _boxes.Length, _characters.Length, _velocities.Length,
+                    contacts, counters.Batches - before.Batches, counters.CopiedBytes - before.CopiedBytes,
+                    prepared - start, null, returned - prepared, _boxes.Length == 0 ? null : read - validated,
+                    (validated - returned) + (end - read), counters.LastStepMilliseconds);
+            }
+            return new(stamp, output.Length);
         }
         public void Dispose()
         {

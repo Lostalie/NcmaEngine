@@ -20,6 +20,9 @@ public sealed partial class PlayerRunner
         internal GameServices? Services;
         internal PreparedSceneAssetLease? Assets;
         internal RuntimeUiPackage? Ui;
+#if !NCMA_SHIPPING
+        internal LeaseWatch? Watch;
+#endif
 
         public void Dispose()
         {
@@ -40,6 +43,10 @@ public sealed partial class PlayerRunner
     private void DrainLevel(GameFlowRun flow)
     {
         if (retiring == null) return;
+#if !NCMA_SHIPPING
+        var lease = retiring;
+        lease.Watch?.BeforeClose(lease);
+#endif
         try
         {
 #if !NCMA_SHIPPING
@@ -51,6 +58,9 @@ public sealed partial class PlayerRunner
             flow.Retiring = false;
         }
         catch (Exception) { flow.CloseFailed(); }
+#if !NCMA_SHIPPING
+        finally { lastRelease = lease.Watch?.Closed(lease); }
+#endif
     }
 
     private bool AdvanceLevel(GameLaunch game, PlayerOptions options, PostProcessModules postModules,
@@ -62,6 +72,10 @@ public sealed partial class PlayerRunner
         // Freeze at the committed frame boundary. Do not advance, run input or
         // present the candidate on the live surface while it is being validated.
         var lease = new LevelLease();
+#if !NCMA_SHIPPING
+        if (options.ProfileOutput != null)
+            lease.Watch = new(item.Sequence, game.Content.Levels![item.Target].Id, flow.Active);
+#endif
         bool published = false;
         try
         {
@@ -108,8 +122,12 @@ public sealed partial class PlayerRunner
             // independently owned simulation worlds for active and staged scenes.
             var solversHost = physics ?? throw new InvalidOperationException("game_level_physics");
             lease.Services = game.Services.ForLevel(level);
+#if !NCMA_SHIPPING
+            lease.Watch?.Loaded();
+#endif
             presentation!.PrepareLevel(lease.View!, scene, lease.Assets, lease.Ui, actions);
 #if !NCMA_SHIPPING
+            lease.Watch?.Prepared();
             VerifyTransition?.Invoke("resources");
 #endif
             lease.Owner.Catalog.RequireCurrent(scripts);
@@ -119,6 +137,9 @@ public sealed partial class PlayerRunner
                 advanceMode: PlayAdvanceMode.Frames) { Services = lease.Services },
                 p =>
                 {
+#if !NCMA_SHIPPING
+                    if (options.ProfileOutput != null) p.EnableStepTimeline();
+#endif
                     actions?.Install(p);
                     if (content.Box2D)
                     {
@@ -134,6 +155,7 @@ public sealed partial class PlayerRunner
             lease.Services.Activate();
             var segment = game.EndLevel(play.Status, presentation.TotalSubmittedFrames);
 #if !NCMA_SHIPPING
+            lease.Watch?.Started();
             VerifyTransition?.Invoke("started");
 #endif
             CheckRun();
@@ -161,6 +183,9 @@ public sealed partial class PlayerRunner
         }
         finally
         {
+#if !NCMA_SHIPPING
+            lease.Watch?.Switched(published);
+#endif
             retiring = lease;
             DrainLevel(flow);
         }

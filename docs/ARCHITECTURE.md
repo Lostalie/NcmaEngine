@@ -307,13 +307,15 @@ M9 先生成只读导出计划，随后构建运行内容、生成独立 Player�
 
 **Windows 实现边界。** ProjectModel 固定计划，Editor.Services 负责受限输入、Windows 工具和目标事务，Application.Runtime 负责清单与成品校验。Player 只链接固定的 C# 游戏逻辑和运行模块。冷路径按清单选择 Box2D/Jolt，Box2D 在已提交固定步使用批量接口，角色运动由 Jolt 协调，二者共用一个原生库。动作伤害提交后只累计已落地命中；脚本从 `Context.Services` 读计数并选择音效和存档，不在求解或伤害循环中调用插件。详见[实际使用、限制及验收](M9_WINDOWS.md)。
 
-### M13 诊断与按需构建规划
+### M13 诊断与按需构建
 
-**采集侧只读取数据。** 开发宿主按运行、会话、场景和设备代次关联[循环阶段](../managed/Ncma.Application/LoopCosts.cs)、[模拟步](../managed/Ncma.Gameplay/PlaySession.Costs.cs)和[呈现记录](../managed/Ncma.Rendering/PresentationCosts.cs)。每个运行实例仍只有一个权威 World，设备资源由原模块管理，诊断队列只接收有界数值副本。按产生帧归属异步 GPU 结果，缺测显式标记。诊断默认关闭，不能改变固定步、强制等待 GPU 或给正式 Player 增加控制接口。
+**采集侧只读取数据。** [开发宿主](../managed/Ncma.Player.App/PerformanceRecorder.cs)按运行、会话、世界、关卡和设备代次关联[循环](../managed/Ncma.Application/LoopCosts.cs)、[模拟步](../managed/Ncma.Gameplay/PlaySession.Costs.cs)、[实际绘制](../managed/Ncma.Rendering.Scene/SceneDrawCapture.cs)和[资源租约](../managed/Ncma.Player.App/PerformanceResources.cs)。原模块保留调度、资源所有权与释放职责。默认关闭采集。开启时，[后台写入器](../managed/Ncma.Player.App/TraceWriter.cs)只接收有界数值副本，记录缺口、失败和尾部摘要。正式游戏编译时排除采集与回放控制入口。
 
-**构建侧负责选择和举证。** 开发者选择功能，引擎按依赖和预算决定计算内核的构建方式。[物理计划](../managed/Ncma.Export/RuntimePhysicsPlan.cs)当前让两种求解器共用一个原生库。M13 拟将[构建回执](../managed/Ncma.Editor.Services/GamePluginEvidence.cs)、生成注册表、编译与链接输入、成品清单和实际加载记录关联起来。仅启用 Box2D 时仍可能保留 Jolt，必须说明原因。独立变体由构建系统选取，项目无需再为内核启用插件。
+**时间与证据。** [DX11 整帧计时](../engine/source/plugins/renderer/FrameTiming.inl)用可选的 query24/v1，现有主提交、蒙皮和 UI 仍按各自的域读取。异步结果回指设备代次和产生帧，不等待 GPU。[离线读取](../managed/Ncma.Editor.Services/PerformanceTrace.cs)验证格式、区间和引用。编辑器只显示已读入的副本。[对比](../managed/Ncma.Editor.Services/PerformanceComparison.cs)先核对环境、操作、进度和已提交结果。缺少输入证明时仅给出观察值。
 
-[实施计划](M13_IMPLEMENTATION_PLAN.md)列出回放与预算、[四种物理组合](M13_IMPLEMENTATION_PLAN.md#m135-按需构建)和[联合验收](M13_IMPLEMENTATION_PLAN.md#m136-联合验收)。
+**构建侧负责选择和举证。** [物理计划](../managed/Ncma.Export/RuntimePhysicsPlan.cs)给出需要的能力。[选择规则](../managed/Ncma.Editor.Services/SolverPackaging.cs)决定使用共享库还是 SDK 内预链接的 Box2D、Jolt 单独变体，并将策略、文件摘要和证明纳入构建与缓存身份。变体由[构建系统](../engine/source/plugins/physics/SolverEvidence.cmake)生成。显式排除缺证时停止。内核不经过项目插件管理器，不允许热卸载。[包体复查](../managed/Ncma.Editor.Services/PackageReview.cs)关联构建回执、运行包成员、注册信息、游戏文件、原始归档及实际探测记录，区分选择、入包、加载与执行。网络仍是可选开发层插件。
+
+[实施计划](M13_IMPLEMENTATION_PLAN.md) · [诊断与构建操作](M13_WORKSPACE.md) · [测试预算](M13_BUDGETS.md) · [验证记录](M13_VERIFICATION.md)。
 
 ### M14 图形后端规划
 

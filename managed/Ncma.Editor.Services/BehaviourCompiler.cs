@@ -167,15 +167,19 @@ public sealed class BehaviourBuild
         string work = pins.CreateStageChild(parent, Path.GetFileName(Review.Destination));
         using var stage = new CookFiles(work, 96 * 1024 * 1024);
         var inventory = new List<WorkflowEvidenceFile>();
-        void Write(string key, byte[] data)
+        void Pin(string key, byte[] data)
         {
-            stop.Token.ThrowIfCancellationRequested();
-            stage.Put(key, data);
             string hash = CookGraph.Hash(data);
             pins.File(Path.GetFullPath(Path.Combine(work, key)), hash, data.Length);
             inventory.Add(new(key, data.Length, hash));
         }
-        foreach (var dll in tools.Pack.Images) Write(dll.Key, dll.Value);
+        void Write(string key, byte[] data)
+        {
+            stop.Token.ThrowIfCancellationRequested();
+            stage.Put(key, data);
+            Pin(key, data);
+        }
+        stage.PutReviewed(tools.Pack.Images, Pin, stop.Token);
         for (int i = 0; i < input.Files.Length; ++i) Write($"src/s{i:D4}.cs", input.Sources[i]);
         Write("src/GlobalUsings.g.cs", """
             global using global::System;

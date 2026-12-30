@@ -121,6 +121,7 @@ internal sealed unsafe partial class EditorPresenter
         {
             "project_profiles" or "project_recover" or "script_open" or "project_new" or "project_info" or "workspace_files" or "workspace_guide" => (CurrentMenu,238,4),
             "extensions_plugins_open" => (CurrentMenu,87,4),
+            "extensions_diagnosis_open" => (CurrentMenu,89,1),
             "extensions_export_open" => (CurrentMenu,88,3),
             "extensions_toggle" => (CurrentMenu,84,1),
             "preferences_toggle" => (CurrentMenu,24,52),

@@ -18,6 +18,20 @@ internal sealed class GamePlane : IGamePhysics2D, ICommittedStepObserver, IDispo
     private readonly BodyState2D[] states = new BodyState2D[Limit];
     internal ulong Steps { get; private set; }
     internal int Bodies => map.Count;
+#if !NCMA_SHIPPING
+    private PhysicsBatchTiming[]? observed;
+    private int captured;
+    internal void BeginBatchCapture()
+    {
+        if (observed == null)
+        {
+            world.EnableBatchTiming();
+            observed = new PhysicsBatchTiming[64];
+        }
+        captured = 0;
+    }
+    internal ReadOnlySpan<PhysicsBatchTiming> CapturedBatches => observed.AsSpan(0, captured);
+#endif
 
     internal GamePlane(PhysicsService service)
     {
@@ -86,5 +100,9 @@ internal sealed class GamePlane : IGamePhysics2D, ICommittedStepObserver, IDispo
     {
         if ((float)delta != 1f / 60 || world.Step() != ++Steps)
             throw new InvalidOperationException("game_plane_sequence");
+#if !NCMA_SHIPPING
+        if (observed != null && captured < observed.Length && world.LastBatchTiming is { } batch)
+            observed[captured++] = batch;
+#endif
     }
 }

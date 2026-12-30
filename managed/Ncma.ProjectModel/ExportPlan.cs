@@ -30,6 +30,7 @@ public sealed class ExportPlan
     public RuntimeRenderPlan Render { get; }
     public ImmutableArray<ExportModule> Modules { get; }
     public ImmutableArray<ExportPlugin> Plugins { get; }
+    public ImmutableSortedDictionary<string, bool> PluginRequests { get; }
     public ImmutableArray<RuntimeBuildUnit> Units { get; }
     public ImmutableArray<string> ToolUnits { get; }
     public ImmutableArray<ExportInput> Inputs { get; }
@@ -61,6 +62,8 @@ public sealed class ExportPlan
         Previous = previous;
         ParentIdentity = parentIdentity;
         Options = options;
+        PluginRequests = analysis.Project.Selection.Plugins.ToImmutableSortedDictionary(
+            choice => choice.Manifest.Id, choice => choice.Enabled, StringComparer.Ordinal);
         var resolution = analysis.Resolve(options.ProfileId);
         var p = resolution.Profile;
         if (options.StartupScene is { } entry)

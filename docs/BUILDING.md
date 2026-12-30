@@ -27,6 +27,14 @@ Build.bat -Configuration Release
 
 `Build.bat` works even when local PowerShell script execution is disabled. It applies an execution-policy override to this one build process only; it does not change the machine or user policy. The underlying script discovers Visual Studio 2022 automatically, imports the x64 compiler environment, uses the CMake and Ninja bundled with Visual Studio, then builds and verifies C++, C#, the native ABI, and Python tooling.
 
+## M13 diagnostics and optional solver binaries
+
+For an isolated Windows x64 verification run, use the [M13 build and test instructions](M13_WORKSPACE.md#重跑验证).
+The Windows MSVC build can prepare the two single-solver libraries with `NCMA_BUILD_SOLVER_VARIANTS`.
+Keep each variant with its own `solver.json` in `solvers/box2d` or `solvers/Jolt` in the game SDK.
+The shared physics library remains the default. An explicit request for a single solver requires
+matching link evidence and a verified library. The application checks the selected binary at startup.
+
 ## Launching the editor
 
 After a Debug build, run or double-click:

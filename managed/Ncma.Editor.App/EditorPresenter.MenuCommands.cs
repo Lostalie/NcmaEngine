@@ -266,6 +266,7 @@ internal sealed unsafe partial class EditorPresenter
             Add(GuiItemKind.Button,24,74,"AI 领域提案 / 精确观察 / 差异确认",new("domain_toggle"),enabled:workspace.Owner.DomainProposals is not null);
             Add(GuiItemKind.Button,24,71,"运行对象检查 / 只读 MCP 审批",new("runtime_toggle"),enabled:_runtimeInspection is not null);
         }
+        Add(GuiItemKind.Button,24,77,"性能诊断…",new("extensions_diagnosis_open"),enabled:!HasAuthoringDraft);
         Add(GuiItemKind.Button,24,73,"任务调度 / 本地只读诊断",new("schedule_toggle"));
     }
 

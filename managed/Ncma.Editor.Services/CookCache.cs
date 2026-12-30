@@ -69,7 +69,7 @@ internal sealed class CookFiles : IDisposable
         directories.Add(root);
         remaining = limit;
     }
-    internal void Put(string relative, byte[] bytes)
+    private string Destination(string relative, byte[] bytes)
     {
         if (bytes.LongLength > remaining || relative.Length is 0 or > 1024) throw new IOException("cook_file_budget");
         string path = root;
@@ -85,10 +85,24 @@ internal sealed class CookFiles : IDisposable
             }
             path = child;
         }
-        using var stream = new FileStream(Path.Combine(path, parts[^1]), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        return Path.Combine(path, parts[^1]);
+    }
+    internal void Put(string relative, byte[] bytes)
+    {
+        using var stream = new FileStream(Destination(relative, bytes), FileMode.CreateNew, FileAccess.Write, FileShare.None);
         stream.Write(bytes);
         stream.Flush(true);
         remaining -= bytes.LongLength;
+    }
+    internal void PutReviewed(IEnumerable<KeyValuePair<string, byte[]>> inputs, Action<string, byte[]> verify, CancellationToken token)
+    {
+        string Reserve(string key, byte[] bytes)
+        {
+            string file = Destination(key, bytes);
+            remaining -= bytes.LongLength;
+            return file;
+        }
+        BuildInputWriter.Write(inputs, Reserve, verify, token);
     }
     public void Dispose() => pins.Dispose();
 }

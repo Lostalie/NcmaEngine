@@ -104,6 +104,7 @@ internal static unsafe partial class WorkspaceStyleTests
         Dialog(10,87,1,431);
         Dialog(11,87,1,431);
         Dialog(17,88,1,432);
+        Dialog(12,24,77,433);
         Top(10);Click(240,10);view.EscapeInteraction();Build();
         Top(10);
         Check(Has(view,1,91) && !Has(view,1,241),"Escape left a stale close binding.");

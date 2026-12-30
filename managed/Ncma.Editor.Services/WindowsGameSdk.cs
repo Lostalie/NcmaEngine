@@ -41,6 +41,7 @@ public static class WindowsGameSdk
 
     private static void VerifyNative(Dictionary<string, byte[]> payload)
     {
+        SolverPackagingRules.Validate(payload);
         foreach (string name in Native)
         {
             string file = name + ".dll";
@@ -66,6 +67,15 @@ public static class WindowsGameSdk
         using var pins = new WorkflowPhysicalPins(1024);
         foreach (string input in new[] { playerSources, libraries, generators, deployment }) pins.Directory(input);
         var names = new SortedSet<string>(Required(), StringComparer.Ordinal);
+        foreach (string solver in SolverPackagingRules.Options)
+        {
+            string folder = Path.Combine(deployment, "solvers", solver);
+            if (!Directory.Exists(folder)) continue;
+            pins.Directory(Path.Combine(deployment, "solvers"));
+            pins.Directory(folder);
+            names.Add(SolverPackagingRules.Binary(solver));
+            names.Add(SolverPackagingRules.Proof(solver));
+        }
         foreach (string group in new[] { "shaders", "shadows", "postprocess" })
         {
             string folder = Path.Combine(deployment, "assets", group);
@@ -120,7 +130,7 @@ public static class WindowsGameSdk
         var ids = new List<string> { pins.ObservedIdentity(root) };
         foreach (var item in entries)
         {
-            if (item.Path.Length > 200 || item.Path.Contains('\\') || !required.Remove(item.Path) && !Asset(item.Path))
+            if (item.Path.Length > 200 || item.Path.Contains('\\') || !required.Remove(item.Path) && !Asset(item.Path) && !SolverPackagingRules.Optional(item.Path))
                 throw new InvalidDataException("export_sdk_unknown_file");
             foreach (var part in item.Path.Split('/')) GamePayload.RequireSegment(part);
             string path = Path.GetFullPath(Path.Combine(root, item.Path));

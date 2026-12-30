@@ -3,23 +3,27 @@ using System.Diagnostics;
 
 namespace Ncma.Runtime;
 
-internal sealed class ScheduleWork(ScheduleContext context, Action<ScheduleContext> kernel)
+internal sealed class ScheduleWork(ScheduleContext context, Action<ScheduleContext> kernel, bool timing = false)
 {
     internal readonly ScheduleContext Context = context;
     private readonly TaskCompletionSource<bool> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Task Done => _completion.Task;
     internal long Elapsed;
-    private long _bytes;
+    private long _bytes, _started;
+    private int _thread;
     private long? _allocatedBytes;
     internal ScheduleTaskReport SnapshotReport()
     {
         // Done is the acquire boundary for all metrics; unfinished workers are not 0B.
         if (!Done.IsCompleted) return new(Context.TaskId, 0, "unfinished", null, null);
-        return new(Context.TaskId, Elapsed, Context.Error is null ? "computed" : "failed", _bytes, _allocatedBytes);
+        return new(Context.TaskId, Elapsed, Context.Error is null ? "computed" : "failed", _bytes, _allocatedBytes)
+            { Thread = _thread, Started = _started };
     }
     internal void Run()
     {
+        if (timing) _thread = Environment.CurrentManagedThreadId;
         long started = Stopwatch.GetTimestamp();
+        if (timing) _started = started;
         long allocated = GC.GetAllocatedBytesForCurrentThread();
         try { Context.Invoke(kernel); }
         finally {

@@ -125,7 +125,7 @@ internal sealed class GameRenderInputs(ExportPlan plan, string product)
     }
 
     internal GameContent Write(CookFiles output, GameKit kit, CookResult cooked, ExportScriptModel model,
-        Dictionary<string, byte[]> inputs)
+        Dictionary<string, byte[]> inputs, SolverSelection solvers)
     {
         var p = plan.Profile;
         foreach (var row in cooked.Resources.Where(r => r.Kind == "Ui"))
@@ -179,10 +179,18 @@ internal sealed class GameRenderInputs(ExportPlan plan, string product)
         Copy("plugins/NcmaPlatform.dll");
         if (fonts) Copy("plugins/NcmaText.dll");
         if (skin) Copy("plugins/NcmaAnimationKernel.dll");
-        if (plan.Physics.Enabled) Copy("plugins/NcmaPhysics.dll");
+        if (plan.Physics.Mask != solvers.Requested || plan.Physics.Enabled != (solvers.Source != null))
+            throw new InvalidDataException("export_solver_plan");
+        if (solvers.Source != null)
+        {
+            byte[] data = kit.Files[solvers.Source];
+            if (CookGraph.Hash(data) != solvers.Sha256 || SolverPackagingRules.BinaryMarker(data) != solvers.Binary)
+                throw new InvalidDataException("export_solver_identity");
+            output.Put(SolverPackagingRules.Library, data);
+        }
         foreach (string key in kit.Files.Keys.Where(k => k.StartsWith("licenses/", StringComparison.Ordinal)))
-            if (plan.Physics.Enabled || !(key.StartsWith("licenses/box2d-", StringComparison.Ordinal) ||
-                key.StartsWith("licenses/JoltPhysics-", StringComparison.Ordinal))) Copy(key);
+            if (key is not (SolverPackagingRules.BoxLicense or SolverPackagingRules.JoltLicense) ||
+                solvers.Licenses.Contains(key, StringComparer.Ordinal)) Copy(key);
         foreach (var library in ExportLibraries.Selected(plan.Closure))
             output.Put($"licenses/notice-{library.Plugin}.txt", inputs[library.License]);
 
@@ -198,6 +206,10 @@ internal sealed class GameRenderInputs(ExportPlan plan, string product)
                 camera, icon, p.Quality.Value == "Low" ? 30 : 60),
             cooked.Entry, [.. cooked.Scenes], [.. cooked.Resources], cooked.PackageIndexHash, selected,
             shadowIndex, postIndex, plan.Physics.Box2D, plan.Physics.Jolt,
-            [.. plan.Modules.Select(m => m.Key).Order(StringComparer.Ordinal)], model.Names) { Levels = p.Levels.IsEmpty ? null : [.. levels] };
+            [.. plan.Modules.Select(m => m.Key).Order(StringComparer.Ordinal)], model.Names)
+        {
+            Levels = p.Levels.IsEmpty ? null : [.. levels],
+            PhysicsLink = solvers.Proof == null ? null : new(solvers.Binary, solvers.Sha256!, solvers.Key)
+        };
     }
 }

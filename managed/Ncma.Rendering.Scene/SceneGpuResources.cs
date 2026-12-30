@@ -11,6 +11,7 @@ using Vector3 = System.Numerics.Vector3;
 // Owner-thread, explicit OFF-frame immutable resource preparation. No importer or live World.
 public sealed class SceneGpuResources : IDisposable
 {
+    internal SceneDrawCapture? DrawCapture { get; set; }
     private PreparedSceneAssetLease? _assets;
     private readonly List<IDisposable> _leases = [];
     private readonly Dictionary<Guid, (GpuMesh Mesh, MeshDrawRange[] Ranges)> _meshes = [];
@@ -121,6 +122,7 @@ public sealed class SceneGpuResources : IDisposable
                 GpuMaterial material = set[range.MaterialSlot]; var scalar = item.MaterialOverride;
                 if (scalar is { MaterialId: var id } && id != Guid.Empty)
                 { if (!_overrides.TryGetValue((item.Mesh.Id, id), out var replacement)) { diagnostics.Add(new(item.ObjectId, "gpu_override_unprepared", id)); continue; } material = replacement; }
+                DrawCapture?.Record(item, range.MaterialSlot, material, skin, cullVP.HasValue);
                 output[count++] = SceneGpuDraw.Create(mesh.Mesh, material, range, item.Model, cameraVP, scalar?.OverrideScalars ?? false, scalar?.Metallic ?? 0, scalar?.Roughness ?? .5f, (item.LayerMask & lightMask)!=0);
             }
         }

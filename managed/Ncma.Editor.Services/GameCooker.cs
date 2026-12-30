@@ -15,7 +15,7 @@ using Ncma.Ui.Rendering;
 
 namespace Ncma.Export;
 
-internal sealed record CookTools(ImportWorkerLaunch? Model, ImportToolFile? Image);
+internal sealed record CookTools(ImportWorkerLaunch? Model, ImportToolFile? Image, string? SolverKey = null);
 internal sealed record CookResult(int Entry, ImmutableArray<GameSceneFile> Scenes, ImmutableArray<GameResource> Resources,
     string PackageIndexHash, ImmutableArray<CookLink> Paths, ImmutableArray<CookCacheEntry> Cache);
 
@@ -27,6 +27,7 @@ internal sealed class GameCooker
     private readonly Dictionary<string, byte[]> inputs;
     private readonly CookTools tools;
     private readonly CookGraph graph;
+    internal ImmutableArray<CookAsset> SelectedAssets => graph.Assets;
     private readonly CancellationToken token;
     private readonly Guid project;
 
@@ -128,7 +129,7 @@ internal sealed class GameCooker
                 Collect(file);
                 var key = new
                 {
-                    version = 1, project, ExportPlan.Recipe, plan.Profile.Rid, plan.Profile.Renderer, plan.Profile.Quality.Value,
+                    version = 2, project, tools.SolverKey, ExportPlan.Recipe, plan.Profile.Rid, plan.Profile.Renderer, plan.Profile.Quality.Value,
                     asset.Hash, record.Settings, tool, kernel = model ? tools.Model!.KernelHash : null,
                     dependencies = reachable.Select(d => new { file = d, hash = CookGraph.Hash(inputs[d]) }).ToArray(),
                     toolInputs = model ? tools.Model!.Dependencies?.Select(t => t.Hash).Order(StringComparer.Ordinal).ToArray() : null
@@ -207,7 +208,7 @@ internal sealed class GameCooker
             // Dynamic roots without one are always encoded afresh.
             var bytes = expected == null ? Encode() : cache.Get(item.File, new
             {
-                kind = "ui-v1", project, generation, item.Id, item.Hash, targetHash = expected.Hash, ExportPlan.Recipe,
+                kind = "ui-v2", project, tools.SolverKey, generation, item.Id, item.Hash, targetHash = expected.Hash, ExportPlan.Recipe,
                 plan.Profile.Rid, plan.Profile.Renderer, quality = plan.Profile.Quality.Value,
                 fonts = fonts.Select(f => new { f.Id, data = CookGraph.Hash(f.Bytes),
                     notice = CookGraph.Hash(Encoding.UTF8.GetBytes(f.License)), f.Redistributable }).ToArray(),

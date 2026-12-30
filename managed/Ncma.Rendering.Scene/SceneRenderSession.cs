@@ -149,6 +149,7 @@ public sealed partial class SceneRenderSession : IDisposable
         Vector3 toLight = view.PrimaryLight is { } light ? -light.Direction : Vector3.UnitY;
         var settings=SceneShadowPipelinePolicy.Settings(_shadowPrepared,shadow);
         var lightVP = ShadowVolume.Create(camera, toLight,settings.Distance);
+        _resources.DrawCapture?.Reset();
         int geo = _resources.Encode(view.Geometry, camera.ViewProjection, null, _geometry, _diagnostics, view.PrimaryLight?.Data.LayerMask??uint.MaxValue);
         int casters = shadows ? _resources.Encode(view.ShadowCasters, camera.ViewProjection, lightVP, _casters, _diagnostics) : 0;
         if (geo == 0 && casters == 0) { SubmissionOutcome=SceneSubmissionOutcome.Empty;Costs = new(extraction, Stopwatch.GetElapsedTime(time).TotalMilliseconds, 0, 0, false); return false; }

@@ -19,6 +19,8 @@ public sealed partial class WorldRunner
     private ScheduleExecutor? _schedule;
     private Action<IReadOnlyList<ScheduleStructure>>? _submitStructure;
     public ScheduleReport? ScheduleStatus { get { World.VerifyAccess(); return _schedule?.Inspect(); } }
+    internal bool MeasureSchedule { get; set; }
+    internal ScheduleReport? MeasuredSchedule { get; private set; }
     public ScheduleGraph? ScheduleGraph { get { World.VerifyAccess(); return _schedule?.Graph; } }
     public void ConfigureSchedule(ScheduleExecutor schedule) => ConfigureSchedule(schedule, null);
     internal void ConfigureSchedule(ScheduleExecutor schedule, Action<IReadOnlyList<ScheduleStructure>>? submitStructure)
@@ -103,12 +105,14 @@ public sealed partial class WorldRunner
         {
             while (_accumulator + 1e-12 >= FixedDeltaSeconds && LastStepsExecuted < MaxStepsPerAdvance)
             {
+                if (MeasureSchedule) MeasuredSchedule = null;
                 stepStartTick=World.Tick;
                 try {
                     _executeStep(() => {
                         foreach (var system in _systems) system.FixedUpdate(World, FixedDeltaSeconds);
-                        try { _schedule?.Run(FixedDeltaSeconds, _submitStructure); }
+                        try { _schedule?.Run(FixedDeltaSeconds, _submitStructure, MeasureSchedule); }
                         catch { scheduleFailed=true;throw; }
+                        finally { if (MeasureSchedule) MeasuredSchedule = _schedule?.LastAttempt; }
                     });
                 }
                 finally { _schedule?.FinishAttempt(); }

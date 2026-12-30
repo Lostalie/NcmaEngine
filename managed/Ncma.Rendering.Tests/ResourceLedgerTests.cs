@@ -23,7 +23,12 @@ internal static unsafe partial class Program
         var query=(delegate* unmanaged[Cdecl]<ulong,uint,void*,uint,void*,uint>)(nint)BitConverter.ToInt64(table,144);
         byte* error=stackalloc byte[528];byte* api=stackalloc byte[24];new Span<byte>(api,24).Fill(0xA5);
         Pass(query(context,22,api,23,error)==(uint)PluginResult.BufferTooSmall&&new ReadOnlySpan<byte>(api,24).ToArray().All(v=>v==0xA5),"short table no write");
-        Pass(query(context,24,api,24,error)==(uint)PluginResult.AbiMismatch,"unknown query beyond target-retention service");
+        byte* frameApi=stackalloc byte[40];new Span<byte>(frameApi,40).Fill(0xA5);
+        Pass(query(context,24,frameApi,39,error)==(uint)PluginResult.BufferTooSmall&&new ReadOnlySpan<byte>(frameApi,40).ToArray().All(v=>v==0xA5),"short frame timing table no write");
+        Pass(query(context,24,null,40,error)==(uint)PluginResult.InvalidArgument,"null frame timing table");
+        Pass(query(context,24,frameApi,40,error)==0&&*(uint*)frameApi==40&&*(uint*)(frameApi+4)==1&&*(ulong*)(frameApi+8)==1&&
+            *(nint*)(frameApi+16)!=0&&*(nint*)(frameApi+24)!=0&&*(nint*)(frameApi+32)!=0,"query24/v1");
+        Pass(query(context,25,api,24,error)==(uint)PluginResult.AbiMismatch,"unknown query beyond frame timing service");
         Pass(query(context,22,null,24,error)==(uint)PluginResult.InvalidArgument,"null table");
         Pass(query(context,22,api,24,error)==0&&*(uint*)api==24&&*(uint*)(api+4)==1&&*(ulong*)(api+8)==1,"query22/v1");
         var read=(delegate* unmanaged[Cdecl]<ulong,ulong,void*,uint,void*,uint>)(*(nint*)(api+16));

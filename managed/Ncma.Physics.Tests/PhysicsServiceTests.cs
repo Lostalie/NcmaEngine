@@ -47,7 +47,11 @@ internal static class PhysicsServiceTests
             two.CreateBoxes2D([new() { Position = new(0, -.5f), HalfExtents = new(8, .5f), Density = 1 }, Dynamic2()], refs2);
             three.CreateBoxes3D([new() { Position = new(0, -.5f, 0), HalfExtents = new(8, .5f, 8), Density = 1 }, Dynamic3()], refs3);
             Reject(() => two.Step()); Check(two.Inspect().PublishedSequence == 0, "Paused step rejected.");
+            two.EnableBatchTiming();
             for (int i = 0; i < 180; i++) { two.StepOnce(); three.StepOnce(); }
+            Check(two.LastBatchTiming is { Dimension: PhysicsDimension.Two, Sequence: 180,
+                Bodies: 2, VelocityInputs: 0, Upload: null, Invoke: >= 0, ReadStates: >= 0, CopiedBytes: > 0 } &&
+                three.LastBatchTiming == null, "batch timing is opt-in and tied to the published solver step");
             var states2 = new BodyState2D[2]; var states3 = new BodyState3D[2];
             Check(two.CopyStates2D(states2) == 2 && three.CopyStates3D(states3) == 2, "Copied snapshots.");
             Check(Math.Abs(states2[1].Position.Y - .5f) < .08f && Math.Abs(states3[1].Position.Y - .5f) < .08f, "Managed reference settling.");

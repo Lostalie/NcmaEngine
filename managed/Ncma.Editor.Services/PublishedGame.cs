@@ -8,9 +8,13 @@ using Ncma.Editor.Services;
 
 namespace Ncma.Export;
 
+// RuntimeList entries whose bytes were actually copied to this product.
+internal sealed record RuntimePackMember(string Path, string Package, string Entry, long Bytes, string Sha256);
+
 internal static class PublishedGame
 {
-    private static void RuntimePack(string feed, GameToolEvidence tools, Dictionary<string, string> files, CookFiles output)
+    private static void RuntimePack(string feed, GameToolEvidence tools, Dictionary<string, string> files, CookFiles output,
+        Dictionary<string, RuntimePackMember> members)
     {
         foreach (var approved in tools.Packages)
         {
@@ -36,7 +40,10 @@ internal static class PublishedGame
                 string? culture = item.Attribute("Culture")?.Value;
                 if (culture != null) GamePayload.RequireSegment(culture);
                 using var stream = entry.Open();
-                files.Add(culture == null ? basename : culture + "/" + basename, Convert.ToHexString(SHA256.HashData(stream)));
+                string relative = culture == null ? basename : culture + "/" + basename;
+                string digest = Convert.ToHexString(SHA256.HashData(stream));
+                files.Add(relative, digest);
+                members.Add(relative, new(relative, approved.Path, key, entry.Length, digest));
             }
             foreach (var entry in archive.Entries.Where(e => e.Name == e.FullName &&
                 e.Name.ToUpperInvariant() is "LICENSE.TXT" or "THIRD-PARTY-NOTICES.TXT"))
@@ -45,7 +52,9 @@ internal static class PublishedGame
                 using var source = entry.Open();
                 var bytes = new byte[entry.Length];
                 source.ReadExactly(bytes);
-                output.Put("licenses/dotnet-" + entry.Name, bytes);
+                string relative = "licenses/dotnet-" + entry.Name;
+                output.Put(relative, bytes);
+                members.Add(relative, new(relative, approved.Path, entry.Name, entry.Length, CookGraph.Hash(bytes)));
             }
         }
     }
@@ -88,7 +97,7 @@ internal static class PublishedGame
         }
     }
 
-    internal static WorkflowEvidenceFile[] Copy(ExportPlan plan, ExportFolders folders, GameBuildInputs build,
+    internal static (WorkflowEvidenceFile[] Symbols, RuntimePackMember[] RuntimeFiles) Copy(ExportPlan plan, ExportFolders folders, GameBuildInputs build,
         GameToolchain tools, Dictionary<string, byte[]> inputs, CookFiles product, CancellationToken token)
     {
         using var pins = new WorkflowPhysicalPins(2048);
@@ -102,9 +111,10 @@ internal static class PublishedGame
         var host = new HashSet<string>(["NcmaPlayer.exe", "NcmaPlayer.dll", "NcmaPlayer.deps.json",
             "NcmaPlayer.runtimeconfig.json"], StringComparer.Ordinal);
         required.UnionWith(host);
+        var members = new Dictionary<string, RuntimePackMember>(StringComparer.Ordinal);
         if (self)
         {
-            RuntimePack(Path.Combine(folders.Work, "feed"), tools.Evidence, known, product);
+            RuntimePack(Path.Combine(folders.Work, "feed"), tools.Evidence, known, product, members);
             required.UnionWith(["coreclr.dll", "hostpolicy.dll", "hostfxr.dll", "System.Private.CoreLib.dll"]);
         }
         var symbols = new List<WorkflowEvidenceFile>();
@@ -139,6 +149,7 @@ internal static class PublishedGame
         if (required.Count > 0) throw new InvalidDataException("export_publish_file_missing:" + string.Join(",", required));
         if (self && !Directory.EnumerateFiles(Path.Combine(folders.Payload, "licenses"), "dotnet-LICENSE*").Any())
             throw new InvalidDataException("export_runtime_license_missing");
-        return symbols.ToArray();
+        return (symbols.ToArray(), members.Values.Where(m => found.Contains(m.Path) ||
+            m.Path.StartsWith("licenses/dotnet-", StringComparison.Ordinal)).OrderBy(m => m.Path, StringComparer.Ordinal).ToArray());
     }
 }

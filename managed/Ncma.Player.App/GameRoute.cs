@@ -44,6 +44,7 @@ internal sealed partial class GameLaunch
         startFrame += retired.Frames;
         operation = request.Operation.ToString();
         operationId = request.Sequence;
+        Services.RetireTo(next);
         Services = next;
     }
 

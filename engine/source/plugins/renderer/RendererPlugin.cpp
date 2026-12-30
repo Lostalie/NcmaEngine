@@ -92,6 +92,8 @@ struct Renderer {
     NcmaGpuWorkSampleV1 skinResolved{{sizeof(NcmaGpuSampleV1),1}},uiResolved{{sizeof(NcmaGpuSampleV1),1}};
     std::unique_ptr<Rendering::SkinKernel> skinKernel;
     std::unique_ptr<Rendering::GpuWorkTimingKernel> uiTiming;
+    NcmaGpuWorkSampleV1 frameSample{{sizeof(NcmaGpuSampleV1),1}},frameResolved{{sizeof(NcmaGpuSampleV1),1}};
+    std::unique_ptr<Rendering::GpuWorkTimingKernel> frameTiming;
     uint64_t lastUiProductionFrame=0;
     std::unordered_map<uint64_t,std::unique_ptr<Rendering::SkinInstance>> skins;
     NcmaSkinStatsV5 skinStats{sizeof(NcmaSkinStatsV5),32};
@@ -150,6 +152,7 @@ void StopRenderer(uint32_t result) noexcept {
     renderer->gpuSample.state=NCMA_GPU_SAMPLE_FAILED;renderer->gpuSample.milliseconds=0;
     if(renderer->skinKernel)renderer->skinKernel->InvalidateTiming(NCMA_GPU_SAMPLE_FAILED);
     if(renderer->uiTiming)renderer->uiTiming->Invalidate(NCMA_GPU_SAMPLE_FAILED);
+    if(renderer->frameTiming)renderer->frameTiming->Invalidate(NCMA_GPU_SAMPLE_FAILED);
     renderer->skinStats.gpu_sample_valid=0;renderer->skinStats.gpu_ms=0;
 }
 uint32_t Failure(NcmaErrorV1* error,const std::string& message,uint32_t operation=NCMA_GPU_FAULT_EXECUTION,HRESULT code=S_OK,bool hasCode=false) {
@@ -480,6 +483,11 @@ uint32_t NCMA_CALL Present(uint64_t context,uint64_t handle,NcmaErrorV1* error) 
             renderer->measuring=false;renderer->timingPending=true;
             renderer->gpuSample.state=NCMA_GPU_SAMPLE_PENDING;
         }
+        if(renderer->frameTiming) {
+            if(renderer->frameSample.timing.state==NCMA_GPU_SAMPLE_RECORDING&&renderer->frameSample.timing.origin_frame!=renderer->lastFrame)
+                renderer->frameTiming->Invalidate(NCMA_GPU_SAMPLE_FAILED);
+            else renderer->frameTiming->End();
+        }
         HRESULT result;
 #ifdef NCMA_RENDERER_TEST_WAIT
         result=FAILED(testPresentResult)?testPresentResult:renderer->backend->GetSwapChain()->Present(renderer->vsync?1:0,0);
@@ -519,6 +527,7 @@ uint32_t NCMA_CALL AbandonRendererFrame(uint64_t context,uint64_t handle,uint64_
         renderer->gpuSample.state=NCMA_GPU_SAMPLE_ABANDONED;
         if(renderer->skinKernel)renderer->skinKernel->InvalidateTiming(NCMA_GPU_SAMPLE_ABANDONED);
         if(renderer->uiTiming)renderer->uiTiming->Invalidate(NCMA_GPU_SAMPLE_ABANDONED);
+        if(renderer->frameTiming)renderer->frameTiming->Invalidate(NCMA_GPU_SAMPLE_ABANDONED);
         ++renderer->abandonedFrames;Validation(*renderer);return NCMA_OK;
     });
 }
@@ -769,6 +778,7 @@ uint32_t NCMA_CALL ReadGpuTimingSnapshot(uint64_t context,uint64_t handle,uint32
         *output=snapshot;return NCMA_OK;
     });
 }
+#include "FrameTiming.inl"
 uint32_t NCMA_CALL ReadResourceLedger(uint64_t context,uint64_t handle,NcmaRendererResourceLedgerV1* output,uint32_t capacity,NcmaErrorV1* error) noexcept {
     return NcmaPlugin::Guard(error,[&]()->uint32_t {
         const auto valid=Instance(context,handle,error);if(valid)return valid;
@@ -788,8 +798,13 @@ uint32_t NCMA_CALL ReadResourceLedger(uint64_t context,uint64_t handle,NcmaRende
 uint32_t NCMA_CALL QuerySceneRender(uint64_t context,uint32_t version,void* output,uint32_t capacity,NcmaErrorV1* error) noexcept {
     return NcmaPlugin::Guard(error,[&]() -> uint32_t {
         auto valid=Validate(context,error);if(valid)return valid;
-        if(version<1||version>23)return NcmaPlugin::Error(error,NCMA_ABI_MISMATCH);
+        if(version<1||version>24)return NcmaPlugin::Error(error,NCMA_ABI_MISMATCH);
         if(!output)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
+        if(version==24){
+            const NcmaRendererFrameTimingApiV1 api{sizeof(api),1,1,DescribeFrameAdapter,BeginGpuFrame,ReadGpuFrame};
+            if(capacity<sizeof(api)){NcmaPlugin::Error(error,NCMA_BUFFER_TOO_SMALL);error->required_bytes=sizeof(api);return NCMA_BUFFER_TOO_SMALL;}
+            std::memcpy(output,&api,sizeof(api));return NCMA_OK;
+        }
         if(version==23){
             const NcmaTargetRetentionApiV1 retention{sizeof(retention),1,1,RetainTargetFrame};
             if(capacity<sizeof(retention)){NcmaPlugin::Error(error,NCMA_BUFFER_TOO_SMALL);error->required_bytes=sizeof(retention);return NCMA_BUFFER_TOO_SMALL;}

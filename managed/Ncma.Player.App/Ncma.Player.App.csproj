@@ -16,6 +16,12 @@
     <Compile Include="$(NcmaGameLinkFile)" Link="GameLink.g.cs" />
     <ProjectReference Include="$(NcmaGameProject)" Condition="'$(NcmaGameProject)' != ''" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(NcmaShipping)' != 'true'">
+    <DefineConstants>$(DefineConstants);NCMA_PROFILE_PLAYER</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(NcmaShipping)' != 'true'">
+    <Compile Include="../Ncma.Diagnostics.Shared/TraceFormat.cs" Link="Diagnostics/TraceFormat.cs" />
+  </ItemGroup>
   <!-- Same generated component module as optional Editor; never loads editor tools. -->
   <ItemGroup Condition="'$(NcmaEnableExtensions)' == 'true'">
     <ProjectReference Include="../Ncma.Extensions.Hosting/Ncma.Extensions.Hosting.csproj" />

@@ -44,6 +44,9 @@ public sealed class LoopCostCapture
     private readonly int _owner = Environment.CurrentManagedThreadId;
     private readonly LoopCostSample[] _samples;
     private readonly LoopCostStream? _stream;
+    private LoopCostSample _last;
+    // The latest completed interval also covers iterations beyond the bounded prefix.
+    public LoopCostSample? Last { get { Verify(); return _total == 0 ? null : _last; } }
     private int _count;
     private bool _active;
     private ulong _total, _presents, _intervals;
@@ -108,6 +111,7 @@ public sealed class LoopCostCapture
         long end=Stopwatch.GetTimestamp(), allocated=GC.GetAllocatedBytesForCurrentThread()-_allocation;
         _phases=_phases.Add(_phase,end-_phaseStart);_total++;
         var sample=new LoopCostSample(_total,frameId,outcome,_start,end,allocated,_phases,_present,_interval,_pacingAdmission);
+        _last=sample;
         if(_count<_samples.Length)_samples[_count++]=sample;
         _active=false;
         _stream?.Publish(sample);

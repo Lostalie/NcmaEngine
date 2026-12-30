@@ -18,6 +18,21 @@ internal static class SchedulePlayTests
     private static void Move(ScheduleContext c) {var value=c.Read<TransformData>(0);c.Write(0,value with{Position=value.Position+System.Numerics.Vector3.UnitX});c.WriteResource("result",new byte[]{7});}
     internal static IEnumerable<(string Name,Action Run)> Cases()
     {
+        yield return("M13 scheduled workers retain their actual intervals in each committed quantum",()=>{
+            var (_,scene)=Fixture();
+            using var execution=Schedule(scene,Move,workers:2);
+            using var play=new PlaySession(scene,FrameTimePolicy.Strict);
+            play.EnableStepTimeline();play.ConfigureSchedule(execution);
+            play.Start(_=>throw new Exception());play.AdvanceFrame(2d/60);
+            Check(play.FixedStepTimings.Length==2);
+            foreach(var step in play.FixedStepTimings) {
+                var task=step.Schedule!.Tasks.Single();
+                Check(step.Owner==Environment.CurrentManagedThreadId && step.Committed && step.Schedule.Omitted==0 &&
+                    task.Id=="game.compute" && task.State=="computed" && task.Thread>0 && task.Thread!=step.Owner &&
+                    task.Start>=step.Start && task.Start+task.Duration<=step.End && task.Allocated>=0 && task.BudgetBytes>=0);
+            }
+            play.Stop();
+        });
         yield return("E6-C real Play schedules runtime only; author unchanged and render sees committed value",()=>{
             var (author,scene)=Fixture();byte[] before=author.CaptureBytes();using var execution=Schedule(scene,Move,workers:2);using var play=new PlaySession(scene,FrameTimePolicy.Strict);
             play.ConfigureSchedule(execution);play.Start(_=>throw new Exception("No binding expected"));play.AdvanceFrame(1d/60);

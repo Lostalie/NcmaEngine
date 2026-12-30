@@ -19,6 +19,14 @@ public sealed record GameSessionReport(string PlanHash, long CuesPlayed, long Cu
     // null = no device was created. Zero counters alone never prove validation ran.
     public bool? Dx11DebugLayerEnabled { get; init; }
     public string? NativeFailureCode { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public uint? BinarySolvers { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Payload { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? ClosingNative { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? ClosingManaged { get; init; }
     public ulong ImpactRequests { get; init; }
     public long EffectsPlayed { get; init; }
     public long InterfacePlayed { get; init; }

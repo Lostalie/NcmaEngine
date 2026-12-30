@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Ncma.Interop;
 
@@ -25,6 +26,11 @@ public sealed class PhysicsSimulation : IDisposable
     private ulong _sequence;
     private bool _busy;
     private PhysicsCounters _lastCounters;
+    private bool _measure;
+    private PhysicsBatchTiming? _lastBatch;
+
+    public void EnableBatchTiming() { Verify(); _measure = true; }
+    public PhysicsBatchTiming? LastBatchTiming { get { Verify(false); return _lastBatch; } }
     private PhysicsSimulationState _state = PhysicsSimulationState.Paused;
     public Guid WorldId { get; }
     public PhysicsDimension Dimension => _settings.Dimension;
@@ -163,26 +169,40 @@ public sealed class PhysicsSimulation : IDisposable
         _busy = true;
         try
         {
+            long Stamp() => _measure ? Stopwatch.GetTimestamp() : 0;
+            if (_measure) _lastBatch = null;
+            var before = _measure ? _native.NativeCounters : default;
+            long start = Stamp();
             int count = 0;
             for (int i = 0; i < _count; i++) if (_pending[i])
             {
                 if (Dimension == PhysicsDimension.Two) _flush2[count] = _velocities2[i]; else _flush3[count] = _velocities3[i];
                 count++;
             }
+            long prepared = Stamp();
             if (count != 0)
             {
                 if (Dimension == PhysicsDimension.Two) _native.SetVelocities2D(_flush2.AsSpan(0, count));
                 else _native.SetVelocities3D(_flush3.AsSpan(0, count));
                 Array.Clear(_pending); _pendingCount = 0;
             }
+            long invoked = Stamp();
             ulong sequence = _native.Step(_settings.FixedSeconds);
+            long solved = Stamp();
             if (Dimension == PhysicsDimension.Two) _native.ReadBodyStates2D(sequence, _handles.AsSpan(0, _count), _states2.AsSpan(0, _count));
             else _native.ReadBodyStates3D(sequence, _handles.AsSpan(0, _count), _states3.AsSpan(0, _count));
+            long read = Stamp();
             var counters = _native.NativeCounters;
             if (counters.State != 1 || counters.Sequence != sequence) throw new InvalidOperationException("Physics step counter mismatch.");
             _lastCounters = counters;
             _profile.Add(counters.LastStepMilliseconds);
-            _sequence = sequence; return sequence;
+            _sequence = sequence;
+            if (_measure)
+                _lastBatch = new(Dimension, sequence, _count, 0, count, 0,
+                    counters.Batches - before.Batches, counters.CopiedBytes - before.CopiedBytes,
+                    prepared - start, count == 0 ? null : invoked - prepared, solved - invoked,
+                    read - solved, Stamp() - read, counters.LastStepMilliseconds);
+            return sequence;
         }
         catch (Exception e) { NativeFailure("physics.step", e, true); throw; }
         finally { _busy = false; }

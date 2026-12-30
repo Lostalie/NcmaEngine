@@ -209,6 +209,13 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
         stages?.Phase(PresentationStage.Surface);
         var renderer=_renderer??throw new InvalidOperationException("Player presentation is not started.");
         if (!_windowSurface!.Prepare(_state)) { _window!.Wait(.01); return; }
+#if !NCMA_SHIPPING
+        if (ProfileEnabled)
+        {
+            _view.Scene?.EnableDrawCapture();
+            renderer.BeginFrameTiming(checked(_frame + 1));
+        }
+#endif
         stages?.Phase(PresentationStage.ViewPreparation);
         if (flat)
         {

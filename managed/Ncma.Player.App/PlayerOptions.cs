@@ -7,6 +7,9 @@ public sealed record PlayerOptions(string? Project, bool Headless, string? Rende
     public bool PresentationCosts { get; init; }
     public bool SimulationCosts { get; init; }
     public bool LoopCosts { get; init; }
+#if !NCMA_SHIPPING
+    public string? ProfileOutput { get; init; }
+#endif
     public string? LoopStream { get; init; }
     public bool PresentationStages { get; init; }
     public bool MemoryCheckpoints { get; init; }
@@ -18,6 +21,9 @@ public sealed record PlayerOptions(string? Project, bool Headless, string? Rende
         ArgumentNullException.ThrowIfNull(args);
         if (args.Length > 32) throw new ArgumentException("argument_budget");
         string? project = null, renderer = null, report = null, loopStream = null; bool headless = false, help = false, version = false;
+#if !NCMA_SHIPPING
+        string? profile = null;
+#endif
         bool costs=false, simulationCosts=false, loopCosts=false, stages=false, memory=false; ulong? ticks = null; double delta = 1d / 60, seconds = 120;
         int? frameRateLimit=null;
         uint? windowWidth=null, windowHeight=null;
@@ -46,6 +52,13 @@ public sealed record PlayerOptions(string? Project, bool Headless, string? Rende
                 case "--presentation-costs": costs = true; break;
                 case "--simulation-costs": simulationCosts = true; break;
                 case "--loop-costs": loopCosts = true; break;
+#if !NCMA_SHIPPING
+                case "--profile":
+                    profile = Path.GetFullPath(Value());
+                    PerformanceRecorder.ValidatePath(profile);
+                    costs = simulationCosts = loopCosts = memory = true;
+                    break;
+#endif
                 case "--loop-stream": loopStream = Path.GetFullPath(Value()); loopCosts = true; break;
                 case "--presentation-stages": stages=true;break;
                 case "--memory-checkpoints": memory=true;break;
@@ -87,11 +100,22 @@ public sealed record PlayerOptions(string? Project, bool Headless, string? Rende
         if (!report.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("report_extension");
         if(loopStream is not null)Ncma.Application.LoopCostStream.ValidateTarget(loopStream);
         return new(project, headless, renderer, ticks, delta, seconds, report, help, version) { PresentationCosts=costs, SimulationCosts=simulationCosts, LoopCosts=loopCosts, LoopStream=loopStream, FrameRateLimit=frameRateLimit, PresentationStages=stages, MemoryCheckpoints=memory,
+#if !NCMA_SHIPPING
+            ProfileOutput = profile,
+#endif
             WindowSize=windowWidth is uint width ? new(width,windowHeight!.Value) : null, WindowMode=windowMode };
     }
     public void ValidateRun()
     {
         WindowSize?.Validate();
+#if !NCMA_SHIPPING
+        if (ProfileOutput != null)
+        {
+            if (!LoopCosts || !SimulationCosts || !PresentationCosts || !MemoryCheckpoints)
+                throw new ArgumentException("profile_requires_observations");
+            PerformanceRecorder.ValidatePath(ProfileOutput);
+        }
+#endif
         if(WindowMode is not (null or Ncma.Platform.WindowMode.Windowed or Ncma.Platform.WindowMode.BorderlessPixels))
             throw new ArgumentException("invalid_window_mode");
         if (Headless && (WindowSize is not null||WindowMode is not null)) throw new ArgumentException("headless_window_size");

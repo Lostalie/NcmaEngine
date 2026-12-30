@@ -91,7 +91,7 @@ internal sealed class GameBuildInputs : IDisposable
         if (host)
         {
             foreach (string key in tools.Kit.Files.Keys.Where(k => k.StartsWith("host/", StringComparison.Ordinal)))
-                Compile("../" + key);
+                Compile(key);
             Compile("Link.g.cs");
         }
         else
@@ -128,8 +128,20 @@ internal sealed class GameBuildInputs : IDisposable
             staged.Put(key, bytes);
             Pin(key, bytes);
         }
-        foreach (var item in tools.Kit.Files)
-            if (item.Key.Split('/')[0] is "lib" or "host" or "import" or "analyzers") Put(item.Key, item.Value);
+        // Keep host source under the mapped Player project. A ../host tree
+        // would put the job GUID into portable PDBs and the consuming DLL's ID,
+        // even when the reviewed inputs and manifest are identical.
+        IEnumerable<KeyValuePair<string, byte[]>> KitFiles()
+        {
+            foreach (var item in tools.Kit.Files)
+            {
+                if (item.Key.StartsWith("host/", StringComparison.Ordinal))
+                    yield return new("Player/" + item.Key, item.Value);
+                else if (item.Key.Split('/')[0] is "lib" or "import" or "analyzers")
+                    yield return new(item.Key, item.Value);
+            }
+        }
+        staged.PutReviewed(KitFiles(), Pin, token);
         foreach (var plugin in plugins) Put("optional/" + plugin.Assembly, inputs[plugin.File]);
         string[] scripts = Scripts();
         if (scripts.Length > 768) throw new InvalidDataException("export_script_count");

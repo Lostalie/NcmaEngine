@@ -10,6 +10,8 @@ NcmaEngine 是面向动作游戏和交互内容制作的 C# 引擎。编辑器�
 | 设计可选能力 | [计算内核与项目插件](docs/ARCHITECTURE.md#底层插件与开发层插件) · [联网插件](docs/NETWORKING.md) · [M10 组合与验收](docs/M10_IMPLEMENTATION_PLAN.md#插件分层与联网) |
 | 准备改代码 | [实现与用例索引](docs/ARCHITECTURE.md#改动入口) · [源码导航](#源码导航) · [构建说明](docs/BUILDING.md) |
 
+**M13c 性能诊断与按需打包已通过本机 Windows x64 / DX11 的 Debug 和 Release 验证。** 在「工具 → 性能诊断」从重试或命中追到一帧的 CPU、GPU、写盘和资源变化。在「构建设置 → 包体对比」核对共享库、按需变体及其实际加载。查看[检查点、阴影和采集优化实测](docs/M13_OPTIMIZATION.md)、[操作与复跑步骤](docs/M13_WORKSPACE.md)及[实验预算](docs/M13_BUDGETS.md)。短段慢帧、真实设备和人工试玩仍需复查。
+
 **M12 关卡与游戏流程已接入开发版，两份样例已通过本机专项自动检查。** [试玩灯塔控制台和路灯守卫](docs/M12_WORKSPACE.md)，从标题进入关卡，保存检查点，关窗后继续。作者可在「项目 → 项目配置与联网试验…」编辑关卡目录，在构建设置中审阅并试跑。查看[本机验证、回放与人工待验项](docs/M12_VERIFICATION.md)。
 
 **M11 资产与预制体已通过本机自动验证。** 在开发版的资源浏览器中打开“预览与引用”或“预制体”。[两盏路灯练习](docs/M11_WORKSPACE.md)演示如何只给其中一盏改色、一起更新模型，再一次撤销。[查看验证范围](docs/M11_VERIFICATION.md)。

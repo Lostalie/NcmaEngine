@@ -91,6 +91,31 @@ var cases = new (string Name, Action Run)[] {
         var invalid=runner.Run(Options(1) with{MemoryCheckpoints=true,FixedDelta=0},visible:false);
         Check(invalid.ExitCode==2&&invalid.MemoryCheckpoints is null);
     }),
+    ("M13 development capture is explicit, observes actual headless ticks and cannot overwrite an existing trace", () => {
+        var trace=Path.Combine(output,"local.nctrace");
+        string[] launch=["--project",projectPath,"--headless","--ticks","64","--report",Options().Report];
+        var original=PlayerOptions.Parse(launch);
+        Check(original.ProfileOutput is null && !File.Exists(trace));
+        Reject(()=>PlayerOptions.Parse([..launch,"--profile"]));
+        Reject(()=>PlayerOptions.Parse([..launch,"--profile",trace,"--profile",trace]));
+        Reject(()=>PlayerOptions.Parse([..launch,"--profile",trace+".json"]));
+        var enabled=PlayerOptions.Parse([..launch,"--profile",trace]);
+        Check(enabled.ProfileOutput==Path.GetFullPath(trace), "capture destination was not normalized");
+        Check(enabled is { LoopCosts:true, SimulationCosts:true, PresentationCosts:true, MemoryCheckpoints:true },
+            "capture did not enable all diagnostic sources");
+        Reject(()=>(enabled with { SimulationCosts=false }).ValidateRun());
+        using var runner=new PlayerRunner();
+        var plain=runner.Run(original with { Report=Options().Report },visible:false);
+        Check(plain.ExitCode==0 && !File.Exists(trace));
+        var recorded=runner.Run(enabled,visible:false);
+        Check(recorded.ExitCode==0 && recorded.Tick==64 && plain.StateSha256==recorded.StateSha256);
+        byte[] data=File.ReadAllBytes(trace);
+        Check(data.AsSpan(0,8).SequenceEqual("NCMATR01"u8) &&
+            SHA256.HashData(data.AsSpan(0,data.Length-32)).AsSpan().SequenceEqual(data.AsSpan(data.Length-32)));
+        Reject(()=>PlayerOptions.Parse([..launch,"--profile",trace]));
+        Reject(()=>enabled.ValidateRun());
+        Check(data.AsSpan().SequenceEqual(File.ReadAllBytes(trace)));
+    }),
     ("Memory failure paths retain exact missing lifecycle checkpoints without retry", () => {
         using var startupOwner=new PlayerRunner();
         SaveScene(Fixture(createFails:true));

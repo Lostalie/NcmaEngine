@@ -112,18 +112,15 @@ public sealed partial class PluginSettingsSession
         string folder = pins.CreateStageChild(parent, "Combat");
         pins.CreateStageChild(folder, "Runtime");
         pins.CreateStageChild(folder, "Tests");
-        foreach (string relative in expected.Paths.OrderBy(p => p == CombatPluginTemplate.Manifest))
-        {
-            string file = Path.Combine(folder, relative.Replace('/', Path.DirectorySeparatorChar));
-            byte[] bytes = expected.Copy(relative);
-            using (var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                WorkflowPhysicalPins.ValidateHandle(stream.SafeFileHandle, false);
-                stream.Write(bytes);
-                stream.Flush(true);
-            }
-            pins.File(file, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), bytes.Length);
-        }
+        string Destination(string relative, byte[] _) =>
+            Path.Combine(folder, relative.Replace('/', Path.DirectorySeparatorChar));
+        void Pin(string relative, byte[] bytes) =>
+            pins.File(Destination(relative, bytes), Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), bytes.Length);
+        const string manifest = CombatPluginTemplate.Manifest;
+        var inputs = expected.Paths.Where(p => p != manifest)
+            .Select(p => KeyValuePair.Create(p, expected.Copy(p)));
+        BuildInputWriter.Write(inputs, Destination, Pin);
+        BuildInputWriter.Write([KeyValuePair.Create(manifest, expected.Copy(manifest))], Destination, Pin);
         var check = LocalPluginInputs.Read(expected.ManifestPath, Saved.ProjectId, Revision, identity);
         if (!check.Paths.SequenceEqual(expected.Paths) || check.Paths.Any(p => !check.Copy(p).AsSpan().SequenceEqual(expected.Copy(p))))
             throw new IOException("plugin_template_verification");

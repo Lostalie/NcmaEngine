@@ -8,7 +8,12 @@ namespace Ncma.Runtime;
 // including callback guards/errors; excludes capture/context creation/merge/report/native
 // memory and allocations on child threads. Null means unavailable, never a measured zero.
 public sealed record ScheduleTaskReport(string TaskId, long ElapsedTimestampTicks, string State,
-    long? Bytes, long? AllocatedBytes);
+    long? Bytes, long? AllocatedBytes)
+{
+    // Local-only monotonic clock and thread. Do not extend remote schedule reports.
+    internal int Thread { get; init; }
+    internal long Started { get; init; }
+}
 public sealed record ScheduleReport(string GraphHash, Guid World, ulong AttemptTick, string State,
     bool ParallelEnabled, string? Failure, ScheduleTaskReport[] Tasks);
 
@@ -129,7 +134,8 @@ public sealed class ScheduleExecutor : IDisposable
     public void UpdateResource(string id, ReadOnlySpan<byte> value)
     { Verify(); if (_running || _retired || _faulted || _jobs.Count != 0 || _world.IsUpdating || _pendingResources is not null || !_resources.ContainsKey(id) || value.Length > MaxResourceBytes) throw new InvalidOperationException("Resource update requires an idle declared boundary."); _resources[id] = value.ToArray(); }
 
-    internal void Run(double delta, Action<IReadOnlyList<ScheduleStructure>>? submitStructure)
+    internal ScheduleReport LastAttempt => _report;
+    internal void Run(double delta, Action<IReadOnlyList<ScheduleStructure>>? submitStructure, bool timing = false)
     {
         Verify();
         if (!_attached || _retired || _running || _faulted || !_world.IsUpdating || _pendingResources is not null || _jobs.Count != 0 || _bufferBankInUse >= 0) throw new InvalidOperationException("Schedule is not ready for its fixed step.");
@@ -166,7 +172,7 @@ public sealed class ScheduleExecutor : IDisposable
                 {
                     _cancellation.Token.ThrowIfCancellationRequested();
                     var context = new ScheduleContext(task, columns, _resources, completed.View, visibleThrough, _predecessors[task.Id], delta, _attemptTick, _cancellation.Token, allocationBudget, _writeBanks[_bufferBankInUse][task.Id]);
-                    _contexts.Add(context); var job = new ScheduleWork(context, _kernels[task.Id]);
+                    _contexts.Add(context); var job = new ScheduleWork(context, _kernels[task.Id], timing);
                     if (task.Affinity == ScheduleAffinity.Worker && _workerCount > 0) {
                         if (_workers is null) { _workers = new(_workerCount); _workers.Start(); }
                         _workers.Enqueue(job);

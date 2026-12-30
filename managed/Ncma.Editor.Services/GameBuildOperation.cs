@@ -22,6 +22,7 @@ public sealed class GameBuildOperation
     public GameBuildReview? Waiting => Volatile.Read(ref waiting);
     public Task<ExportReceipt> Result { get; }
     internal GamePayload? Verified { get; private set; }
+    internal uint BinarySolvers { get; private set; }
     private readonly Action? revalidate;
 
     internal GameBuildOperation(GameDependencyReview request, Dictionary<string, byte[]> capture, Action? revalidate = null)
@@ -55,6 +56,7 @@ public sealed class GameBuildOperation
             PhaseChanged("checking-tools");
             using var tools = new GameToolchain(request.Locations, request.Plan);
             if (tools.Evidence.Fingerprint != request.Tools.Fingerprint) throw new IOException("export_tools_changed");
+            BinarySolvers = tools.Evidence.Solvers.Binary;
             return ExportTransaction.Build(request.Plan, tools.Evidence.Fingerprint, request.Fingerprint,
                 (folders, token) => Produce(request, capture, tools, folders, token), stop.Token, product => Verified = product);
         }
@@ -82,31 +84,37 @@ public sealed class GameBuildOperation
         PhaseChanged("cook");
         var components = CompositionRegistry.Build(global::Ncma.Characters.Generated.ComponentModule.Module);
         var render = new GameRenderInputs(plan, dirs.Payload);
-        var cooker = new GameCooker(plan, capture, tools.Kit.Cook(dirs.Work, tools.Dotnet), token);
+        var cooker = new GameCooker(plan, capture, tools.Kit.Cook(dirs.Work, tools.Dotnet) with { SolverKey = tools.Evidence.Solvers.Key }, token);
+        var sceneTypes = new List<string[]>();
         var result = cooker.Run(dirs.Scratch, dirs.Cache, dirs.Payload, components, snapshot =>
         {
             model.Validate(snapshot);
+            sceneTypes.Add(snapshot.Objects.SelectMany(o => o.Components.Select(c => c.TypeId))
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray());
             render.Observe(snapshot);
         });
         using var payload = new CookFiles(dirs.Payload, GamePayload.MaxTotal);
-        var manifest = render.Write(payload, tools.Kit, result, model, capture);
+        var manifest = render.Write(payload, tools.Kit, result, model, capture, tools.Evidence.Solvers);
         var bytes = manifest.Encode();
         string hash = CookGraph.Hash(bytes);
         payload.Put(GameContent.FileName, bytes);
         PhaseChanged("publish");
         compiler.Publish(hash, token);
         PhaseChanged("verify");
-        var symbols = PublishedGame.Copy(plan, dirs, compiler, tools, capture, payload, token);
+        var (symbols, runtimeFiles) = PublishedGame.Copy(plan, dirs, compiler, tools, capture, payload, token);
         var evidence = JsonSerializer.SerializeToUtf8Bytes(new
         {
             schemaVersion = 1, plan.Hash, plan.InputHash, plan.RecipeHash, plan.Inputs, plan.Modules, plan.Units,
             plan.Profile, plan.Plugins, plan.ToolUnits, plan.RequiresScriptCompilation,
-            runtime = new { plan.Physics.Box2D, plan.Physics.Jolt, plan.Physics.RetentionReason,
+            plan.PluginRequests, plan.Closure.Providers, plan.Closure.Edges, plan.Closure.Roots,
+            generatedTypes = components.Describe().Select(c => c.TypeId).Order(StringComparer.Ordinal).ToArray(),
+            sceneTypes, assets = cooker.SelectedAssets, references = WindowsGameSdk.Libraries,
+            runtime = new { plan.Physics.Box2D, plan.Physics.Jolt, RetentionReason = tools.Evidence.Solvers.Reason,
                 view = plan.Render.View.ToString(), sceneVariants = manifest.Shaders.Packages,
                 fullShaderGroup = manifest.Shadows != null || manifest.Post != null,
-                sharedLibraries = WindowsGameSdk.Libraries, linkage = "Player and transitive core; not L2 removal" },
+                sharedLibraries = WindowsGameSdk.Libraries, linkage = "Player and transitive managed core; native solver coverage in tools.Solvers" },
             tools = tools.Evidence, approvedOffline = request.Fingerprint, approvedBuild = review.Fingerprint,
-            compiler.Preparation, compiler.ScriptHash, model.Names, symbols, manifest = hash,
+            compiler.Preparation, compiler.ScriptHash, model.Names, symbols, runtimeFiles, manifest = hash,
             result.Cache, result.Paths, result.PackageIndexHash, result.Scenes, result.Resources
         });
         if (evidence.Length > 16 * 1024 * 1024) throw new IOException("export_evidence_budget");

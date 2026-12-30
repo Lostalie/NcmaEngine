@@ -17,6 +17,9 @@ internal sealed record GameOptions(string Name, GameBindings Bindings, int Maste
 internal sealed class GamePreferences
 {
     private readonly GameRecord file;
+#if !NCMA_SHIPPING
+    internal GameRecord Record => file;
+#endif
     private readonly GameIdentity identity;
     internal GameOptions Value { get; private set; }
     internal string Issue { get; private set; } = "";

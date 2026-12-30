@@ -31,6 +31,8 @@ internal sealed unsafe partial class EditorPresenter
     private bool ApplyExtensions(ActionView action,double value,string text)
     {
         if (!action.Kind.StartsWith("extensions_",StringComparison.Ordinal)) return false;
+        if (action.Kind.StartsWith("extensions_diagnosis_", StringComparison.Ordinal)) return ApplyDiagnosis(action, text);
+        if (_diagnosis != null) return true;
         if (action.Kind.StartsWith("extensions_export_", StringComparison.Ordinal)) return ApplyGameExport(action, text);
         if (_exportOpen) return true;
         if (action.Kind.StartsWith("extensions_plugins_", StringComparison.Ordinal))
@@ -92,6 +94,7 @@ internal sealed unsafe partial class EditorPresenter
     private void BuildExtensions(float width,float height,ref ulong label)
     {
         if (!_showExtensions) return;
+        if (_diagnosis is { } view) { BuildDiagnosis(view, width, height, ref label); return; }
         if (_exportOpen) { BuildGameExport(width, height, ref label); return; }
         if (_pluginManagerOpen) { BuildPluginManager(width, height, ref label); return; }
         Panel(430,"可信托管扩展 / 本地状态与命令审阅",width*.12f,height*.12f,width*.76f,height*.76f);

@@ -68,6 +68,11 @@ public sealed partial class GameExportWorkspace
             if (shared is not null)
             {
                 bool retained = files.ContainsKey(shared);
+                if (shared == SolverPackagingRules.Library && retained && !included)
+                {
+                    if (lastBuild.BinarySolvers is 1 or 2) return new(id, PluginCompilation.NotCompiled, false,
+                        "该求解器未进入所选独立库，运行状态需单独核对");
+                }
                 if (included && !retained) throw new InvalidDataException("export_missing_shared_payload");
                 return new(id, retained ? PluginCompilation.Precompiled : PluginCompilation.NotCompiled, retained,
                     included ? "已选择；共用预编译库 " + shared :

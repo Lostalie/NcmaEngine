@@ -13,12 +13,16 @@ internal sealed class GameRecord(GameStorage storage, string directory, string n
     private bool loaded;
 #if !NCMA_SHIPPING
     internal Action? BeforeReplace { get; set; }
+    internal RecordClock? Measurement;
+    internal void ObserveWrites() => (Measurement ??= new()).Reset();
 #endif
 
     private static byte[]? ReadFile(string? path)
     {
         if (path == null || !GameStorage.Present(path)) return null;
-        using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        // Each bounded read fills its final array exactly once. A second
+        // FileStream buffer would be allocated at every pre/post-flush check.
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1);
         if (file.Length > Budget) throw new IOException("game_record_size");
         byte[] bytes = new byte[(int)file.Length];
         file.ReadExactly(bytes);
@@ -50,6 +54,9 @@ internal sealed class GameRecord(GameStorage storage, string directory, string n
 
     internal void Replace(byte[] bytes, bool archiveOriginal)
     {
+#if !NCMA_SHIPPING
+        using var timer = Measurement?.Begin(bytes.Length);
+#endif
         if (!loaded || bytes.Length > Budget) throw new IOException("game_record_blocked");
         string path = storage.CheckedPath(directory, name);
         string gate = path + ".lock";
@@ -57,10 +64,16 @@ internal sealed class GameRecord(GameStorage storage, string directory, string n
         using var writer = File.Open(gate, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
         Recheck();
         string stage = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        using (var file = File.Open(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        using (var file = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 1))
         {
             file.Write(bytes);
+#if !NCMA_SHIPPING
+            timer?.Flushing();
+#endif
             file.Flush(true);
+#if !NCMA_SHIPPING
+            timer?.CheckedFlush();
+#endif
         }
 #if !NCMA_SHIPPING
         BeforeReplace?.Invoke();
@@ -68,6 +81,9 @@ internal sealed class GameRecord(GameStorage storage, string directory, string n
         GamePayload.DirectoryPath(Path.GetDirectoryName(path)!);
         Match(bytes, ReadFile(stage));
         Recheck();
+#if !NCMA_SHIPPING
+        timer?.Switching();
+#endif
         if (observed == null) File.Move(stage, path);
         else
         {
@@ -79,6 +95,9 @@ internal sealed class GameRecord(GameStorage storage, string directory, string n
             if (!archiveOriginal) previous = observed;
         }
         observed = bytes;
+#if !NCMA_SHIPPING
+        timer?.Committed();
+#endif
     }
 
     private static readonly UTF8Encoding Utf8 = new(false, true);
@@ -86,7 +105,8 @@ internal sealed class GameRecord(GameStorage storage, string directory, string n
     {
         using var stream = new MemoryStream();
         using var file = new BinaryWriter(stream, Utf8, true);
-        file.Write(new byte[32]);
+        stream.SetLength(32);
+        stream.Position = 32;
         write(file);
         file.Flush();
         byte[] bytes = stream.ToArray();

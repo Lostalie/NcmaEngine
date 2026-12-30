@@ -111,13 +111,10 @@ internal sealed class PluginPreparationOutput
             string path = Full(folder);
             pins.CreateStageChild(Path.GetDirectoryName(path)!, Path.GetFileName(path));
         }
-        foreach (var input in plan.Inputs)
-        {
-            // Origin is checked for drift but NEVER used to supply the staged source.
-            byte[] bytes = input.Path.StartsWith("source/", StringComparison.Ordinal)
-                ? source.CopyFile(input.Path["source/".Length..]) : pack.Images[input.Path];
-            Write(input.Path, bytes);
-        }
+        var inputs = plan.Inputs.Select(input => KeyValuePair.Create(input.Path,
+            input.Path.StartsWith("source/", StringComparison.Ordinal)
+                ? source.CopyFile(input.Path["source/".Length..]) : pack.Images[input.Path]));
+        BuildInputWriter.Write(inputs, (relative, _) => Full(relative), null);
         ExactSet(plan, false);
         string stamp = Stamp(plan);
         pins.VerifyObserved();

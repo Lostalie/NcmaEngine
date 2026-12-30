@@ -107,7 +107,25 @@ int main(int argc,char** argv) {
         NcmaUiTargetApiV1 uiTargets{};
         Check(latest.query_scene_render(renderModule,7,&uiTargets,sizeof(uiTargets)-1,&error)==NCMA_BUFFER_TOO_SMALL&&error.required_bytes==72,"Short UI target API");
         Check(latest.query_scene_render(renderModule,7,&uiTargets,sizeof(uiTargets),&error)==NCMA_OK&&uiTargets.version==1&&uiTargets.capabilities==7,"UI target API negotiation");
-        Check(latest.query_scene_render(renderModule,24,&scene,sizeof(scene),&error)==NCMA_ABI_MISMATCH,"Unknown scene service version beyond target retention");
+        Check(latest.query_scene_render(renderModule,25,&scene,sizeof(scene),&error)==NCMA_ABI_MISMATCH,"Unknown scene service version beyond frame timing");
+        {
+            NcmaRendererFrameTimingApiV1 timing{};
+            Check(latest.query_scene_render(renderModule,24,&timing,sizeof(timing)-1,&error)==NCMA_BUFFER_TOO_SMALL &&
+                error.required_bytes==40 && !timing.describe && !timing.begin && !timing.read, "Short frame timing API");
+            Check(latest.query_scene_render(renderModule,24,&timing,sizeof(timing),&error)==NCMA_OK &&
+                timing.struct_size==40 && timing.version==1 && timing.capabilities==1 &&
+                timing.describe && timing.begin && timing.read, "Frame timing API negotiation");
+            NcmaGpuTimingSnapshotV1 sample{};
+            NcmaFrameAdapterV1 adapter{};
+            Check(timing.describe(renderModule,handle,&adapter,&error)==NCMA_INVALID_ARGUMENT &&
+                timing.read(renderModule,handle,3,&sample,&error)==NCMA_INVALID_ARGUMENT &&
+                timing.begin(renderModule,handle,0,&error)==NCMA_INVALID_ARGUMENT, "Frame timing rejects bad size, domain and frame");
+            adapter.struct_size=sizeof(adapter);
+            Check(timing.describe(renderModule,handle,&adapter,&error)==NCMA_OK && adapter.version==1 &&
+                timing.read(renderModule,handle,4,&sample,&error)==NCMA_OK && sample.current.timing.domain==4 &&
+                sample.current.timing.generation==handle && !sample.current.timing.sequence &&
+                !sample.last_resolved.timing.sequence && !renderer->frameTiming, "Observation does not arm GPU frame queries");
+        }
         NcmaTargetRetentionApiV1 retention{};
         Check(latest.query_scene_render(renderModule,23,&retention,sizeof(retention)-1,&error)==NCMA_BUFFER_TOO_SMALL&&error.required_bytes==24&&!retention.retain,"Short retention API leaves output unchanged");
         Check(latest.query_scene_render(renderModule,23,&retention,sizeof(retention),&error)==NCMA_OK&&retention.struct_size==24&&retention.version==1&&retention.capabilities==1&&retention.retain,"Target retention exact API negotiation");
@@ -358,6 +376,41 @@ int main(int argc,char** argv) {
         invalidDescription=description;invalidDescription.width=UINT32_MAX;
         Check(pipelineApi.create(renderModule,handle,&invalidDescription,&pipelineKey,&error)==NCMA_INVALID_ARGUMENT,"Scene dimensions overflow");
         Check(pipelineApi.create(renderModule,handle,&description,&pipelineKey,&error)==NCMA_OK,"Actual scene shaders/resources create");
+        {
+            // A preflight and a successor can overlap a live scene. Verify the
+            // native resource count as well as the byte ledger, in both close orders.
+            const auto live = renderer->backend->GetLiveResourceCount();
+            const auto resourcesPerScene = live - pipelineResourceCount;
+            const auto bytes = renderer->sceneStats.resident_bytes;
+            const auto creates = renderer->sceneStats.creates;
+            constexpr uint64_t shadowBytes = 512ull * 512 * 4;
+            Check(bytes == 256ull * 256 * 12 + 408 + shadowBytes, "Full scene footprint");
+            NcmaScenePipelineDescriptionV4 probe{16,16,16,512};
+            NcmaGpuResourceV3 temporary{123,456}, successor{};
+            testTonePreparationThrow = true;
+            auto failure = pipelineApi.create(renderModule,handle,&probe,&temporary,&error);
+            testTonePreparationThrow = false;
+            Check(failure == NCMA_INTERNAL_ERROR && temporary.value == 123 &&
+                renderer->sceneStats.creates == creates && renderer->sceneStats.resident_bytes == bytes &&
+                renderer->backend->GetLiveResourceCount() == live, "Failed shared candidate retained no surface");
+            Check(pipelineApi.create(renderModule,handle,&probe,&temporary,&error) == NCMA_OK &&
+                renderer->sceneStats.resident_bytes == bytes + 16ull * 16 * 12 + 408 &&
+                renderer->backend->GetLiveResourceCount() == live + resourcesPerScene - 1, "Preflight shares just the matching shadow");
+            Check(pipelineApi.destroy(renderModule,handle,temporary,&error) == NCMA_OK &&
+                renderer->sceneStats.resident_bytes == bytes && renderer->backend->GetLiveResourceCount() == live,
+                "Discarded preflight leaves live scene intact");
+            probe.shadow_resolution = 1024;
+            Check(pipelineApi.create(renderModule,handle,&probe,&temporary,&error) == NCMA_OK &&
+                renderer->sceneStats.resident_bytes == bytes + 16ull * 16 * 12 + 408 + 4 * shadowBytes &&
+                renderer->backend->GetLiveResourceCount() == live + resourcesPerScene, "Distinct shadow sizes never alias");
+            Check(pipelineApi.destroy(renderModule,handle,temporary,&error) == NCMA_OK &&
+                pipelineApi.create(renderModule,handle,&description,&successor,&error) == NCMA_OK &&
+                renderer->sceneStats.resident_bytes == 2 * bytes - shadowBytes, "Overlapping successor uses one shadow");
+            Check(pipelineApi.destroy(renderModule,handle,pipelineKey,&error) == NCMA_OK &&
+                renderer->sceneStats.resident_bytes == bytes && renderer->backend->GetLiveResourceCount() == live,
+                "First owner can retire before successor draws");
+            pipelineKey = successor;
+        }
         NcmaSceneFrameV4 sf{};sf.base=resourceFrame;sf.base.struct_size=240;sf.base.camera[3]=1;sf.pipeline=pipelineKey;sf.pass_count=3;
         for(int i=0;i<16;++i)sf.light_view_projection[i]=i%5==0?1.f:0.f;sf.shadow[3]=3;
         NcmaSceneDrawV4 batch[2]{{resourceDraw,{0,.5f,0,0}},{resourceDraw,{0,.5f,0,0}}};
@@ -389,6 +442,7 @@ int main(int argc,char** argv) {
         Check(pipelineApi.destroy(renderModule,handle,pipelineKey,&error)==NCMA_BUSY,"Active scene group retained");
         Check(api.present(renderModule,handle,&error)==NCMA_OK,"Actual scene present");
         Check(pipelineApi.destroy(renderModule,handle,pipelineKey,&error)==NCMA_OK&&renderer->backend->GetLiveResourceCount()==pipelineResourceCount,"Scene group fully drained");
+        Check(renderer->sceneStats.resident_bytes == 0, "Last shadow owner returns all bytes");
         Check(pipelineApi.destroy(renderModule,handle,pipelineKey,&error)==NCMA_INVALID_HANDLE,"Released scene pipeline");
         Check(scene.destroy_mesh(renderModule,handle,typedMesh,&error)==NCMA_OK,"Typed negative mesh drain");
         Check(typed.capture_target(renderModule,handle,target,nullptr,0,&error)==NCMA_BUFFER_TOO_SMALL&&error.required_bytes==256*256*4,"Target readback short capacity");

@@ -9,7 +9,7 @@ namespace {
 constexpr auto shader=ClosedShaderSources::Scene;
 }
 ScenePipelineKernel::~ScenePipelineKernel(){backend.DestroyGraphicsPipeline(geometry);backend.DestroyGraphicsPipeline(shadowPipeline);backend.DestroyGraphicsPipeline(tone);
- backend.DestroyBuffer(constants);backend.DestroySampler(sampler);backend.DestroySampler(shadowSampler);for(auto t:{white,normal,hdr,depth,shadow})backend.DestroyTexture(t);}
+ backend.DestroyBuffer(constants);backend.DestroySampler(sampler);backend.DestroySampler(shadowSampler);for(auto t:{white,normal,hdr,depth})backend.DestroyTexture(t);}
 std::string_view ScenePipelineKernel::ShaderSource(){return shader;}
 std::string_view ScenePipelineKernel::EnvironmentShaderSource(){return ClosedShaderSources::Environment();}
 Rhi::GraphicsPipelineHandle ScenePipelineKernel::PrepareTone(const NcmaShaderPairV1& pair,std::string& e){
@@ -24,7 +24,8 @@ bool ScenePipelineKernel::PrepareShaders(const NcmaSceneShadersV1& shaders,Progr
  if(resolution){p.VertexBytecode={shaders.shadow.vertex,shaders.shadow.vertex_bytes};p.PixelBytecode={shaders.shadow.pixel,shaders.shadow.pixel_bytes};p.DebugName="Scene.RegisteredShadow.v1";result.shadow=backend.CreateGraphicsPipeline(p,e);if(!result.shadow)return false;}
  result.tone=PrepareTone(shaders.tone,e);return static_cast<bool>(result.tone);
 }
-bool ScenePipelineKernel::Initialize(const NcmaScenePipelineDescriptionV4& d,std::string& e,const NcmaShaderPairV1* pair,const NcmaSceneShadersV1* shaders,bool environment){
+bool ScenePipelineKernel::Initialize(const NcmaScenePipelineDescriptionV4& d,std::string& e,const NcmaShaderPairV1* pair,
+ const NcmaSceneShadersV1* shaders,bool environment,const ScenePipelineKernel* existing){
  environmentCapable=environment;if(environment&&!shaders){e="Environment scene requires complete registered group";return false;}
  width=d.width;height=d.height;resolution=d.shadow_resolution;
  const std::string variant=resolution?std::string(shader):"#define NCMA_NO_SCENE_SHADOW\n"+std::string(shader);
@@ -42,9 +43,16 @@ bool ScenePipelineKernel::Initialize(const NcmaScenePipelineDescriptionV4& d,std
  const uint8_t w[4]{255,255,255,255},n[4]{128,128,255,255};Rhi::TextureDescription t{};t.InitialMips={{w,4,4}};white=backend.CreateTexture(t,e);if(!white)return false;t.InitialMips={{n,4,4}};normal=backend.CreateTexture(t,e);if(!normal)return false;
  t.InitialMips.clear();t.Width=width;t.Height=height;t.Format=Rhi::TextureFormat::Rgba16Float;t.Usage=Rhi::TextureUsage::Sampled|Rhi::TextureUsage::RenderTarget;hdr=backend.CreateTexture(t,e);if(!hdr)return false;
  t.Format=Rhi::TextureFormat::D32Float;t.Usage=Rhi::TextureUsage::Sampled|Rhi::TextureUsage::DepthStencil;depth=backend.CreateTexture(t,e);if(!depth)return false;
- if(resolution){t.Width=t.Height=resolution;shadow=backend.CreateTexture(t,e);return static_cast<bool>(shadow);}return true;
+ if(!resolution)return true;
+ if(existing && &existing->backend==&backend && existing->resolution==resolution)
+  shadow=existing->shadow;
+ else {
+  t.Width=t.Height=resolution;
+  shadow=std::make_shared<ShadowSurface>(backend,t,e);
+ }
+ return static_cast<bool>(shadow->texture);
 }
-bool ScenePipelineKernel::BeginShadow(std::string& e){Rhi::RenderPassDescription p{};p.UseColorTarget=false;p.DepthTarget=shadow;p.ClearDepth=true;return backend.BeginRenderPass(p,e);}
+bool ScenePipelineKernel::BeginShadow(std::string& e){Rhi::RenderPassDescription p{};p.UseColorTarget=false;p.DepthTarget=shadow->texture;p.ClearDepth=true;return backend.BeginRenderPass(p,e);}
 bool ScenePipelineKernel::BeginGeometry(const NcmaSceneFrameV4& f,std::string& e){Rhi::RenderPassDescription p{};p.ColorTarget=hdr;p.DepthTarget=depth;p.ClearColor=p.ClearDepth=true;
  std::memcpy(p.ClearColorValue,f.base.clear,16);return backend.BeginRenderPass(p,e);}
 bool ScenePipelineKernel::Draw(const StaticMesh& mesh,const NcmaSceneDrawV4& d,const NcmaMaterialDescriptionV3& material,
@@ -59,7 +67,7 @@ bool ScenePipelineKernel::Draw(const StaticMesh& mesh,const NcmaSceneDrawV4& d,c
  if(environmentCapable)std::memcpy(c+100,environmentSettings.data(),16);
  if(!backend.UpdateBuffer(constants,c,ConstantBytes(),0,e))return false;Rhi::DrawDescription draw{};draw.Pipeline=isShadow?shadowPipeline:geometry;draw.VertexBuffer=mesh.vertices;draw.IndexBuffer=mesh.indices;draw.VertexConstantBuffer=draw.PixelConstantBuffer=constants;
  for(size_t i=0;i<6;++i){draw.PixelTextures[i]=textures[i]?textures[i]:(i==1?normal:white);draw.PixelSamplers[i]=sampler;}
- if(!isShadow&&shadows){draw.PixelTextures[6]=shadow;draw.PixelSamplers[6]=shadowSampler;}
+ if(!isShadow&&shadows){draw.PixelTextures[6]=shadow->texture;draw.PixelSamplers[6]=shadowSampler;}
  if(!isShadow&&environmentKey.value)for(size_t i=0;i<3;i++){draw.PixelTextures[7+i]=environmentTextures[i];draw.PixelSamplers[7+i]=environmentSampler;}
  if(!isShadow&&environmentCapable&&!environmentKey.value){draw.AllowSamplerOnlyBindings=true;draw.PixelSamplers[7]=sampler;}
  draw.VertexStride=mesh.vertexStride;draw.IndexStride=4;draw.FirstIndex=d.draw.first_index;draw.IndexCount=d.draw.index_count;

@@ -39,10 +39,19 @@ static void TestGuiFontAtlasPixels(ID3D11Device* device, ID3D11DeviceContext* dc
     for(bool cjk:{false,true})for(float scale:{1.0f,1.5f,2.0f}) {
         auto* context=ImGui::CreateContext();auto& io=ImGui::GetIO();
         io.IniFilename=nullptr;io.LogFilename=nullptr;io.DisplaySize={static_cast<float>(width),static_cast<float>(height)};io.DeltaTime=1.0f/60;
-        if(cjk)assert(io.Fonts->AddFontFromFileTTF("C:/Windows/Fonts/msyh.ttc",18*scale,nullptr,io.Fonts->GetGlyphRangesChineseSimplifiedCommon()));
+        ImVector<ImWchar> editorRanges;
+        if(cjk) {
+            BuildEditorGlyphRanges(*io.Fonts, editorRanges);
+            assert(io.Fonts->AddFontFromFileTTF("C:/Windows/Fonts/msyh.ttc",18*scale,nullptr,editorRanges.Data));
+        }
         else {ImFontConfig config;config.SizePixels=18*scale;io.Fonts->AddFontDefault(&config);}
         unsigned char* alpha=nullptr;int aw=0,ah=0;io.Fonts->GetTexDataAsAlpha8(&alpha,&aw,&ah);
         assert(alpha&&aw>0&&ah>0&&io.Fonts->TexPixelsRGBA32==nullptr);
+        if(cjk) {
+            // A fallback question mark still draws pixels, so test the actual glyphs.
+            for (char16_t ch : u"共享音频样本全屏嵌套栅格分歧烘焙帧←↑→↓−≤")
+                if (ch) assert(io.Fonts->Fonts[0]->FindGlyphNoFallback(static_cast<ImWchar>(ch)));
+        }
         io.FontGlobalScale=1/scale;
         assert(ImGui_ImplDX11_Init(device,dc));
         auto render=[&](bool forceRgba,bool colored,bool runtimeReference=false) {

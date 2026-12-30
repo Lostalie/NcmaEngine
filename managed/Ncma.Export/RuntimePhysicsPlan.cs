@@ -2,7 +2,8 @@ using System.Collections.Immutable;
 
 namespace Ncma.Export;
 
-// L1: these two execution modules currently share one binary and one native module context.
+// Logical requirements. The SDK binding selects either a shared library or
+// a verified single-solver library before the offline build is approved.
 // This describes requirements, not evidence of a file being packaged or loaded.
 public sealed class RuntimePhysicsPlan
 {
@@ -14,6 +15,8 @@ public sealed class RuntimePhysicsPlan
     public bool Box2D { get; }
     public bool Jolt { get; }
     public bool Enabled => Box2D || Jolt;
+    public uint Mask => (Box2D ? 1u : 0u) | (Jolt ? 2u : 0u);
+    // The L1 fallback still requires both notices. Physical coverage lives on SolverSelection.
     public ImmutableArray<string> NativeFiles => Enabled ? ["NcmaPhysics.dll"] : [];
     public ImmutableArray<string> LicenseGroups => Enabled ? ["box2d", "JoltPhysics"] : [];
     public string? RetentionReason => Enabled ? "shared_box2d_jolt_binary" : null;

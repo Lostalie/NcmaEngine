@@ -91,6 +91,10 @@ internal sealed partial class GameLaunch : IDisposable
     internal GameLaunch(string root, ShippingLink linked, string localData, bool preview = false)
     {
         var seal = GamePayload.Verify(root);
+        PayloadIdentity = seal.Identity;
+#if !NCMA_SHIPPING
+        ContentIdentity = linked.ContentHash;
+#endif
         var inventory = seal.Files.ToDictionary(f => f.Path, StringComparer.Ordinal);
         byte[] Read(string relative, int budget)
         {
@@ -184,7 +188,17 @@ internal sealed partial class GameLaunch : IDisposable
     private GamePauseTimes pauseTimes;
     private ulong samples, hitches;
     private double milliseconds, peak;
-    internal uint AllowedSolvers, ActiveSolvers;
+    internal uint AllowedSolvers, ActiveSolvers, BinarySolvers;
+    internal string[]? ClosingNative, ClosingManaged;
+    internal readonly string PayloadIdentity;
+
+    internal void ObserveBeforeClose()
+    {
+        if (!ready) return;
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        ClosingNative = LoadedNative(process);
+        ClosingManaged = LoadedManaged();
+    }
 
     internal GameFrameSummary? Cadence()
     {
@@ -235,14 +249,18 @@ internal sealed partial class GameLaunch : IDisposable
 
     private void ReadModules(System.Diagnostics.Process process)
     {
-        Modules = AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic)
-            .Select(a => a.GetName().Name ?? "").Where(n => n.StartsWith("Ncma", StringComparison.Ordinal) || n == "Game.Logic")
-            .Order(StringComparer.Ordinal).ToArray();
-        Native = process.Modules.Cast<System.Diagnostics.ProcessModule>()
-            .Where(m => string.Equals(Path.GetDirectoryName(m.FileName), Path.Combine(Source.Root, "plugins"), StringComparison.OrdinalIgnoreCase))
-            .Select(m => m.ModuleName).Order(StringComparer.Ordinal).ToArray();
+        Modules = LoadedManaged();
+        Native = LoadedNative(process);
         Types = components.Describe().Select(c => c.TypeId).Order(StringComparer.Ordinal).ToArray();
     }
+
+    private static string[] LoadedManaged() => AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic)
+            .Select(a => a.GetName().Name ?? "").Where(n => n.StartsWith("Ncma", StringComparison.Ordinal) || n == "Game.Logic")
+            .Order(StringComparer.Ordinal).ToArray();
+    private string[] LoadedNative(System.Diagnostics.Process process) =>
+        process.Modules.Cast<System.Diagnostics.ProcessModule>()
+            .Where(m => string.Equals(Path.GetDirectoryName(m.FileName), Path.Combine(Source.Root, "plugins"), StringComparison.OrdinalIgnoreCase))
+            .Select(m => m.ModuleName).Order(StringComparer.Ordinal).ToArray();
 
     private void Signal(System.Diagnostics.Process process, PlayStatus status, ulong submitted)
     {

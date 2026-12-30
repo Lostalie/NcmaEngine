@@ -527,6 +527,11 @@ internal sealed unsafe partial class EditorPresenter(EditorWorkspace workspace, 
                     continue;
                 }
                 // Keep the active text ID while the list filters, including IME composition.
+                if (action.Kind == DiagnosisPrefix + "query" || action.Kind == DiagnosisPrefix + "path")
+                {
+                    if (e.Phase != 1) ApplyDiagnosis(action, text);
+                    continue;
+                }
                 if (action.Kind == "workspace_search")
                 {
                     if (e.Phase != 1 && _objectSearch != text) { _objectSearch = text; _offset = 0; }

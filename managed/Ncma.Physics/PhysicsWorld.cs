@@ -72,7 +72,10 @@ public sealed unsafe partial class PhysicsWorld : IDisposable {
         if(module.Kind!=ModuleKind.Physics)throw new ArgumentException("Physics module required.");
         _lease=module.AcquireLease();Dimension=dimension;Capabilities=(PhysicsCapabilities)module.Capabilities;
         try {
-            if(module.Capabilities!=(module.AbiMinor==2 ? 255ul : 63ul))throw new InvalidOperationException("Unsupported physics capability table.");
+            var required = dimension == PhysicsDimension.Two ? PhysicsCapabilities.TwoD : PhysicsCapabilities.ThreeD;
+            if ((Capabilities & required) == 0 || (module.AbiMinor == 2 ?
+                module.Capabilities is not (255ul or 239ul) : module.Capabilities is not (63ul or 31ul or 47ul)))
+                throw new InvalidOperationException("Unsupported physics capability table.");
             var create=module.ReadFunction<CreateWorld>(56);_create2=module.ReadFunction<CreateBoxes2>(64);_create3=module.ReadFunction<CreateBoxes3>(72);
             _destroyBodies=module.ReadFunction<DestroyBodies>(80);_set2=module.ReadFunction<Set2>(88);_set3=module.ReadFunction<Set3>(96);
             _step=module.ReadFunction<StepWorld>(104);_read2=module.ReadFunction<Read2>(112);_read3=module.ReadFunction<Read3>(120);

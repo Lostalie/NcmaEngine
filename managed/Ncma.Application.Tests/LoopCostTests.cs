@@ -25,6 +25,19 @@ internal static class LoopCostTests
         report.Samples[0]=default;Check(costs.Capture().Samples[0].Sequence==1);
         Check(Task.Run(()=>{try{costs.Begin();return false;}catch(InvalidOperationException){return true;}}).Result);
 
+        // A short summary keeps its prefix. Streaming consumers need the most recent
+        // sample even after the bounded summary is full.
+        var continuous=new LoopCostCapture();
+        Check(continuous.Last is null);
+        for (ulong frame=1;frame<=640;++frame) {
+            continuous.Begin();
+            continuous.End(frame,LoopCostOutcome.Completed);
+            Check(continuous.Last?.Sequence==frame);
+        }
+        Check(continuous.Capture() is { OmittedIterations:128,Samples.Length:512 } prefix &&
+            prefix.Samples[511].Sequence==512 && continuous.Last?.FrameId==640);
+        Check(Task.Run(()=>{try{_=continuous.Last;return false;}catch(InvalidOperationException){return true;}}).Result);
+
         // A synthetic simulation clock must not become the observed wall clock.
         var loop=new LoopCostCapture();
         using(var app=new ApplicationLifetime()) {

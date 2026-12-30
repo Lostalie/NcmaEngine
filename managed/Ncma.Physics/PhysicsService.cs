@@ -23,7 +23,8 @@ public sealed record PhysicsWorldInspection(Guid ServiceId, Guid WorldId, Physic
 public sealed record PhysicsServiceInspection(Guid ServiceId, bool Enabled, bool Closing, int Worlds,
     PhysicsCapabilities Capabilities, uint AbiMajor, uint AbiMinor, ulong DroppedDiagnostics)
 {
-    // The shared native table advertises both dimensions even in a single-solver session.
+    // A legacy library advertises both dimensions. A verified variant advertises only the one it contains.
+    public PhysicsSolvers BinarySolvers => (PhysicsSolvers)(((ulong)Capabilities >> 4) & 3);
     public PhysicsSolvers AllowedSolvers { get; init; }
     public PhysicsSolvers ActiveSolvers { get; init; }
     public bool ModuleLoaded { get; init; }
@@ -58,6 +59,11 @@ public sealed class PhysicsService : IDisposable
         AllowedSolvers = solvers;
         CharacterSupport = characterSupport;
         _host = new(pluginRoot, Enabled, characterSupport);
+        if (_host.Module is { } module && ((PhysicsSolvers)((module.Capabilities >> 4) & 3) & solvers) != solvers)
+        {
+            _host.Dispose();
+            throw new InvalidOperationException("Selected physics solver is absent from the loaded library.");
+        }
     }
     internal void VerifyThread()
     {

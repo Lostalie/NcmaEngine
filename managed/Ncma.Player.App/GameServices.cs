@@ -33,6 +33,16 @@ internal sealed class GameServices : IGameServices, ICommittedCombatSink, IContr
         mute = Level.Run.Settings.Value.Muted;
     }
     private readonly GameAudio audio = new();
+    private GameAudio? nextOutput;
+
+    // Called only during the non-throwing exchange. Discarded candidates,
+    // normal shutdown and mute never pass their ports to another activation.
+    internal void RetireTo(GameServices next) =>
+        nextOutput = suspended || mute || next.mute ? null : next.audio;
+#if !NCMA_SHIPPING
+    internal int ActiveVoices => audio.ActiveVoices;
+    internal long CueBytes => cues.Values.Sum(c => (long)c.Samples.Length);
+#endif
     private readonly Dictionary<string, GameWave> cues = new(StringComparer.Ordinal);
     private readonly Dictionary<string, byte[]> texts = new(StringComparer.Ordinal);
     private readonly (GameWave Wave, CuePriority Priority, CueGroup Group)[] pending = new (GameWave, CuePriority, CueGroup)[32];
@@ -240,7 +250,8 @@ internal sealed class GameServices : IGameServices, ICommittedCombatSink, IContr
     {
         if (runtimeReleased) return;
         Require();
-        audio.Dispose();
+        audio.Release(nextOutput);
+        nextOutput = null;
         Plane?.Dispose();
         runtimeReleased = true;
     }

@@ -41,6 +41,21 @@ internal static unsafe partial class Program
         }
         try {
             scene.PrepareEnvironmentView(64,64,camera);Check(renderer.PipelineStats.Pipelines==1,"initial pipeline");
+            scene.EnableDrawCapture();
+            var firstPixels = Draw();
+            var firstDraw = scene.CopySubmittedScene(frame-1)!;
+            Pass(firstDraw.Draws.Length > 0 && Draw().SequenceEqual(firstPixels), "stable capture input");
+            var shared = scene.CopySubmittedScene(frame-1, firstDraw)!;
+            var independent = scene.CopySubmittedScene(frame-1)!;
+            Pass(shared.Frame == firstDraw.Frame + 1 && ReferenceEquals(shared.Draws, firstDraw.Draws) &&
+                !ReferenceEquals(independent.Draws, firstDraw.Draws) &&
+                shared.Draws.SequenceEqual(independent.Draws), "reuse only explicitly supplied matching draws");
+            var changed = firstDraw with { Draws = [..firstDraw.Draws] };
+            changed.Draws[^1] = changed.Draws[^1] with { Shadow = !changed.Draws[^1].Shadow };
+            Pass(scene.CopySubmittedScene(frame-1, changed)!.Draws.SequenceEqual(independent.Draws) &&
+                !ReferenceEquals(scene.CopySubmittedScene(frame-1, firstDraw with { Omitted = 1 })!.Draws, firstDraw.Draws) &&
+                !ReferenceEquals(scene.CopySubmittedScene(frame-1, shared)!.Draws, firstDraw.Draws) &&
+                scene.CopySubmittedScene(frame-2, firstDraw) == null, "changed, omitted and non-adjacent draws stay independent");
             var original=Draw();var snapshot=document.CaptureCheckpoint().CopyBytes();var originalPlan=scene.Plan;var resourceStats=renderer.ResourceStats;
             Pass(original.Distinct().Count()>4,"reference scene has nonempty pixels");FailCandidate();
             Pass(scene.ResourceExchangeStatus is{RecoveryRequired:true,Closing:false,CandidateRetained:true,Failure:SceneResourceExchangeFailure.CandidateRetirement}&&ReferenceEquals(scene.Plan,originalPlan),"failure stops submission without discarding old plan or candidate");
@@ -97,8 +112,12 @@ internal static unsafe partial class Program
         output=Path.Combine(Path.GetFullPath(output),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(output);int cases=0;
         void Pass(bool ok,string label){Check(ok,"M7.6 post exchange: "+label);cases++;}
         var repo=new DirectoryInfo(Path.GetFullPath(plugins));while(!File.Exists(Path.Combine(repo.FullName,"Build.bat")))repo=repo.Parent??throw new Exception("Repository missing");
-        using var files=RuntimeShaderFileSet.ForHost(Path.Combine(repo.FullName,"out/bin"),null,null)??throw new Exception("Checked shader files required");
-        using var library=RuntimePostProcessLibrary.LoadDeployment(Path.Combine(repo.FullName,"out/bin"));
+        // Isolated verification uses the matching full editor candidate. Keep
+        // manifest and shader verification identical to the installed layout.
+        var deployment=Environment.GetEnvironmentVariable("NCMA_TEST_RENDER_DEPLOYMENT")??Path.Combine(repo.FullName,"out/bin");
+        if(!Path.IsPathFullyQualified(deployment))throw new ArgumentException("Absolute test deployment required.");
+        using var files=RuntimeShaderFileSet.ForHost(deployment,null,null)??throw new Exception("Checked shader files required");
+        using var library=RuntimePostProcessLibrary.LoadDeployment(deployment);
         using var loader=new PluginLoader();loader.Load(Path.GetFullPath(plugins),Specs().Take(2).ToArray());
         using var window=new PlatformWindow(loader.Modules.Single(m=>m.Kind==ModuleKind.Platform),"Post exchange safety",64,64,false);
         using var renderer=new RendererSession(loader.Modules.Single(m=>m.Kind==ModuleKind.Renderer),window,64,64);files.InstallSelection(renderer,()=>true);

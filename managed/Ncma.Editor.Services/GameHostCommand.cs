@@ -166,10 +166,29 @@ internal sealed class GameHostCommand
         if (frames < ready.Frames || ticks < ready.Ticks) return Fail("runtime_empty");
         uint solvers = (manifest.Box2D ? 1u : 0) | (manifest.Jolt ? 2u : 0);
         uint active = game.GetProperty("activeSolvers").GetUInt32();
+        if (game.TryGetProperty("payload", out var identity) && identity.GetString() != product.Identity)
+            return Fail("runtime_payload_identity");
+        if (manifest.PhysicsLink != null &&
+            (!game.TryGetProperty("binarySolvers", out var compiled) || compiled.GetUInt32() != manifest.PhysicsLink.Solvers ||
+             !game.TryGetProperty("closingNative", out var closing) ||
+             !closing.EnumerateArray().Any(v => v.GetString() == "NcmaPhysics.dll")))
+            return Fail("runtime_solver_binary");
         if (game.GetProperty("allowedSolvers").GetUInt32() != solvers || (active & ~solvers) != 0 ||
             ((active & 1) != 0) != manifest.Box2D || game.GetProperty("planeSteps").GetUInt64() != (manifest.Box2D ? ticks : 0))
             return Fail("runtime_physics_set");
-        return new(id, true, exit, frames, ticks, root.GetProperty("reason").GetString()!, CookGraph.Hash(data), clock.ElapsedMilliseconds);
+        string reportHash = CookGraph.Hash(data);
+        if (!preview)
+        {
+            // Preserve the exact bytes whose hash is recorded by the journal. Never
+            // search a user data folder for a similarly named report during review.
+            string jobFolder = GamePayload.DirectoryPath(receipt.Folder);
+            if (ExportJournal.Stamp(jobFolder) != receipt.Target.JobIdentity) return Fail("runtime_job_identity");
+            using var copy = new FileStream(Path.Combine(jobFolder, "run-" + reportHash + ".json"),
+                FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            copy.Write(data);
+            copy.Flush(true);
+        }
+        return new(id, true, exit, frames, ticks, root.GetProperty("reason").GetString()!, reportHash, clock.ElapsedMilliseconds);
     }
 
     internal static bool ValidateRoute(GameContent content, JsonElement root, GameReady ready, HashSet<string> packaged)

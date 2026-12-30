@@ -29,6 +29,14 @@ uint64_t module = 0;
 bool busy = false;
 struct Id { uint64_t high, low; bool operator==(const Id&) const = default; };
 struct Hash { size_t operator()(const Id& key) const noexcept { return static_cast<size_t>(key.high ^ key.low); } };
+// Keep the same sparse atlas in the editor and its DX11 rendering tests.
+void BuildEditorGlyphRanges(ImFontAtlas& atlas, ImVector<ImWchar>& output) {
+    ImFontGlyphRangesBuilder ranges;
+    ranges.AddRanges(atlas.GetGlyphRangesChineseSimplifiedCommon());
+    // Editor labels that are outside ImGui's common Simplified Chinese set.
+    ranges.AddText(reinterpret_cast<const char*>(u8"…·←↑→↓−≤“”函屏嵌帧戳拟拽擎曝栅歧浏渲焙糙诺账轴辑逻钮锚频骼"));
+    ranges.BuildRanges(&output);
+}
 struct Gui {
     uint64_t handle = 0, platform = 0, window = 0, frames = 0, generation = 0, revision = 0, lastFrame = 0, viewGeneration = 0;
     ImGuiContext* context = nullptr;
@@ -199,10 +207,7 @@ uint32_t NCMA_CALL Create(uint64_t context, const NcmaGuiDescriptionV1* desc, ui
                     !(signature == std::array<char, 4>{0, 1, 0, 0} || signature == std::array<char, 4>{'t', 't', 'c', 'f'} ||
                       signature == std::array<char, 4>{'O', 'T', 'T', 'O'}))
                     throw std::runtime_error("GUI font is missing or not a trusted TTF/TTC/OTF.");
-                ImFontGlyphRangesBuilder ranges;ranges.AddRanges(io.Fonts->GetGlyphRangesChineseSimplifiedCommon());
-                // Characters used by the editor outside ImGui's common CJK set.
-                ranges.AddText(reinterpret_cast<const char*>(u8"…·→“”帧戳拟拽曝浏渲诺账轴辑逻钮锚骼"));
-                ranges.BuildRanges(&candidate->fontRanges);
+                BuildEditorGlyphRanges(*io.Fonts, candidate->fontRanges);
                 if (!io.Fonts->AddFontFromFileTTF(candidate->fontPath.c_str(), candidate->fontSize, nullptr, candidate->fontRanges.Data))
                     throw std::runtime_error("Requested GUI font could not be loaded.");
             } else { ImFontConfig config; config.SizePixels = candidate->fontSize; io.Fonts->AddFontDefault(&config); } // Latin-only fallback.

@@ -10,7 +10,17 @@ internal sealed class GameAudio : IDisposable
 {
     private const int VoiceCount = 8;
     private readonly Voice[] voices = Enumerable.Range(0, VoiceCount).Select(_ => new Voice()).ToArray();
+    // Only park reset, unprepared PCM16 outputs. No header, samples, gain,
+    // pause state or playback order may follow a port into the next level.
+    private readonly record struct Port(nint Device, uint Rate, ushort Channels, long Since);
+    private readonly Port[] idle = new Port[2];
+    private bool suspended;
     private long order;
+#if !NCMA_SHIPPING
+    internal int ActiveVoices => voices.Count(v => v.Active);
+    internal int IdleOutputs => idle.Count(p => p.Device != 0);
+    internal int ReusedOutputs { get; private set; }
+#endif
     internal long Played { get; private set; }
     internal long Dropped { get; private set; }
 
@@ -40,27 +50,84 @@ internal sealed class GameAudio : IDisposable
                 v.Priority == victim.Priority && v.Order < victim.Order)) victim = v;
         }
         if (victim == null) { Dropped++; return; }
-        if (victim.Active) { victim.Stop(); Dropped++; }
-        if (!victim.Play(wave, priority, ++order, group, gain)) { Unavailable++; return; }
+        if (victim.Active) { victim.Stop(this); Dropped++; }
+        if (!victim.Play(wave, priority, ++order, group, gain, Take(wave))) { Unavailable++; return; }
         Played++;
         if (group == CueGroup.Interface) Interface++; else Effects++;
     }
 
+    private nint Take(GameWave wave)
+    {
+        for (int i = 0; i < idle.Length; i++)
+        {
+            var port = idle[i];
+            if (port.Device == 0 || port.Rate != wave.SampleRate || port.Channels != wave.Channels) continue;
+            idle[i] = default;
+#if !NCMA_SHIPPING
+            ReusedOutputs++;
+#endif
+            return port.Device;
+        }
+        // Do not exceed the original eight devices with mixed sample formats.
+        int capacity = VoiceCount;
+        foreach (var voice in voices) if (voice.Active) --capacity;
+        for (int i = 0; i < idle.Length; i++)
+            if (idle[i].Device != 0 && --capacity < 1) CloseIdle(i);
+        return 0;
+    }
+
+    private bool Park(Port port)
+    {
+        if (suspended) return false;
+        for (int i = 0; i < idle.Length; i++)
+            if (idle[i].Device == 0) { idle[i] = port; return true; }
+        return false;
+    }
+
+    private void CloseIdle(int index)
+    {
+        Check(waveOutClose(idle[index].Device));
+        idle[index] = default;
+    }
+
     public void Reclaim()
     {
-        foreach (var v in voices) v.Reclaim();
+        Expire(Environment.TickCount64);
+        foreach (var v in voices) v.Reclaim(this);
+    }
+
+    internal void Expire(long now)
+    {
+        for (int i = 0; i < idle.Length; i++)
+            if (idle[i].Device != 0 && now - idle[i].Since >= 2000) CloseIdle(i);
     }
 
     public void Pause(bool paused, bool suspended = false)
     {
+        this.suspended = suspended;
+        if (suspended)
+            for (int i = 0; i < idle.Length; i++)
+                if (idle[i].Device != 0) CloseIdle(i);
         foreach (var v in voices) v.Pause(suspended || paused && v.Group == CueGroup.Effects);
     }
 
-    public void Dispose()
+    public void Dispose() => Release(null);
+
+    internal void Release(GameAudio? successor)
     {
         Exception? first = null;
+        for (int i = 0; i < idle.Length; i++)
+        {
+            if (idle[i].Device == 0) continue;
+            try
+            {
+                if (successor?.Park(idle[i]) == true) idle[i] = default;
+                else CloseIdle(i);
+            }
+            catch (Exception e) { first ??= e; }
+        }
         foreach (var v in voices)
-            try { v.Stop(); } catch (Exception e) { first ??= e; }
+            try { v.Stop(successor); } catch (Exception e) { first ??= e; }
         if (first != null) throw first;
     }
 
@@ -88,22 +155,27 @@ internal sealed class GameAudio : IDisposable
         private static readonly uint Size = checked((uint)Marshal.SizeOf<WaveHeader>());
         private nint device, header;
         private GCHandle samples;
-        private bool prepared, pinned;
+        private bool prepared, pinned, paused;
+        private uint deviceRate;
+        private ushort deviceChannels;
         internal bool Active => device != 0;
         internal CuePriority Priority { get; private set; }
         internal long Order { get; private set; }
 
         internal CueGroup Group { get; private set; }
         private byte[]? scaled;
-        internal bool Play(GameWave cue, CuePriority priority, long order, CueGroup group, int gain)
+        internal bool Play(GameWave cue, CuePriority priority, long order, CueGroup group, int gain, nint output)
         {
             uint rate = (uint)cue.SampleRate;
             ushort stride = (ushort)(cue.Channels * 2);
             var format = new WaveFormat { Format = 1, Channels = (ushort)cue.Channels, Rate = rate,
                 BytesPerSecond = rate * stride, BlockAlign = stride, Bits = 16 };
-            if (waveOutOpen(out nint output, uint.MaxValue, ref format, 0, 0, 0) != 0) return false;
+            bool reused = output != 0;
+            if (!reused && waveOutOpen(out output, uint.MaxValue, ref format, 0, 0, 0) != 0) return false;
             Group = group;
             device = output;
+            deviceRate = rate;
+            deviceChannels = format.Channels;
             Priority = priority;
             Order = order;
             try
@@ -126,21 +198,31 @@ internal sealed class GameAudio : IDisposable
                 Check(waveOutWrite(device, header, Size));
                 return true;
             }
+            catch (IOException) when (reused)
+            {
+                // The default output can disappear between sounds. No write
+                // succeeded. Keep ownership on cleanup failure, otherwise retry once.
+                Stop();
+                return Play(cue, priority, order, group, gain, 0);
+            }
             catch { Stop(); throw; }
         }
 
         internal void Pause(bool paused)
         {
-            if (Active) Check(paused ? waveOutPause(device) : waveOutRestart(device));
+            if (!Active || paused == this.paused) return;
+            Check(paused ? waveOutPause(device) : waveOutRestart(device));
+            this.paused = paused;
         }
 
-        internal void Reclaim()
+        internal void Reclaim(GameAudio owner)
         {
-            if (prepared && (Marshal.PtrToStructure<WaveHeader>(header).Flags & 1) != 0) Stop();
+            if (prepared && (Marshal.PtrToStructure<WaveHeader>(header).Flags & 1) != 0) Stop(owner);
         }
 
-        internal void Stop()
+        internal void Stop(GameAudio? standby = null)
         {
+            bool recyclable = prepared && !paused && standby != null;
             if (prepared)
             {
                 Check(waveOutReset(device));
@@ -149,7 +231,11 @@ internal sealed class GameAudio : IDisposable
             }
             if (header != 0) { Marshal.FreeHGlobal(header); header = 0; }
             if (pinned) { samples.Free(); pinned = false; }
-            if (Active) { Check(waveOutClose(device)); device = 0; }
+            if (!Active) return;
+            if (!recyclable || !standby!.Park(new(device, deviceRate, deviceChannels, Environment.TickCount64)))
+                Check(waveOutClose(device));
+            device = 0;
+            paused = false;
         }
     }
 

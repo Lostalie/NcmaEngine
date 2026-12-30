@@ -6,6 +6,7 @@ using Ncma.Assets;
 namespace Ncma.Application;
 
 // No authoring paths, process options, editor state or assembly search directories.
+public sealed record GamePhysicsLink(uint Solvers, string Sha256, string Selection);
 public sealed record GameIdentity(Guid ProjectId, string ProfileId, string PlanHash, string DisplayName,
     string Version, string DataSlot, string Purpose, string RuntimeMode);
 public sealed record GameDisplay(int Width, int Height, bool Fullscreen, string Quality, string View,
@@ -15,6 +16,8 @@ public sealed partial record GameContent(int Schema, GameIdentity Identity, Game
     ShadowLibraryReference? Shadows, PostProcessLibraryReference? Post, bool Box2D, bool Jolt, string[] Modules,
     string[] Scripts)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GamePhysicsLink? PhysicsLink { get; init; }
     public const string FileName = "game.runtime.json";
     public const int MaxBytes = 2 * 1024 * 1024;
     private static readonly JsonSerializerOptions Json = new()
@@ -54,6 +57,13 @@ public sealed partial record GameContent(int Schema, GameIdentity Identity, Game
         Require("plugins/NcmaRenderer.dll");
         if (game.Box2D || game.Jolt) Require("plugins/NcmaPhysics.dll");
         else if (inventory.ContainsKey("plugins/NcmaPhysics.dll")) throw new InvalidDataException("game_extra_physics");
+        if (game.PhysicsLink is { } link)
+        {
+            Require("plugins/NcmaPhysics.dll", link.Sha256);
+            if (inventory.ContainsKey("licenses/box2d-LICENSE.txt") != game.Box2D ||
+                inventory.ContainsKey("licenses/JoltPhysics-LICENSE.txt") != game.Jolt)
+                throw new InvalidDataException("game_solver_notices");
+        }
         foreach (var s in game.Scenes) Require(s.File, s.Sha256);
         foreach (var a in game.Resources) Require(a.File, a.Sha256);
         foreach (var shader in game.Shaders.Packages) Require(shader.Path, shader.Sha256.ToUpperInvariant());
@@ -62,6 +72,11 @@ public sealed partial record GameContent(int Schema, GameIdentity Identity, Game
 
     private void Validate()
     {
+        if (PhysicsLink is { } link && (link.Solvers is not (1 or 2) ||
+            (link.Solvers == 1) != Box2D || (link.Solvers == 2) != Jolt ||
+            link.Sha256 is not { Length:64 } || !link.Sha256.All(char.IsAsciiHexDigitUpper) ||
+            link.Selection is not { Length:64 } || !link.Selection.All(char.IsAsciiHexDigit)))
+            throw new InvalidDataException("game_solver_link");
         static bool Label(string? name) => !string.IsNullOrWhiteSpace(name) && name.Length <= 256 &&
             name.Trim() == name && !name.Any(char.IsControl);
         if (Schema is not (1 or 2) || Identity is null || Display is null || Identity.ProjectId == Guid.Empty ||

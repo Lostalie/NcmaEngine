@@ -223,7 +223,7 @@ internal static partial class WindowsGameTests
         return plan;
     }
 
-    private static void M12Product(string repository,Example project,string mode,WindowsGameTools tools)
+    private static void M12Product(string repository,Example project,string mode,WindowsGameTools tools, bool profile = false)
     {
         var dir = project.Base;
         string source = Path.GetDirectoryName(project.Project)!;
@@ -297,7 +297,11 @@ internal static partial class WindowsGameTests
                     Check(stages.GetArrayLength()==2 && stages[1].GetProperty("level").GetString()==project.Level &&
                         stages[1].GetProperty("ticks").GetUInt64()>0,"relocated playable level");
                     File.WriteAllBytes(Path.Combine(dir,"independent.json"),JsonSerializer.SerializeToUtf8Bytes(report));
-                },root => ReplayLevels(project,product,root));
+                },root =>
+                {
+                    ReplayLevels(project,product,root);
+                    if (profile) ProfileLevels(repository, project, product, root, tools);
+                });
         }
         finally { Directory.Move(held,source); }
         Check(before.SequenceEqual(Snapshot()),"sample or author data changed");

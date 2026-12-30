@@ -4,9 +4,9 @@ using Ncma.Editor.Services;
 
 namespace Ncma.Export;
 
-public sealed record WindowsGameTools(string Kit, string? OfflineFeed = null);
+public sealed record WindowsGameTools(string Kit, string? OfflineFeed = null, SolverPackaging Solvers = SolverPackaging.Shared);
 public sealed record GameToolEvidence(string Sdk, string Net8, string KitSha256, string HostSha256,
-    string ReferenceSha256, ImmutableArray<WorkflowEvidenceFile> Packages, string Fingerprint);
+    string ReferenceSha256, ImmutableArray<WorkflowEvidenceFile> Packages, string Fingerprint, SolverSelection Solvers);
 
 internal sealed class GameToolchain : IDisposable
 {
@@ -24,6 +24,7 @@ internal sealed class GameToolchain : IDisposable
         try
         {
             Kit = WindowsGameSdk.Open(tools.Kit, plan.SourceRoot, plan.Options.OutputDirectory);
+            var solvers = SolverPackagingRules.Select(Kit, plan.Physics, tools.Solvers);
             string root = PluginOfflinePack.InstalledRoot;
             Dotnet = Path.Combine(root, "dotnet.exe");
             Framework = new(pins, root);
@@ -61,9 +62,9 @@ internal sealed class GameToolchain : IDisposable
             }
 
             var files = packages.ToImmutable();
-            string stamp = WorkflowEvidenceRules.Digest(new { recipe = "game-sdk-offline-v1", Kit.Hash, Kit.Physical,
+            string stamp = WorkflowEvidenceRules.Digest(new { recipe = "game-sdk-offline-v2", solvers.Key, Kit.Hash, Kit.Physical,
                 Framework.ToolStamp, Framework.PackStamp, sdk.Fingerprint, apphost.Sha256, files, facts });
-            Evidence = new(Framework.Sdk, Framework.Version, Kit.Hash, apphost.Sha256, Framework.PackStamp, files, stamp);
+            Evidence = new(Framework.Sdk, Framework.Version, Kit.Hash, apphost.Sha256, Framework.PackStamp, files, stamp, solvers);
         }
         catch { held?.Dispose(); pins.Dispose(); throw; }
     }

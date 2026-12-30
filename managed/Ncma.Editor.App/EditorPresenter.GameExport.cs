@@ -182,6 +182,7 @@ internal sealed unsafe partial class EditorPresenter
         }
         Button(2, _authoring == null ? "选择作者项目…" : "重新读取当前项目", "pick", _authoring != null || filePicker is not null, visual: Visual.Primary);
         Line(); Button(3, "关闭", "close");
+        Line(); Add(GuiItemKind.Button, 88, 34, "包体对比…", new("extensions_diagnosis_packages", Operation: options));
         if (_exportIssue.Length > 0) Note(ref label, _exportIssue, Visual.Error);
         if (_export is null || options is null)
         {
@@ -205,6 +206,11 @@ internal sealed unsafe partial class EditorPresenter
         Add(GuiItemKind.Text, 88, 9, "游戏输出目录（绝对路径）", Act("output"), options.OutputDirectory);
         Button(10, "只读预检", "preview", options.OutputDirectory.Length != 0, visual: Visual.Primary);
         Line(); Button(11, "放弃预检", "clear", _export.Plan is not null);
+        Add(GuiItemKind.Button, 88, 33,
+            _solverPackaging == SolverPackaging.Shared ? "物理打包  ·  共享库" : "物理打包  ·  只含已选求解器",
+            new("extensions_export_release_solver", Operation: options));
+        Note(ref label, _solverPackaging == SolverPackaging.Shared ? "选中任一求解器会带入两种实现和许可。" :
+            "按已选开发层能力匹配 SDK。缺少独立库或链接证明时终止发布。切换后请重新预检。");
         Add(GuiItemKind.Text, 88, 19, "可信 Windows 游戏 SDK（绝对路径）", new("extensions_export_release_sdk", Operation: options), _kitPath);
         if ((options.RuntimeMode ?? p.RuntimeMode.Value) == "SelfContained")
             Add(GuiItemKind.Text, 88, 20, "运行时离线包目录（留空用本机缓存）", new("extensions_export_release_feed", Operation: options), _packFeed);

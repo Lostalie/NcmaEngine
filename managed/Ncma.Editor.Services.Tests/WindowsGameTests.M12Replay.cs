@@ -26,14 +26,15 @@ internal static partial class WindowsGameTests
         var linked = AssemblyLoadContext.Default.LoadFromStream(source);
         var link = new ShippingLink(product.Files.Single(f => f.Path == GameContent.FileName).Sha256,
             [linked],[global::NcmaPlayer.Generated.ComponentModule.Module]);
+        var fixture = ReplayScene.From(example);
         string[]? baseline = null;
         for (int round = 0; round < 2; round++)
         {
             string dir = Directory.CreateDirectory(Path.Combine(example.Base,"route-" + round)).FullName;
-            var a = Walk(example,product,root,dir,link,0,round==0);
-            var b = Walk(example,product,root,dir,link,1,round==0);
-            var c = Walk(example,product,root,dir,link,2,round==0);
-            var d = Walk(example,product,root,dir,link,3,round==0);
+            var a = Walk(fixture,product,root,dir,link,0,round==0);
+            var b = Walk(fixture,product,root,dir,link,1,round==0);
+            var c = Walk(fixture,product,root,dir,link,2,round==0);
+            var d = Walk(fixture,product,root,dir,link,3,round==0);
             var result = new[]{a,b,c,d};
             if (baseline != null) Check(baseline.SequenceEqual(result),"different step or event sequence on repeat");
             baseline = result;
@@ -46,8 +47,8 @@ internal static partial class WindowsGameTests
         if (code >= 0) state.Held[code/64] = 1UL << (code%64);
     }
 
-    private static string Walk(Example example,GamePayload product,string root,string dir,ShippingLink link,
-        int phase,bool pictures)
+    private static string Walk(ReplayScene example,GamePayload product,string root,string dir,ShippingLink link,
+        int phase,bool pictures, ReplayCase? experiment = null)
     {
         string local = phase >= 2 ? Directory.CreateDirectory(Path.Combine(dir,"restored")).FullName : dir;
         string? original = null;
@@ -80,10 +81,26 @@ internal static partial class WindowsGameTests
         InputStep[]? recording = null;
         if (!pictures)
         {
-            string path = Path.Combine(example.Base,"route-0",name+"-input.json");
+            string path = Path.Combine(example.Base,experiment?.Cycles > 0 ? "cycle-input" : "route-0",name+"-input.json");
+            if (experiment is { Cycles: > 0, Enabled: false }) path = "";
+            if (path != "")
+            {
             using var data = JsonDocument.Parse(File.ReadAllBytes(path));
             recording = data.RootElement.GetProperty("inputs").EnumerateArray()
-                .Select(x => x.GetProperty("step").Deserialize<InputStep>()!).ToArray();
+                    .Select(x => x.GetProperty("step").Deserialize<InputStep>()!).ToArray();
+            }
+        }
+        var applied = new List<InputStep>();
+        static string HashSteps(IEnumerable<InputStep> steps) => CookGraph.Hash(JsonSerializer.SerializeToUtf8Bytes(steps));
+        if (experiment != null)
+        {
+            runner.PlainReplay = !experiment.Enabled;
+            if (experiment.Enabled)
+            {
+                runner.ProfileFile = prefix + ".nctrace";
+                runner.ReplayProfile = new((example.Flat ? "Console/" : "Guard/") + name,
+                    HashSteps(recording!), experiment.Source, experiment.Tools, ProfileBudgetMs, experiment.ReuseBuffer);
+            }
         }
         var inputs = new List<object>();
         var shots = new Dictionary<string,string>();
@@ -274,6 +291,41 @@ internal static partial class WindowsGameTests
                     flow.Active.Health==100 && screen.LevelCamera==example.Camera,"restored transform, health and camera");
             }
             yield return new(Image:"respawn");
+            if (experiment is { Cycles: > 0 })
+            {
+                // Independent of the exact F08 route. Warm the restored scene
+                // before observing an uninterrupted interval of 120 idle inputs.
+                for (int i = 0; i < 10; ++i) yield return new();
+                At(play.State == PlayState.Running && flow.Active.Generation == 4, "steady start");
+                ulong warm = play.Tick;
+                for (int i = 0; i < 120; ++i) yield return new();
+                At(play.Tick == warm + 120 && flow.Store.Writes == 2 && flow.Active.Generation == 4, "steady end");
+                for (int pass = 1; pass <= experiment.Cycles; pass++)
+                {
+                    yield return new(Key:80);
+                    yield return new(Click:"flow.title");
+                    yield return new();
+                    At(flow.Active.IsTitle && !flow.Retiring && flow.Active.CanContinue,"title " + pass);
+                    if (example.Flat)
+                    {
+                        for (int open = 0; open < 2; ++open)
+                        {
+                            yield return new(Click:"flow.options");
+                            yield return new(Click:"flow.back");
+                        }
+                        At(flow.Store.Writes==2 && flow.Settings.Value.Master==80,"settings unchanged " + pass);
+                    }
+                    yield return new(Click:"flow.continue");
+                    yield return new();
+                    At(flow.Active.SavedCheckpoint=="amber" && !flow.Retiring &&
+                        flow.Store.Writes==2 && game.PriorHits+game.Services.LandedHits==0,"continued " + pass);
+                    yield return new(Key:80);
+                    yield return new(Click:"flow.retry");
+                    yield return new();
+                    At(!flow.Retiring && flow.Active.CheckpointId=="amber" && flow.Store.Writes==2,
+                        "retry " + pass);
+                }
+            }
             if (phase != 1) yield break;
             if (example.Flat)
             {
@@ -337,11 +389,23 @@ internal static partial class WindowsGameTests
                 if (!steps.MoveNext())
                 {
                     Check(recording==null || recording.Length==inputs.Count,"trailing recorded input");
+                    if (runner.ReplayProfile is { } evidence)
+                    {
+                        evidence.Applied = HashSteps(applied);
+                        evidence.Events = CookGraph.Hash(JsonSerializer.SerializeToUtf8Bytes(
+                            marks.Select(x => x[(x.IndexOf(':') + 1)..])));
+                    }
                     runner.EndReplay = true;
                     return false;
                 }
                 InputStep step = recording == null ? steps.Current : recording[frame-1];
                 Check(step==steps.Current,"recorded input drift at " + frame);
+                if (experiment != null) applied.Add(step);
+                if (experiment is { Regress: true } && frame == 8)
+                {
+                    long stamp = Stopwatch.GetTimestamp();
+                    while (Stopwatch.GetElapsedTime(stamp).TotalMilliseconds < 32) Thread.SpinWait(64);
+                }
                 var events = new List<InputEvent>();
                 state.Focused = step.Focus ? 1u : 0u;
                 state.Minimized = step.Minimized ? 1u : 0u;
@@ -413,7 +477,7 @@ internal static partial class WindowsGameTests
         if (callbackError!=null) throw new InvalidDataException("input step failed",callbackError);
         var stats = report.Game!;
         Check(report.ExitCode==0 && report.ShutdownErrors.Length==0 && report.ValidationErrors==0 &&
-            report.ValidationWarnings==0 && stats.Route!=null && costs.Count==(int)report.RenderedFrames && stats.Dx11DebugLayerEnabled==true &&
+            report.ValidationWarnings==0 && stats.Route!=null && costs.Count==(runner.PlainReplay ? 0 : (int)report.RenderedFrames) && stats.Dx11DebugLayerEnabled==true &&
             stats.ImpactRequests==(phase==1 && !example.Flat ? 1UL : 0) && stats.LandedHits==stats.ImpactRequests,
             "level replay report");
         Check(stats.CuesPlayed+stats.AudioUnavailable>0 && stats.CuesDropped==0 &&
@@ -434,6 +498,15 @@ internal static partial class WindowsGameTests
             actions=stats.Route.Segments.Select(s => new {s.Level,s.Operation,s.Ticks,s.Hits,s.Checkpoint})
         }));
         File.WriteAllText(prefix+"-events.sha256",digest);
+        if (experiment != null)
+        {
+            using var observer = Process.GetCurrentProcess();
+            var measurement = new ReplayMeasurement(observer.Id, report.SessionId, experiment.Enabled,
+                digest, report.Tick, report.RenderedFrames, stats.Cadence!, allocated, report.ElapsedSeconds,
+                observer.PrivateMemorySize64, observer.WorkingSet64, observer.HandleCount,
+                stats.ImpactRequests, stats.LandedHits, stats.CuesPlayed, stats.CuesDropped, stats.AudioUnavailable);
+            File.WriteAllBytes(prefix+"-measure.json",JsonSerializer.SerializeToUtf8Bytes(measurement));
+        }
         return digest;
     }
 

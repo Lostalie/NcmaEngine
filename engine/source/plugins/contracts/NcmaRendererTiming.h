@@ -67,7 +67,23 @@ typedef uint32_t (NCMA_CALL *NcmaReadGpuTimingSnapshotV1)(uint64_t,uint64_t,uint
 typedef struct NcmaRendererTimingSnapshotApiV1 {
     uint32_t struct_size,version;uint64_t capabilities;NcmaReadGpuTimingSnapshotV1 read;
 } NcmaRendererTimingSnapshotApiV1;
+/* Optional query24/v1, explicitly armed by a development host, domain 4.
+   Starts before view preparation and ends before DXGI Present. Excludes
+   previous/off-frame work and display latency. Existing domains may overlap.
+   One slot per device, no wait or query objects until first Begin. */
+typedef struct NcmaFrameAdapterV1 {
+    uint32_t struct_size,version,vsync,vendor,device,flags;
+    uint64_t driver;
+    uint16_t description[128];
+} NcmaFrameAdapterV1;
+typedef uint32_t (NCMA_CALL *NcmaDescribeFrameAdapterV1)(uint64_t,uint64_t,NcmaFrameAdapterV1*,NcmaErrorV1*);
+typedef uint32_t (NCMA_CALL *NcmaBeginGpuFrameV1)(uint64_t,uint64_t,uint64_t,NcmaErrorV1*);
+typedef struct NcmaRendererFrameTimingApiV1 {
+    uint32_t struct_size,version;uint64_t capabilities;
+    NcmaDescribeFrameAdapterV1 describe;NcmaBeginGpuFrameV1 begin;NcmaReadGpuTimingSnapshotV1 read;
+} NcmaRendererFrameTimingApiV1;
 #ifdef __cplusplus
+static_assert(sizeof(NcmaFrameAdapterV1)==288&&sizeof(NcmaRendererFrameTimingApiV1)==40);
 static_assert(sizeof(NcmaGpuSampleV1)==72&&sizeof(NcmaRendererTimingApiV1)==24);
 static_assert(sizeof(NcmaGpuWorkSampleV1)==88&&sizeof(NcmaRendererWorkTimingApiV1)==24);
 static_assert(sizeof(NcmaGpuTimingSnapshotV1)==176&&sizeof(NcmaRendererTimingSnapshotApiV1)==24);

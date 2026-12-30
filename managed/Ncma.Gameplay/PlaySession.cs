@@ -373,6 +373,7 @@ public sealed partial class PlaySession : IDisposable, IGameplayContext
     {
         long Stamp() => MeasureSteps ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         long started = Stamp(); long callbacksAt = 0, inputAt = 0, worldAt = 0, installAt = 0;
+        long preflightAt = 0, coupledAt = 0, completedAt = 0;
         long metadataTime = 0, instanceTime = 0, receiptsTime = 0, renderTime = 0;
         _attemptTick = Tick == ulong.MaxValue ? Tick : Tick + 1;
         _phase = "lifecycle_cleanup"; _current = null;
@@ -405,7 +406,9 @@ public sealed partial class PlaySession : IDisposable, IGameplayContext
                 // A caught rejected write in trusted preflight must still prevent numerical execution.
                 _ = _facade.PreparePhase(preflight: true);
                 _phase = "coupled_execute";
+                preflightAt = Stamp();
                 _coupled.ExecuteAndStage();
+                coupledAt = Stamp();
                 _phase = "prepare";
             }
             Action? render = null, metadata = null, instances = null, receipts = null;
@@ -422,11 +425,28 @@ public sealed partial class PlaySession : IDisposable, IGameplayContext
             _pendingUiInput = GameplayUiInput.Empty;
             _coupled?.Committed();
             if (_coupled is not null) _phase = "committed_observer";
+            if (_stepTimeline is not null) completedAt = Stamp();
             if (MeasureSteps) LastStepProfile = new(setupAt - started, callbacksAt - setupAt, inputAt - callbacksAt,
                 Math.Max(0, worldAt - inputAt - metadataTime - instanceTime - receiptsTime - renderTime),
                 metadataTime, instanceTime, receiptsTime, renderTime, installAt - worldAt);
         }
-        finally { if (_facade.IsInPhase) _facade.AbortPhase(); _commands.Abort(); _stepInput = null; }
+        finally
+        {
+            if (_facade.IsInPhase) _facade.AbortPhase();
+            _commands.Abort();
+            _stepInput = null;
+            if (_stepTimeline is { } timings && _stepCount < timings.Length)
+            {
+                static long? Duration(long a, long b) => a != 0 && b >= a ? b - a : null;
+                timings[_stepCount++] = new(_attemptTick, _scene.World.Tick == _attemptTick, started, Stamp(),
+                    Duration(started, setupAt), Duration(setupAt, callbacksAt), Duration(callbacksAt, inputAt),
+                    Duration(inputAt, preflightAt), Duration(preflightAt, coupledAt),
+                    Duration(_coupled is null ? inputAt : coupledAt, worldAt), Duration(worldAt, installAt),
+                    Duration(installAt, completedAt), worldAt != 0 ? metadataTime : null, worldAt != 0 ? instanceTime : null,
+                    worldAt != 0 ? receiptsTime : null, worldAt != 0 ? renderTime : null,
+                    Environment.CurrentManagedThreadId, CopyTasks());
+            }
+        }
     }
     private Action PrepareInstances(World.PreparedStepView world, Dictionary<Guid, BehaviourBindingData[]> bindings)
     {
