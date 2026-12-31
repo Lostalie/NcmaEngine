@@ -24,6 +24,12 @@
 
 编辑器更新与[延期验收](M14_VERIFICATION.md#延期处理记录)分开记录。试玩成品请完整解压对应游戏 ZIP，启动 `NcmaPlayer.exe`。
 
+### Windows 编辑器日志与偏好
+
+普通进程使用 `%LOCALAPPDATA%\NcmaEngine`，测试运行使用 `%TEMP%\NcmaEngine\EditorRuns`。Windows 将编辑器进程标为低完整性时，编辑器在首次写入前选用当前用户的 [LocalLow 已知文件夹](https://learn.microsoft.com/en-us/windows/win32/shell/knownfolderid)下的 `NcmaEngine`，将空编辑器、内置样例与临时测试分别放在 `Editor`、`Projects` 和 `EditorRuns`。低完整性进程的偏好与普通进程分开保存。已有配置不迁移，权限不变。
+
+独立作者工程的状态仍放在工程内的 `out\user`。若目标目录无写权限，保留原始错误。Windows 的[完整性级别](https://learn.microsoft.com/en-us/windows/win32/secauthz/mandatory-integrity-control)会限制写入位置。该处理仅适用于编辑器，游戏存档与[延期的目标机试玩](M14_VERIFICATION.md#延期处理记录)仍按原规则验证。
+
 ## 从工程导出
 
 1. 用 M14 开发版编辑器打开一个 v2 工程，保存文档。进入「文件 → 构建设置」，选择发布配置、入口、框架依赖或自包含。为各后端指定**不同的输出目录**，例如 `D:\Games\Guard-Vulkan`。目录应位于游戏工程、SDK 和离线包源之外。

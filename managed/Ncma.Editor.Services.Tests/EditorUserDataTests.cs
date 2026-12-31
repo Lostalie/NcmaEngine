@@ -46,6 +46,23 @@ internal static class EditorUserDataTests
             Check(text.EndsWith("startup_cleanup_failed", StringComparison.Ordinal) && !text.Contains("private"));
             Check(EditorUserDataStartupException.Format(new AggregateException(new InvalidOperationException(), failure)) is null);
         });
+        yield return ("Editor host selects profile and transient roots before any write", () => {
+            string? low = OperatingSystem.IsWindows() ? EditorUserDataPaths.WindowsLowProfile() : null;
+            string local = low ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+                Environment.SpecialFolderOption.DoNotVerify);
+            string temp = low ?? Path.GetTempPath();
+            Guid run = Guid.NewGuid();
+            string app = AppContext.BaseDirectory;
+            string project = Path.Combine(output, "separate-game");
+            string bundled = Path.Combine(app, "sample");
+            Check(EditorUserDataPaths.ForHost(null, false, run) == Path.Combine(local, "NcmaEngine", "Editor"));
+            Check(EditorUserDataPaths.ForHost(bundled, false, run).StartsWith(
+                Path.Combine(local, "NcmaEngine", "Projects") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+            Check(EditorUserDataPaths.ForHost(project, false, run) == Path.Combine(project, "out", "user"));
+            string transient = EditorUserDataPaths.ForHost(project, true, run);
+            Check(transient == Path.Combine(temp, "NcmaEngine", "EditorRuns", run.ToString("N")));
+            Check(!Directory.Exists(transient));
+        });
         yield return ("Editor user data chooses external profile, project state and unique transient runs", () => {
             string app = Path.Combine(output, "immutable-package"), profile = Path.Combine(output, "profile"), temp = Path.Combine(output, "temp"), project = Path.Combine(output, "project");
             Guid first = Guid.NewGuid(), second = Guid.NewGuid();
