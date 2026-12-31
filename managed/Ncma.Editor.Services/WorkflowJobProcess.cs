@@ -29,8 +29,9 @@ internal sealed class WorkflowJobProcess
     private readonly WorkflowPhysicalPins pins = new();
     private readonly Guid nonce = Guid.NewGuid();
     private readonly Channel<(bool Error, byte[] Bytes)> messages = Channel.CreateBounded<(bool, byte[])>(new BoundedChannelOptions(32) { SingleReader = true, SingleWriter = true });
-    private readonly SemaphoreSlim writeGate = new(1, 1);
-    private readonly CancellationTokenSource stopLoop = new();
+    private readonly object lifetime = new();
+    private Timer? deadline;
+    private bool nativeDrain, terminated, executionDrained;
     private readonly CancellationTokenSource transportStop = new();
     private WorkflowBuildObservation? terminal;
     private NamedPipeServerStream? pipe;
@@ -39,7 +40,6 @@ internal sealed class WorkflowJobProcess
     private int stopRequested, timedOut, sdkStarted, sdkExitSeen, sdkExitCode;
     private string failure = "";
     private bool attempted, closed, flushAttempted, logsFlushed;
-    private long startedAt;
     internal bool TimedOut => Volatile.Read(ref timedOut) != 0;
     internal bool SdkStarted => Volatile.Read(ref sdkStarted) != 0;
     internal string Failure => Volatile.Read(ref failure);
@@ -65,13 +65,14 @@ internal sealed class WorkflowJobProcess
         string name = "ncma-workflow-job-" + nonce.ToString("N");
         pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, 8192, 8192);
         process.Start(environment.RunnerPath, Path.Combine(environment.WorkspaceRoot, "scripts", "WorkflowJobWorker.ps1"), name, owner.Command.TemporaryRoot);
-        startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
         exchange = Task.Run(() => Exchange(pipe, owner.Command));
+        lock (lifetime) ArmDeadline(environment.Timeout);
     }
     private async Task Exchange(NamedPipeServerStream channel, WorkflowBuildCommand command)
     {
         try {
-            using var connectionDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using var connectionDeadline = CancellationTokenSource.CreateLinkedTokenSource(transportStop.Token);
+            connectionDeadline.CancelAfter(TimeSpan.FromSeconds(30));
             await channel.WaitForConnectionAsync(connectionDeadline.Token).ConfigureAwait(false);
             if (!GetNamedPipeClientProcessId(channel.SafePipeHandle, out uint id) || id != process.ProcessId || process.Observe().RootExited)
                 throw new IOException("workflow_process_peer");
@@ -81,8 +82,9 @@ internal sealed class WorkflowJobProcess
                 arguments = string.Join(' ', command.CopyArguments().Select(WorkflowWindowsProcess.Quote)), working = command.OutputRoot, cli = command.CliHome, temp = command.TemporaryRoot });
             if (request.Length > 32768) throw new IOException("workflow_process_request_budget");
             byte[] header = new byte[4]; BinaryPrimitives.WriteInt32LittleEndian(header, request.Length);
-            await channel.WriteAsync(header).ConfigureAwait(false); await channel.WriteAsync(request).ConfigureAwait(false); await channel.FlushAsync().ConfigureAwait(false);
-            controls = ControlLoop(channel);
+            await channel.WriteAsync(header, transportStop.Token).ConfigureAwait(false);
+            await channel.WriteAsync(request, transportStop.Token).ConfigureAwait(false);
+            await channel.FlushAsync(transportStop.Token).ConfigureAwait(false);
             long stdout = 0, stderr = 0;
             while (true) {
                 await channel.ReadExactlyAsync(header, transportStop.Token).ConfigureAwait(false); int size = BinaryPrimitives.ReadInt32LittleEndian(header);
@@ -107,43 +109,66 @@ internal sealed class WorkflowJobProcess
                     // an intermediate zero while parsing a nonzero/malformed exit.
                     Volatile.Write(ref sdkExitCode, frame.GetProperty("exitCode").GetInt32());
                     Volatile.Write(ref sdkExitSeen, 1);
-                    await SendControl(channel, 2).ConfigureAwait(false); break;
-                } else if (kind is "log-overflow" or "transport-failed" or "stop-unsupported") {
+                    controls = AcknowledgeExit(channel, transportStop.Token);
+                    await controls.ConfigureAwait(false); break;
+                } else if (kind is "log-overflow" or "transport-failed") {
                     WorkflowCaptureBridge.Shape(frame, "kind"); Fail("workflow_process_" + kind);
                 } else throw new IOException("workflow_process_event");
             }
-        } catch (Exception error) when (error is not OutOfMemoryException) { Fail(error.GetType().Name); }
-        finally {
-            stopLoop.Cancel(); try { await controls.ConfigureAwait(false); } catch (OperationCanceledException) { }
+        } catch (Exception error) when (error is not OutOfMemoryException) {
+            // A broken pipe is expected when the owner terminates the Job.
+            if (Volatile.Read(ref stopRequested) == 0) Fail(error.GetType().Name);
+        } finally {
             messages.Writer.TryComplete(); channel.Dispose();
         }
     }
-    private async Task SendControl(Stream channel, byte control)
+    private static async Task AcknowledgeExit(Stream channel, CancellationToken token)
     {
-        await writeGate.WaitAsync().ConfigureAwait(false);
-        try { await channel.WriteAsync(new[] { control }).ConfigureAwait(false); await channel.FlushAsync().ConfigureAwait(false); }
-        finally { writeGate.Release(); }
+        await channel.WriteAsync(new byte[] { 2 }, token).ConfigureAwait(false);
+        await channel.FlushAsync(token).ConfigureAwait(false);
     }
-    private async Task ControlLoop(Stream channel)
+
+    // Independent of pipe progress and UI polling. A blocked handshake, a full
+    // log channel and a successful root exit with living children all need a
+    // deadline. A disposed timer may already have queued its callback.
+    private void ArmDeadline(TimeSpan budget)
     {
-        bool sent = false;
-        try {
-            while (!stopLoop.IsCancellationRequested) {
-                if (System.Diagnostics.Stopwatch.GetElapsedTime(startedAt) >= environment.Timeout) { Volatile.Write(ref timedOut, 1); Interlocked.Exchange(ref stopRequested, 1); }
-                if (!sent && Volatile.Read(ref stopRequested) != 0) {
-                    await SendControl(channel, 1).ConfigureAwait(false); sent = true;
-                    // Cancellation cannot wait on a UI-consumed full queue. Stop
-                    // accepting logs, disconnect and mark evidence incomplete;
-                    // the worker still drains child stdout/stderr and retains
-                    // its Job until natural SDK/descendant exit. Never force kill.
-                    Fail("workflow_process_cancelled_log_incomplete"); transportStop.Cancel();
-                }
-                await Task.Delay(25, stopLoop.Token).ConfigureAwait(false);
+        deadline?.Dispose();
+        Timer? current = null;
+        current = new Timer(_ => {
+            lock (lifetime) {
+                if (!ReferenceEquals(deadline, current)) return;
+                try {
+                    if (exchange.IsCompleted && process.Observe() is { RootExited: true, ActiveProcesses: 0 }) return;
+                } catch (Exception error) when (error is not OutOfMemoryException) { Fail(WorkflowObservedEvidence.Code(error)); }
+                Volatile.Write(ref timedOut, 1);
+                // Surface a failed background stop through Poll. The owner
+                // retains a live handle for the regular stop / retry path.
+                try { Terminate(); }
+                catch (Exception error) when (error is not OutOfMemoryException) { Fail(WorkflowObservedEvidence.Code(error)); }
             }
-        } catch (OperationCanceledException) when (stopLoop.IsCancellationRequested) { }
-        catch (Exception error) when (error is not OutOfMemoryException) { Fail(error.GetType().Name); }
+        });
+        deadline = current;
+        current.Change(budget, Timeout.InfiniteTimeSpan);
     }
-    internal void RequestStop() { Owner(); Interlocked.Exchange(ref stopRequested, 1); }
+    private void DisarmDeadline()
+    {
+        deadline?.Dispose(); deadline = null;
+    }
+    private void Terminate()
+    {
+        if (!process.Started || executionDrained || terminated) return;
+        DisarmDeadline();
+        Volatile.Write(ref stopRequested, 1);
+        // Never wait for an ACK, a window, or a pipe write to stop a CLI.
+        // A failed termination leaves the handle and explicit retry available.
+        try { process.TerminateTree(); terminated = true; }
+        finally {
+            Fail(terminated ? "workflow_process_cancelled_log_incomplete" : "workflow_job_terminate_failed");
+            transportStop.Cancel();
+        }
+    }
+    internal void RequestStop() { Owner(); lock (lifetime) Terminate(); }
     internal string DrainDiagnostic()
     {
         Owner();
@@ -176,17 +201,26 @@ internal sealed class WorkflowJobProcess
         // allow explicit release when transport lost the child result; the
         // failure code prevents success and the nullable result stays unknown.
         int? code = Volatile.Read(ref sdkExitSeen) != 0 ? Volatile.Read(ref sdkExitCode) : null;
-        bool verified = task.Recipe.Kind == WorkflowVerificationKind.NativePrepare && process.Started &&
-            new WorkflowNativeExit(state.RootExited, state.ExitCode, SdkStarted, code, exchange.Status, controls.Status,
-                messages.Reader.Completion.Status, logsFlushed, Volatile.Read(ref stopRequested) != 0, TimedOut, Failure.Length != 0).Verified;
-        return new(process.Started, drained, code, Failure, TimedOut, verified);
+        lock (lifetime) {
+            bool verified = task.Recipe.Kind == WorkflowVerificationKind.NativePrepare && process.Started &&
+                new WorkflowNativeExit(state.RootExited, state.ExitCode, SdkStarted, code, exchange.Status, controls.Status,
+                    messages.Reader.Completion.Status, logsFlushed, stopRequested != 0, TimedOut, Failure.Length != 0).Verified;
+            if (drained) {
+                executionDrained = true;
+                DisarmDeadline();
+            } else if (verified && !nativeDrain) {
+                nativeDrain = true;
+                ArmDeadline(WorkflowNativeTiming.DrainBudget);
+            }
+            return new(process.Started, drained, code, Failure, TimedOut, verified);
+        }
     }
     internal void CloseDrained()
     {
         Owner(); if (closed) return;
         var final = Observe();
         if (!final.ExecutionDrained) throw new IOException("workflow_process_not_drained");
-        process.CloseDrained(); pipe?.Dispose(); pins.Dispose(); writeGate.Dispose(); stopLoop.Dispose(); transportStop.Dispose(); terminal = final; closed = true;
+        process.CloseDrained(); pipe?.Dispose(); pins.Dispose(); transportStop.Dispose(); terminal = final; closed = true;
     }
     [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint processId);
 }

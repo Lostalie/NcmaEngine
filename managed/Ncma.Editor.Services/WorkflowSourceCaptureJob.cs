@@ -11,7 +11,7 @@ public sealed record WorkflowSourceCaptureView(Guid Id, Guid WorkflowId, bool Re
 internal sealed record WorkflowCreatedSource(Guid CaptureId, string SourceSha256, string ManifestSha256, string RecipeSha256, int Files);
 
 // Original capture creation owner, NOT executable approval. Owned BEFORE Begin.
-// Original Windows Job/peer checks and original capture pins; no kill or fallback.
+// Keep the original capture pins until both IPC and the private Job have drained.
 internal sealed class WorkflowSourceCaptureJob
 {
     internal static string[] RequiredHelpers() => [.. WorkflowCaptureBridge.RequiredHelpers(), "scripts/WorkflowSourceCaptureWorker.ps1"];
@@ -27,7 +27,7 @@ internal sealed class WorkflowSourceCaptureJob
     private readonly CancellationTokenSource timeout = new();
     private NamedPipeServerStream? pipe;
     private Task exchange = Task.CompletedTask;
-    private bool begun, ready, closing, closed;
+    private bool begun, ready, closing, closed, retryStop;
     private int? finalExit;
     private string failure = "", closeFailure = "";
     private WorkflowCreatedSource? result;
@@ -51,7 +51,7 @@ internal sealed class WorkflowSourceCaptureJob
             pipe = new(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, 4096, 4096);
             worker.Start(runner.Path, Path.Combine(root, "scripts", "WorkflowSourceCaptureWorker.ps1"), name, scratch, capture: true);
             // New bounded full-copy operation, not an increase to any old entry.
-            // Expiry disconnects IPC, never kills a still-copying process.
+            // A timed-out copy is incomplete. Terminate only its private Job.
             timeout.CancelAfter(TimeSpan.FromMinutes(2));
             var channel = pipe; exchange = Task.Run(() => Exchange(channel, timeout.Token));
         } catch (Exception error) when (error is not OutOfMemoryException) { Fail(error); throw; }
@@ -90,14 +90,12 @@ internal sealed class WorkflowSourceCaptureJob
                 token.ThrowIfCancellationRequested(); lock (gate) { result = created; ready = !closing; }
             }
             timeout.CancelAfter(Timeout.InfiniteTimeSpan);
-            await closeSignal.Task.ConfigureAwait(false);
-            await WorkflowCaptureBridge.WriteFrame(channel, new { kind = "close", nonce = Id.ToString("N") }, CancellationToken.None).ConfigureAwait(false);
-            using var closeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            using var ack = await WorkflowCaptureBridge.ReadFrame(channel, closeTimeout.Token).ConfigureAwait(false);
-            WorkflowCaptureBridge.Shape(ack.RootElement, "kind", "nonce");
-            if (ack.RootElement.GetProperty("kind").GetString() != "closing" || ack.RootElement.GetProperty("nonce").GetString() != Id.ToString("N")) throw new IOException("workflow_close_reply");
-        } catch (Exception error) when (error is not OutOfMemoryException) { Fail(error); }
-        finally { lock (gate) ready = false; channel.Dispose(); }
+            await closeSignal.Task.WaitAsync(token).ConfigureAwait(false);
+            await WorkflowCaptureBridge.CloseWorker(worker, channel, Id).ConfigureAwait(false);
+        } catch (Exception error) when (error is not OutOfMemoryException) {
+            Fail(error);
+            try { worker.TerminateTree(); } catch (IOException) { retryStop = true; }
+        } finally { lock (gate) ready = false; channel.Dispose(); }
     }
     internal static WorkflowCreatedSource ValidateFacts(string json, WorkflowSourceReview review)
     {
@@ -137,6 +135,7 @@ internal sealed class WorkflowSourceCaptureJob
         Owner(); if (closed) return true;
         try {
             RequestClose(); if (!exchange.IsCompleted) return false;
+            if (retryStop) { worker.TerminateTree(); retryStop = false; }
             var state = worker.Observe(); if (!state.RootExited || state.ActiveProcesses != 0) return false;
             finalExit = state.ExitCode; worker.CloseDrained();
             lock (gate) { foreach (var file in capturePins) file.Dispose(); capturePins.Clear(); }

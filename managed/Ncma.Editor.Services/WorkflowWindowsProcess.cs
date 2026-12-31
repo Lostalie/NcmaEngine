@@ -5,8 +5,8 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Ncma.Editor.Services;
 
-// Private hidden preparer, non-breakaway Job assigned at process creation.
-// No terminate/KILL_ON_JOB_CLOSE/process sweep/uncontained fallback.
+// Private, non-breakaway Job assigned at process creation. Workflow workers
+// also die with their owner. Other launchers (including Player) keep their policy.
 // https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute
 internal sealed class WorkflowWindowsProcess
 {
@@ -59,7 +59,7 @@ internal sealed class WorkflowWindowsProcess
     }
     internal void Start(string runner, string worker, string pipe, string scratch, bool capture = false)
         => StartCore(runner, Quote(runner) + " -NoLogo -NoProfile -NonInteractive -File " + Quote(worker) + " -PipeName " + Quote(pipe),
-            WorkerEnvironment(runner, scratch), scratch, capture);
+            WorkerEnvironment(runner, scratch), scratch, capture, killOnClose: true);
 
     internal void StartExport(Ncma.Export.GameSdkCommand command)
         => StartCore(command.Executable, command.Line, command.EnvironmentBlock, command.Work, false);
@@ -80,12 +80,21 @@ internal sealed class WorkflowWindowsProcess
     }
 
     private void StartCore(string runner, string commandLine, string environmentBlock, string scratch, bool capture,
-        bool playerWindow = false)
+        bool playerWindow = false, bool killOnClose = false)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10) || !System.Environment.Is64BitProcess) throw new PlatformNotSupportedException("workflow_windows64_required");
         if (attempted) throw new IOException("workflow_process_single_use"); attempted = true;
         job = CreateJobObjectW(0, null);
         if (job.IsInvalid) throw new IOException("workflow_job_create_failed");
+        // The unnamed Job handle is non-inheritable. Arm the last-handle
+        // fallback before CreateProcessW, including the handshake window.
+        if (killOnClose) {
+            const int JobObjectExtendedLimitInformation = 9;
+            const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000;
+            var limits = new ExtendedLimits { Basic = new() { LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE } };
+            if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, in limits, (uint)Marshal.SizeOf<ExtendedLimits>()))
+                throw new IOException("workflow_job_limit_failed", new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError()));
+        }
         // Atomic job assignment: unsupported/nested-job policy errors fail closed.
         int count = capture ? 2 : 1;
         nint bytes = 0; _ = InitializeProcThreadAttributeList(0, count, 0, ref bytes);
@@ -110,6 +119,16 @@ internal sealed class WorkflowWindowsProcess
             if (initialized) DeleteProcThreadAttributeList(attributes);
             Marshal.FreeHGlobal(handles); Marshal.FreeHGlobal(attributes);
         }
+    }
+    // The worker may have exited before its children. Keep the Job open
+    // for accounting even after termination. Never infer ownership from a PID.
+    internal void TerminateTree()
+    {
+        const uint ERROR_CANCELLED = 1223;
+        if (!Started) return;
+        if (job is null || job.IsClosed || job.IsInvalid) throw new IOException("workflow_job_handle_missing");
+        if (!TerminateJobObject(job, ERROR_CANCELLED))
+            throw new IOException("workflow_job_terminate_failed", new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError()));
     }
     internal (bool RootExited, uint ActiveProcesses, int? ExitCode) Observe()
     {
@@ -181,11 +200,30 @@ internal sealed class WorkflowWindowsProcess
     [StructLayout(LayoutKind.Sequential)] private struct StartupInfo { public int Size; public nint Reserved, Desktop, Title; public uint X, Y, XSize, YSize, XCount, YCount, Fill, Flags; public ushort ShowWindow, ReservedSize; public nint ReservedBytes, Input, Output, Error; }
     [StructLayout(LayoutKind.Sequential)] private struct StartupInfoEx { public StartupInfo Info; public nint Attributes; }
     [StructLayout(LayoutKind.Sequential)] private struct ProcessInfo { public nint Process, Thread; public uint ProcessId, ThreadId; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BasicLimits
+    {
+        public long ProcessTime, JobTime;
+        public uint LimitFlags;
+        public nuint MinimumWorkingSet, MaximumWorkingSet;
+        public uint ActiveProcessLimit;
+        public nuint Affinity;
+        public uint PriorityClass, SchedulingClass;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ExtendedLimits
+    {
+        public BasicLimits Basic;
+        public ulong ReadOperations, WriteOperations, OtherOperations, ReadBytes, WriteBytes, OtherBytes;
+        public nuint ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemory, PeakJobMemory;
+    }
     [StructLayout(LayoutKind.Sequential)] private struct Accounting { public long User, Kernel, PeriodUser, PeriodKernel; public uint PageFaults, TotalProcesses, ActiveProcesses, Terminated; }
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern SafeFileHandle CreateFileW(string path, uint access, uint share, nint security, uint creation, uint flags, nint template);
     [DllImport("kernel32.dll")] private static extern int CreatePseudoConsole(int size, SafePipeHandle input, SafeFileHandle output, uint flags, out SafeConsoleHandle terminal);
     [DllImport("kernel32.dll")] private static extern void ClosePseudoConsole(nint terminal);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern SafeKernelHandle CreateJobObjectW(nint security, string? name);
+    [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetInformationJobObject(SafeKernelHandle job, int kind, in ExtendedLimits limits, uint size);
+    [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool TerminateJobObject(SafeKernelHandle job, uint exitCode);
     [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool InitializeProcThreadAttributeList(nint list, int count, uint flags, ref nint bytes);
     [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool UpdateProcThreadAttribute(nint list, uint flags, nuint attribute, nint value, nuint bytes, nint previous, nint returned);
     [DllImport("kernel32.dll")] private static extern void DeleteProcThreadAttributeList(nint list);

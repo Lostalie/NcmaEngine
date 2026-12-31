@@ -41,7 +41,7 @@ public sealed class WorkflowLocalJobReview
                 warning = "Trusted installed SDK headers/libraries/support DLLs are NOT a hermetic byte snapshot. This prepares dependencies, not a host-test pass." },
             testAuthorized = original.Task.Recipe.Kind == WorkflowVerificationKind.Tests, installationAuthorized = false,
             hostStaging = original.Task.Recipe.Id == "workflow-host-v1" ? WorkflowHostStaging.Map(original.Task, original.Environment.WorkspaceRoot) : null,
-            warning = "Local trusted MSBuild only; NOT an OS sandbox. No implicit build/test/download/install. Raw logs remain local. Cancellation may wait for SDK natural exit; no forced termination. Explicit abandonment releases only the scheduling slot; old processes may continue and resources remain owned until drain." });
+            warning = "Local trusted MSBuild only; NOT an OS sandbox. No implicit build/test/download/install. Raw logs remain local. Cancellation and timeout terminate the workflow's Windows Job, including descendants. Logs may be incomplete. Abandonment requests termination again and frees the slot. Close resources only after confirmed drain." });
     }
 }
 

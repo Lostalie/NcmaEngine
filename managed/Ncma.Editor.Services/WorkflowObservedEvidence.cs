@@ -12,7 +12,7 @@ internal static class WorkflowObservedEvidence
             status.BuildStarted != actual.BuildStarted || status.ExitCode != actual.ExitCode || status.Phase is not (WorkflowBuildPhase.AwaitingClose or WorkflowBuildPhase.Retained))
             throw new IOException("workflow_evidence_execution_not_terminal");
         // Abandoning the scheduling slot permanently disqualifies success, even
-        // if the old process later reports exit=0 and drains naturally.
+        // if the worker had already reported exit=0 before termination.
         if (status.Abandoned) return WorkflowProcessOutcome.ObservationLost;
         return status.Outcome switch {
             WorkflowBuildOutcome.Cancelled => WorkflowProcessOutcome.Cancelled,

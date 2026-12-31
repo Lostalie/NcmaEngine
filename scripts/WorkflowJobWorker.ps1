@@ -1,5 +1,6 @@
 # Fixed private transport worker. Parent owns the Windows Job before this process
-# starts. All SDK descendants inherit it. No kill, shell, deployment or retry.
+# starts. All SDK descendants inherit it. The parent terminates the Job on
+# cancellation or timeout, even before this worker connects.
 [CmdletBinding()]
 param([Parameter(Mandatory=$true)][string]$PipeName)
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
@@ -61,17 +62,15 @@ public static class NcmaWorkflowJobTransport {
     send("{\"kind\":\"exit\",\"exitCode\":"+process.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture)+"}");
    });
    try {
-    // Single-byte control channel: 1 requests ordinary close, 2 acknowledges exit.
-    // SDK CLI may not support ordinary close. Report that fact, never force kill.
-    int control;
-    while((control=pipe.ReadByte())>=0) {
-     if(control==1) { if(!process.HasExited&&!process.CloseMainWindow())send("{\"kind\":\"stop-unsupported\"}"); }
-     else if(control==2) { if(!process.HasExited||!stdout.IsCompleted||!stderrTask.IsCompleted)throw new IOException("workflow_close_before_sdk_exit");break; }
-     else throw new IOException("workflow_job_control");
+    // Exit ACK only. Stopping the entire Job is independent of this pipe.
+    int control=pipe.ReadByte();
+    if(control>=0) {
+     if(control!=2)throw new IOException("workflow_job_control");
+     if(!process.HasExited||!stdout.IsCompleted||!stderrTask.IsCompleted)throw new IOException("workflow_close_before_sdk_exit");
     }
    } finally {
-    // Disconnect is NOT child exit. Keep this worker/Job owner until all borrowers
-    // exit naturally and both redirected streams drain, including failure paths.
+    // EOF is not evidence of child exit. The parent still owns the Job
+    // and its deadline if any of these drains stalls.
     lock(gate)broken=true;
     process.WaitForExit();Task.WaitAll(stdout,stderrTask,completion);
    }

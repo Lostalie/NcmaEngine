@@ -256,7 +256,7 @@ internal static class WorkflowBuildJobTests
             Check(WorkflowObservedEvidence.Outcome(lost.Task, lostStatus, lost.Observation) == WorkflowProcessOutcome.ObservationLost);
             Check(jobs.Close(lost.Task.Binding.JobId) && lost.Closes == 1);
         });
-        yield return ("Workflow abandoned descendant releases only scheduling slot and cannot steal next owner", () => {
+        yield return ("Workflow abandonment reasserts termination without losing drain ownership or stealing the next slot", () => {
             var jobs = new WorkflowBuildJobs(_ => true); var stuck = new Lease(); var next = new Lease(); var third = new Lease();
             Queue(jobs, stuck); Queue(jobs, next); Queue(jobs, third); Check(jobs.StartNext());
             // A root result with a living descendant/held stdout is still not drained.
@@ -267,11 +267,11 @@ internal static class WorkflowBuildJobTests
             var abandoned = jobs.Poll(stuck.Task.Binding.JobId);
             Check(abandoned.Phase == WorkflowBuildPhase.Abandoned && abandoned.Abandoned && abandoned.LeaseRetained &&
                 !abandoned.ExecutionDrained && abandoned.Outcome == WorkflowBuildOutcome.Cancelled && abandoned.ExitCode == 0);
-            Check(stuck.Stops == 1 && stuck.Closes == 0 && next.Starts == 0 && jobs.StartNext());
+            Check(stuck.Stops == 2 && stuck.Closes == 0 && next.Starts == 0 && jobs.StartNext());
             Reject(() => jobs.Close(stuck.Task.Binding.JobId), "workflow_job_not_drained");
             jobs.Cancel(stuck.Task.Binding.JobId);
             for (int i = 0; i < 5; i++) Check(jobs.Poll(stuck.Task.Binding.JobId).Phase == WorkflowBuildPhase.Abandoned);
-            Check(!jobs.StartNext() && next.Starts == 1 && third.Starts == 0 && stuck.Stops == 1);
+            Check(!jobs.StartNext() && next.Starts == 1 && third.Starts == 0 && stuck.Stops == 2);
             stuck.End(); var ended = jobs.Poll(stuck.Task.Binding.JobId);
             Check(ended.Abandoned && ended.ExecutionDrained && ended.Phase == WorkflowBuildPhase.AwaitingClose);
             Check(WorkflowObservedEvidence.Outcome(stuck.Task, ended, stuck.Observation) == WorkflowProcessOutcome.ObservationLost);
@@ -294,8 +294,8 @@ internal static class WorkflowBuildJobTests
                 var status = jobs.Poll(stuck.Task.Binding.JobId);
                 Check(status.Abandoned && status.Phase == WorkflowBuildPhase.Abandoned && status.Outcome == before.Outcome &&
                     status.FailureType == before.FailureType && status.StopFailureType == "UnauthorizedAccessException");
-                Check(stuck.Closes == 0 && stuck.Stops == 1 && !jobs.StartNext());
-                stuck.StopFails = false; jobs.RetryStop(stuck.Task.Binding.JobId); Check(stuck.Stops == 2);
+                Check(stuck.Closes == 0 && stuck.Stops == 2 && !jobs.StartNext());
+                stuck.StopFails = false; jobs.RetryStop(stuck.Task.Binding.JobId); Check(stuck.Stops == 3);
                 stuck.ObserveFails = false; stuck.End(); status = jobs.Poll(stuck.Task.Binding.JobId);
                 Check(status.ExecutionDrained && status.Abandoned && status.Outcome == before.Outcome);
                 Check(WorkflowObservedEvidence.Outcome(stuck.Task, status, stuck.Observation) == WorkflowProcessOutcome.ObservationLost);
@@ -317,7 +317,7 @@ internal static class WorkflowBuildJobTests
             System.Threading.Tasks.Task.Run(() => Reject(() => jobs.Abandon(lease.Task.Binding.JobId), "workflow_job_thread")).GetAwaiter().GetResult();
             for (int i = 0; i < 5; i++) Check(!jobs.Poll(lease.Task.Binding.JobId).Abandoned);
             Check(lease.Stops == 1 && lease.Closes == 0); jobs.Abandon(lease.Task.Binding.JobId);
-            jobs.Shutdown(); Check(jobs.Poll(lease.Task.Binding.JobId).Phase == WorkflowBuildPhase.Abandoned && lease.Stops == 1);
+            jobs.Shutdown(); Check(jobs.Poll(lease.Task.Binding.JobId).Phase == WorkflowBuildPhase.Abandoned && lease.Stops == 2);
             Reject(() => jobs.StartNext(), "workflow_job_closing");
             lease.End(); jobs.Poll(lease.Task.Binding.JobId); Check(jobs.Close(lease.Task.Binding.JobId));
             var neverStarted = new WorkflowBuildJobs(_ => true); var pending = new Lease(); neverStarted.Review(pending);

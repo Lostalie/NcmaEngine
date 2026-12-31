@@ -49,12 +49,14 @@ internal sealed class WorkflowBuildEnvironment
 }
 
 // Only a successfully completed native worker may leave its execution budget.
-// The fixed second budget never releases the Job, lease, or queue slot.
+// The second deadline terminates any remaining children. Actual drain is
+// still required before the lease can be closed.
 internal sealed record WorkflowNativeTiming
 {
     public int Version => 2;
     public double CompileSeconds { get; }
-    public int PostExitDrainSeconds => 960;
+    internal static readonly TimeSpan DrainBudget = TimeSpan.FromSeconds(960);
+    public int PostExitDrainSeconds => (int)DrainBudget.TotalSeconds;
     internal WorkflowNativeTiming(TimeSpan timeout)
     {
         if (timeout > TimeSpan.FromSeconds(600)) throw new EditRejectedException("workflow_native_compile_budget");
@@ -98,8 +100,8 @@ internal sealed class WorkflowBuildReview
 // Implementations are engine-owned, never supplied by models or deserialized.
 // RequireCurrent checks original physical C1 pins + exact helper/tool closure.
 // Start must be nonblocking, fixed-recipe and no-restore; it must retain ownership
-// even if it throws AFTER creating a child. Stop only signals the owned job; no
-// process sweep/force-kill. Observe never blocks and reports complete borrower
+// even if it throws AFTER creating a child. Stop terminates only the private
+// Job, never by PID or process name. Observe reports complete borrower
 // drain, NOT just root exit. Close must retain failed resources for explicit retry.
 // These are adapter obligations, not proof that the C2a data model implements IO.
 internal interface IWorkflowBuildLease
@@ -271,7 +273,7 @@ internal sealed class WorkflowBuildJobs
     {
         e.StopRequested = true;
         try { e.Lease.RequestStop(); }
-        catch (Exception error) when (error is not OutOfMemoryException) { if (e.StopFailureType.Length == 0) e.StopFailureType = Type(error); }
+        catch (Exception error) when (error is not OutOfMemoryException) { if (e.StopFailureType.Length == 0) e.StopFailureType = WorkflowObservedEvidence.Code(error); }
     }
     internal void Cancel(Guid id) { using var guard = Enter(); Stop(Find(id), WorkflowBuildOutcome.Cancelled); }
     internal void RetryStop(Guid id)
@@ -280,15 +282,15 @@ internal sealed class WorkflowBuildJobs
         if (e.Phase is not (WorkflowBuildPhase.Stopping or WorkflowBuildPhase.Abandoned) || e.Drained) throw Reject("workflow_job_stop_not_pending");
         SignalStop(e); // Explicit human/host retry only; first failure is retained.
     }
-    // Explicit trusted-owner escape from an uncooperative process tree. Only the
-    // scheduling slot is released: the lease, pins, output and drain checks stay
-    // owned. No kill, disposal, automatic retry or claim of execution completion.
+    // Explicit escape from a stuck stop. Reassert termination before handing
+    // off the slot. The old lease/pins cannot be closed on this signal alone.
     internal void Abandon(Guid id)
     {
         using var guard = Enter(); var e = Find(id);
         if (e.Abandoned) return;
         if (e.Phase != WorkflowBuildPhase.Stopping || e.Drained || !e.ExecutionMayBeActive)
             throw Reject("workflow_job_abandon_not_pending");
+        SignalStop(e);
         e.Abandoned = true; e.Ticket = null; e.Phase = WorkflowBuildPhase.Abandoned;
         if (ReferenceEquals(active, e)) active = null;
     }

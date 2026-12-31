@@ -25,7 +25,7 @@ internal static class WorkflowCaptureBridgeTests
         new(Guid.NewGuid(), 1, 1), Guid.NewGuid(), H, H, H, null, "editor-services-build-v1", "Debug", "default", "unverified-fixture-tool", H), [new("tool.exe", 1, H)], []);
     private static WorkflowBuildEnvironment EnvironmentFor(string root) => new(root, @"C:\fixture\dotnet.exe", @"C:\fixture\powershell.exe", H,
         WorkflowCaptureBridge.RequiredHelpers().Select(p => new WorkflowEvidenceFile(p, 1, H)), TimeSpan.FromSeconds(90));
-    private static Dictionary<string, object?> Facts(WorkflowVerificationTask task, WorkflowBuildEnvironment env)
+    internal static Dictionary<string, object?> Facts(WorkflowVerificationTask task, WorkflowBuildEnvironment env)
     {
         var b = task.Binding; string capture = Path.Combine(env.WorkspaceRoot, "out", "captured-build", b.CaptureId.ToString("N"));
         return new() { ["kind"]="ncma.workflow.capture-preparation.v1",["schemaVersion"]=1,["workspace"]=env.WorkspaceRoot,

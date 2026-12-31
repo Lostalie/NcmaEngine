@@ -35,6 +35,7 @@ if(args.Length==4 && args[0] is "--m13-package-review" or "--m13-trace-review")
 if(args.Length==1&&args[0]=="--m13-replay-child") return WindowsGameTests.ReplayChild();
 if(args.Length==3&&args[0]=="--m11-interrupt-child") return M11PrefabTests.Interrupt(args[1], args[2]);
 if(args.Length==2&&args[0]=="--ai-relocated-product-child") return AiRelocatedProductBootstrap.Run(args[1]);
+if(args.Length==2&&args[0]=="--workflow-job-owner-exit") return WorkflowJobProcessTests.OwnerExit(args[1]);
 if(args.Length==2&&args[0]=="--workflow-evidence") return WorkflowEvidenceHarness.Run(args[1]);
 if(args.Length==2&&args[0]=="--workflow-native-build") return WorkflowNativeDriver.Run(args[1]);
 if(args.Length==2&&args[0]=="--workflow-sdk-prepare-inputs") return WorkflowSdkInputPreparation.Run(args[1]);
@@ -82,6 +83,8 @@ if(args.Length>=3&&args[2]=="--workflow-source-capture-host-tests") {
     string installedGit=args[3].Replace('/',Path.DirectorySeparatorChar);
     return CaseHarness.Run("M8.6-D real original source capture creation",WorkflowSourceCaptureTests.HostCases(root,output,installedGit));
 }
+if(args.Length==4&&args[2]=="--workflow-job-process-tests")
+    return CaseHarness.Run("Workflow Windows process ownership",WorkflowJobProcessTests.Cases(root, args[3]));
 if(args.Length==3&&args[2]=="--workflow-job-lifecycle-tests")
     return CaseHarness.Run("M8.6-C2a synthetic lease lifecycle contracts",WorkflowBuildJobTests.Cases());
 if(args.Length==3&&args[2]=="--workflow-build-output-tests")

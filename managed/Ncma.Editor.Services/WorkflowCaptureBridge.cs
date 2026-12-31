@@ -28,7 +28,7 @@ internal sealed class WorkflowCaptureBridge
     private readonly CancellationTokenSource preparationTimeout = new();
     private NamedPipeServerStream? pipe;
     private Task exchange = Task.CompletedTask;
-    private bool begun, ready, closing, closed;
+    private bool begun, ready, closing, closed, retryStop;
     private int? finalExitCode;
     private string failure = "", facts = "";
     internal string TaskFingerprint => task.Fingerprint;
@@ -106,16 +106,25 @@ internal sealed class WorkflowCaptureBridge
                 lock (gate) { facts = received; ready = !closing; }
             }
             preparationTimeout.CancelAfter(Timeout.InfiniteTimeSpan);
-            await closeSignal.Task.ConfigureAwait(false);
-            await WriteFrame(channel, new { kind = "close", nonce = nonce.ToString("N") }, CancellationToken.None).ConfigureAwait(false);
-            using var closeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            using var acknowledgement = await ReadFrame(channel, closeTimeout.Token).ConfigureAwait(false);
-            Shape(acknowledgement.RootElement, "kind", "nonce");
-            if (acknowledgement.RootElement.GetProperty("kind").GetString() != "closing" || acknowledgement.RootElement.GetProperty("nonce").GetString() != nonce.ToString("N"))
-                throw new IOException("workflow_close_reply");
-            // Root/job drain, not this ACK, governs release.
-        } catch (Exception error) when (error is not OutOfMemoryException) { RecordFailure(error); }
-        finally { lock (gate) ready = false; channel.Dispose(); }
+            await closeSignal.Task.WaitAsync(token).ConfigureAwait(false);
+            await CloseWorker(worker, channel, nonce).ConfigureAwait(false);
+        } catch (Exception error) when (error is not OutOfMemoryException) {
+            RecordFailure(error);
+            try { worker.TerminateTree(); } catch (IOException) { retryStop = true; }
+        } finally { lock (gate) ready = false; channel.Dispose(); }
+    }
+    // A prepared worker releases its originals normally. Bound the entire
+    // closing handshake, including a blocked write or children left after ACK.
+    internal static async Task CloseWorker(WorkflowWindowsProcess worker, Stream channel, Guid nonce)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await WriteFrame(channel, new { kind = "close", nonce = nonce.ToString("N") }, timeout.Token).ConfigureAwait(false);
+        using var ack = await ReadFrame(channel, timeout.Token).ConfigureAwait(false);
+        Shape(ack.RootElement, "kind", "nonce");
+        if (ack.RootElement.GetProperty("kind").GetString() != "closing" || ack.RootElement.GetProperty("nonce").GetString() != nonce.ToString("N"))
+            throw new IOException("workflow_close_reply");
+        while (worker.Observe() is not { RootExited: true, ActiveProcesses: 0 })
+            await Task.Delay(25, timeout.Token).ConfigureAwait(false);
     }
     internal static int ValidateFacts(string json, WorkflowVerificationTask task, WorkflowBuildEnvironment environment)
     {
@@ -162,6 +171,7 @@ internal sealed class WorkflowCaptureBridge
         Owner(); if (closed) return true;
         RequestClose();
         if (!exchange.IsCompleted) return false;
+        if (retryStop) { worker.TerminateTree(); retryStop = false; }
         var observation = worker.Observe();
         if (!observation.RootExited || observation.ActiveProcesses != 0) return false;
         // Keep all parent-held duplicates and helper pins until FULL job drain.

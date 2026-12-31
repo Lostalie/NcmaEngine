@@ -56,7 +56,7 @@ internal sealed unsafe partial class EditorPresenter
             Add(GuiItemKind.Label, 63, label++, $"源码捕获 {capture.Id:D} · 计划 {capture.WorkflowId:D}\nReady {capture.Ready} · Closing {capture.Closing} · Closed {capture.Closed}\nWorker {capture.WorkerId} · 根进程退出 {capture.RootExited} · 活动进程 {capture.ActiveProcesses} · 持有句柄 {capture.RetainedHandles}\n捕获 {capture.CaptureId:N}\n源码 {capture.SourceSha256}\nManifest {capture.ManifestSha256}\n诊断 {capture.Failure} · 关闭诊断 {capture.CloseFailure}");
             Add(GuiItemKind.Button, 63, sourceRow++, "使用该捕获准备离线依赖（仍需独立审阅批准）", new("wjob_source_prepare", capture.Id),
                 enabled: capture.WorkflowId == _workflowSelected && capture.Ready && jobs.CanPrepareCreatedOffline(capture.Id));
-            Add(GuiItemKind.Button, 63, sourceRow++, "取消捕获（不强杀，不删除）", new("wjob_source_cancel", capture.Id), enabled: !capture.Closed && !capture.Closing);
+            Add(GuiItemKind.Button, 63, sourceRow++, "取消捕获并保留已有文件", new("wjob_source_cancel", capture.Id), enabled: !capture.Closed && !capture.Closing);
             Add(GuiItemKind.Button, 63, sourceRow++, "关闭 / 显式重试捕获释放", new("wjob_source_close", capture.Id), enabled: !capture.Closed);
         }
         ulong row = 1000;
@@ -67,12 +67,13 @@ internal sealed unsafe partial class EditorPresenter
         foreach (var job in views) {
             Add(GuiItemKind.Label, 62, label++, $"{job.JobId:D} | {job.Phase} / {job.Outcome}\n工作流 {job.WorkflowId:D} · 来源仍有效 {job.SourceCurrent}\n计划 SHA256 {job.PlanHash}\n已启动 {job.Started} · 已排空 {job.Drained} · 保留资源 {job.Retained} · 已放弃等待 {job.Abandoned}\n执行/准备诊断 {job.Diagnostic}\n停止请求诊断 {job.StopDiagnostic}\n释放资源诊断 {job.CloseDiagnostic}\n封存指纹 {job.ProductFingerprint}\n证据结论 {job.EvidenceConclusion}\n证据指纹 {job.EvidenceFingerprint}");
             Add(GuiItemKind.Button, 62, row++, "审阅此固定作业", new("wjob_review", job.JobId), enabled: job.SourceCurrent && job.Prepared && job.Phase == "Preparing" && job.Diagnostic.Length == 0);
-            Add(GuiItemKind.Button, 62, row++, "取消 / 请求停止", new("wjob_cancel", job.JobId), enabled: job.Retained);
-            Add(GuiItemKind.Button, 62, row++, "显式重试停止请求（不强杀）", new("wjob_stop_retry", job.JobId),
+            Add(GuiItemKind.Button, 62, row++, job.Phase is "Running" or "DrainingNativeChildren" ? "取消作业并终止进程树" : "取消作业", new("wjob_cancel", job.JobId),
+                enabled: job.Retained && !job.Drained && job.Phase is not ("Stopping" or "Abandoned"));
+            Add(GuiItemKind.Button, 62, row++, "重试停止作业", new("wjob_stop_retry", job.JobId),
                 enabled: job.Retained && (job.Phase is "Stopping" or "Abandoned" or "Preparing") && !job.Drained && job.StopDiagnostic.Length != 0);
             if (job.Phase is "Stopping" or "Abandoned")
-                Add(GuiItemKind.Label, 62, label++, "放弃仅释放活动槽位：旧进程可能继续运行和写入，资源及日志保留至自然排空，旧结果不算验证通过。");
-            Add(GuiItemKind.Button, 62, row++, "放弃等待并释放活动槽位（不强杀，保留资源）", new("wjob_abandon", job.JobId),
+                Add(GuiItemKind.Label, 62, label++, "放弃等待会再次请求终止并释放调度槽。确认进程树退出、日志处理结束后才能关闭资源。已放弃的作业不能通过验证。");
+            Add(GuiItemKind.Button, 62, row++, "放弃等待并释放调度槽", new("wjob_abandon", job.JobId),
                 enabled: job.Retained && !job.Drained && job.Phase == "Stopping");
             Add(GuiItemKind.Button, 62, row++, "封存还原结果（不是构建通过）", new("wjob_seal", job.JobId),
                 enabled: job.Recipe == "editor-services-restore-offline-v1" && job.Phase == "AwaitingClose" && job.Outcome == "ProcessExited" && job.EvidenceFingerprint.Length == 0 && job.Diagnostic.Length == 0);
@@ -103,7 +104,7 @@ internal sealed unsafe partial class EditorPresenter
             Add(GuiItemKind.Button, 62, 16, "下一页证据", new("wjob_evidence_next"), enabled: _jobEvidencePage + 1 < _jobEvidencePages.Length);
         }
         Add(GuiItemKind.Label, 62, label++, "取消/撤权/过期/来源冲突会停止待办作业；不隐式 Undo 已提交的领域命令，不回滚已发生的文件或构建 IO。失败修复需新来源/捕获与新审批，旧证据保留。");
-        Add(GuiItemKind.Label, 62, label++, "缺包明确失败；联网下载需另行审批。取消不强杀 SDK，排空前保持资源；卡住时可显式放弃等待以释放活动槽位。关闭面板不启动、不批准、不重试。");
+        Add(GuiItemKind.Label, 62, label++, "缺包时作业失败，联网下载需另行审批。取消或超时会终止本作业的进程树，日志可能不完整。排空后请关闭作业以释放文件锁。关闭面板不会启动、批准或重试作业。");
     }
     private bool ApplyWorkflowJob(ActionView action, double value, string text)
     {
