@@ -16,8 +16,17 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#if defined(__ANDROID__) && defined(NCMA_PORTABLE_VULKAN)
+struct ANativeWindow;
+#else
 struct GLFWwindow;
+#endif
 namespace Ncma::Portable {
+#if defined(__ANDROID__) && defined(NCMA_PORTABLE_VULKAN)
+using PresentationWindow = ::ANativeWindow;
+#else
+using PresentationWindow = ::GLFWwindow;
+#endif
 using u32=uint32_t;
 using u64=uint64_t;
 using Bytes=std::span<const uint8_t>;
@@ -87,7 +96,7 @@ struct State;
 class Device final {
     std::unique_ptr<State> state;
 public:
-    Device(GLFWwindow*,const NcmaRendererDescriptionV1&,NcmaRendererDeviceV1&,Messages&);
+    Device(PresentationWindow*,const NcmaRendererDescriptionV1&,NcmaRendererDeviceV1&,Messages&);
     ~Device();
     Device(const Device&)=delete;
     Device& operator=(const Device&)=delete;

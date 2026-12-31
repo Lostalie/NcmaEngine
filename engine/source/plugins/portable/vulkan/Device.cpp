@@ -7,8 +7,20 @@
 
 namespace Ncma::Portable {
 namespace {
-template<class T> T proc(VkInstance instance,const char* name) {
+template<class T> T lookup(VkInstance instance,const char* name) noexcept {
+#if defined(__cpp_lib_bit_cast)
     const auto result=std::bit_cast<T>(vkGetInstanceProcAddr(instance,name));
+#else
+    // NDK r23 libc++ has span but not bit_cast.
+    const auto address=vkGetInstanceProcAddr(instance,name);
+    T result{};
+    static_assert(sizeof(result)==sizeof(address));
+    std::memcpy(&result,&address,sizeof(result));
+#endif
+    return result;
+}
+template<class T> T proc(VkInstance instance,const char* name) {
+    const auto result=lookup<T>(instance,name);
     require(result!=nullptr,name);return result;
 }
 VKAPI_ATTR VkBool32 VKAPI_CALL message(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
@@ -105,7 +117,7 @@ void State::init(const NcmaRendererDescriptionV1& desc,NcmaRendererDeviceV1& id,
     const char* layer="VK_LAYER_KHRONOS_validation";
     const char* extensions[]{VK_KHR_SURFACE_EXTENSION_NAME,windowExtension(),VK_EXT_DEBUG_UTILS_EXTENSION_NAME,VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME};
     auto available=enumerate<VkExtensionProperties>([](u32* n,VkExtensionProperties* list){return vkEnumerateInstanceExtensionProperties(nullptr,n,list);});
-    require(extension(available,extensions[0])&&extension(available,extensions[1]),"Missing Win32 Vulkan surface extensions.");
+    require(extension(available,extensions[0])&&extension(available,extensions[1]),"Missing platform Vulkan surface extensions.");
     VkInstanceCreateInfo info{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
     info.pApplicationInfo=&app;info.enabledExtensionCount=2;info.ppEnabledExtensionNames=extensions;
     VkDebugUtilsMessengerCreateInfoEXT debug{VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
@@ -148,8 +160,14 @@ void State::init(const NcmaRendererDescriptionV1& desc,NcmaRendererDeviceV1& id,
     require(physical!=nullptr,problem(last));
     memory.limit=props.limits.maxMemoryAllocationCount;
     if(messenger)id.features|=NCMA_FEATURE_VALIDATION|NCMA_FEATURE_SYNC_VALIDATION;
+#ifdef VK_API_VERSION_MAJOR
     id.api_major=VK_API_VERSION_MAJOR(props.apiVersion);id.api_minor=VK_API_VERSION_MINOR(props.apiVersion);
-    id.api_patch=VK_API_VERSION_PATCH(props.apiVersion);id.vendor_id=props.vendorID;id.device_id=props.deviceID;
+    id.api_patch=VK_API_VERSION_PATCH(props.apiVersion);
+#else
+    id.api_major=VK_VERSION_MAJOR(props.apiVersion);id.api_minor=VK_VERSION_MINOR(props.apiVersion);
+    id.api_patch=VK_VERSION_PATCH(props.apiVersion);
+#endif
+    id.vendor_id=props.vendorID;id.device_id=props.deviceID;
     std::snprintf(id.adapter,sizeof(id.adapter),"%s",props.deviceName);
     std::snprintf(id.driver,sizeof(id.driver),"%u",props.driverVersion);
     float priority=1;
@@ -184,7 +202,7 @@ void State::init(const NcmaRendererDescriptionV1& desc,NcmaRendererDeviceV1& id,
     createPasses();
     require(recreate(),"Vulkan window has no drawable pixels.");
 }
-Device::Device(GLFWwindow* window,const NcmaRendererDescriptionV1& desc,NcmaRendererDeviceV1& id,Messages& messages):state(std::make_unique<State>()) {
+Device::Device(PresentationWindow* window,const NcmaRendererDescriptionV1& desc,NcmaRendererDeviceV1& id,Messages& messages):state(std::make_unique<State>()) {
     state->window=window;state->init(desc,id,messages);
 }
 Device::~Device()=default;
@@ -261,6 +279,18 @@ bool State::recreate() {
     require((caps.supportedUsageFlags&create.imageUsage)==create.imageUsage,"Missing transfer or color surface usage.");
     create.imageSharingMode=VK_SHARING_MODE_EXCLUSIVE;
     create.preTransform=caps.currentTransform;create.compositeAlpha=VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+#if defined(__ANDROID__)
+    // The final blit is in window coordinates, with no display pre-rotation applied.
+    // Let the compositor rotate the image into the physical display orientation.
+    require((caps.supportedTransforms&VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR)!=0,
+            "Android surface needs a pre-rotated renderer.");
+    create.preTransform=VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+    compositorRotates=caps.currentTransform!=create.preTransform;
+    // Some Android producers delegate composition to the native window.
+    if (!(caps.supportedCompositeAlpha & create.compositeAlpha) &&
+        (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR))
+        create.compositeAlpha=VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
+#endif
     require((caps.supportedCompositeAlpha&create.compositeAlpha)!=0,"Opaque surface required.");
     create.presentMode=vsync?VK_PRESENT_MODE_FIFO_KHR:has(VK_PRESENT_MODE_IMMEDIATE_KHR)?VK_PRESENT_MODE_IMMEDIATE_KHR:
         has(VK_PRESENT_MODE_MAILBOX_KHR)?VK_PRESENT_MODE_MAILBOX_KHR:VK_PRESENT_MODE_FIFO_KHR;
@@ -278,6 +308,17 @@ bool State::recreate() {
 void Device::resize(u32 width,u32 height) {
     if(width!=state->extent.width||height!=state->extent.height)state->rebuild=true;
 }
+void State::onSuboptimal() {
+#if defined(__ANDROID__)
+    // A compositor rotation can report SUBOPTIMAL on every successful present.
+    // The host also handles SurfaceChanged. OUT_OF_DATE still forces replacement.
+    if(compositorRotates) {
+        const auto size=surfacePixels(window);
+        if(size.width==extent.width && size.height==extent.height)return;
+    }
+#endif
+    rebuild=true;
+}
 bool Device::present(const ImageRef& color) {
     auto& s=*state;
     if(s.rebuild&&!s.recreate()){if(s.recording)s.submit();return false;}
@@ -294,7 +335,7 @@ bool Device::present(const ImageRef& color) {
             if(retry||!s.recreate()){if(s.recording)s.submit();return false;}
             continue;
         }
-        if(result==VK_SUBOPTIMAL_KHR)s.rebuild=true;else check(result,"vkAcquireNextImageKHR");
+        if(result==VK_SUBOPTIMAL_KHR)s.onSuboptimal();else check(result,"vkAcquireNextImageKHR");
         break;
     }
     VkCommandBuffer command=s.cmd();s.frame().retained.push_back(color);
@@ -321,7 +362,8 @@ bool Device::present(const ImageRef& color) {
     if(result==VK_SUCCESS && Ncma::FaultProbe::take(Ncma::FaultProbe::StalePresent))result=VK_ERROR_OUT_OF_DATE_KHR;
     if(result==VK_SUCCESS && Ncma::FaultProbe::take(Ncma::FaultProbe::Suboptimal))result=VK_SUBOPTIMAL_KHR;
 #endif
-    if(result==VK_ERROR_OUT_OF_DATE_KHR || result==VK_SUBOPTIMAL_KHR){s.rebuild=true;return result==VK_SUBOPTIMAL_KHR;}
+    if(result==VK_ERROR_OUT_OF_DATE_KHR){s.rebuild=true;return false;}
+    if(result==VK_SUBOPTIMAL_KHR){s.onSuboptimal();return true;}
     check(result,"vkQueuePresentKHR");return true;
 }
 void Device::wait(){
@@ -372,7 +414,10 @@ State::~State() {
         vkDestroyDevice(device,nullptr);
     }
     if(surface)vkDestroySurfaceKHR(instance,surface,nullptr);
-    if(messenger)std::bit_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(vkGetInstanceProcAddr(instance,"vkDestroyDebugUtilsMessengerEXT"))(instance,messenger,nullptr);
+    if(messenger) {
+        if(auto destroy=lookup<PFN_vkDestroyDebugUtilsMessengerEXT>(instance,"vkDestroyDebugUtilsMessengerEXT"))
+            destroy(instance,messenger,nullptr);
+    }
     if(instance)vkDestroyInstance(instance,nullptr);
 }
 }

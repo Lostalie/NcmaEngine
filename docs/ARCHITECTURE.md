@@ -328,11 +328,15 @@ M9 先生成只读导出计划，随后构建运行内容、生成独立 Player�
 
 ### M15 新平台交付规划
 
-**一个工程，多份目标配置。** 现有[项目读取器](../managed/Ncma.Export/AuthoringProject.cs)、[发布计划](../managed/Ncma.ProjectModel/ExportPlan.cs)和[成品索引](../managed/Ncma.Application.Runtime/GamePayload.cs)仍限定 Windows x64 / DX11。M15 计划保留游戏身份、C# 规则、关卡与进度语义，按目标分别选择运行环境、设备后端、资源格式和交付方式。每份计划绑定实际工具和依赖，缺少必需实现时在预检中报告引用来源。
+**一个工程，多份目标配置。** [Windows 发布计划](../managed/Ncma.ProjectModel/ExportPlan.cs)继续负责原有桌面配置。M15 的 [Android 导出器](../managed/Ncma.Editor.Services/AndroidExport.cs)从已保存的配置读取同一项目、关卡、脚本和资源，在独立目标配置中指定应用 ID、版本号和进度格式。只有内置中立 Flat2D 视图可转为 Android Canvas。导出器不加载 Android 运行时，也不执行游戏脚本。
+
+[编辑器构建任务](../managed/Ncma.Editor.Services/AndroidBuild.cs)从自身引擎目录读取本地工具配置，按已审阅的快照生成隔离输入，后台编译并核验成品。签名材料只留在开发机。Android 2D 宿主按系统帧回调推进固定步，只在可见内容改变或系统要求时重绘。
+
+[Android Vulkan 试验](M15_ANDROID_VULKAN.md)复用 M14 设备、资源、场景深度和 UI 通道。[SurfaceView 宿主](../platforms/Android/Vulkan/VulkanSurfaceView.cs)在窗口有效且应用处于前台时持有一个原生窗口引用。渲染线程独占设备，按系统帧回调消费最新时间。暂停、尺寸变化或销毁时先停止提交并释放设备，再归还窗口。相机和网格数据独立于窗口寿命。共享设备层负责交换链方向与重建。独立样例通过测试专用 ABI 提交静态网格和相机参数，2D 游戏的导出配置和程序集不变。
 
 - **构建时**按目标核对插件与模块、生成注册入口并准备内容。目标工具链负责生成对应安装包或小游戏工程。旧配置和旧清单继续按原规则读取。
 - **运行时**由目标宿主接收平台事件，管理图形表面、触控、声音和存储。C# 调度器在固定步边界处理操作，每个实例保留一个权威 World。宿主随目标交付，联网仍由开发层插件选择，批量计算内核按实际性能需求接入。
-- **验收时**对照同一项目的 Windows 成品和目标真机，分别记录 2D、3D、前后台恢复与跨版本读档。平台选择和验收范围见 [M15 实施草案](M15_IMPLEMENTATION_PLAN.md)。
+- **验收时**对照同一项目的 Windows 成品和目标真机，分别记录 2D、3D、前后台恢复与跨版本读档。参见 [M15 实施计划](M15_IMPLEMENTATION_PLAN.md)和 [Android 宿主与验收记录](M15_ANDROID.md)。
 
 ## 改动入口
 

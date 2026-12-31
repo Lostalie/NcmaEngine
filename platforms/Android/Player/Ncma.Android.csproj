@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-android34.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
+    <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
+    <ApplicationId>$(NcmaPackageId)</ApplicationId>
+    <ApplicationVersion>$(NcmaVersionCode)</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0.$(NcmaVersionCode)</ApplicationDisplayVersion>
+    <ApplicationTitle>$(NcmaLabel)</ApplicationTitle>
+    <AndroidPackageFormats>apk</AndroidPackageFormats>
+    <PublishTrimmed>false</PublishTrimmed>
+    <RunAOTCompilation>false</RunAOTCompilation>
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <DebugSymbols>false</DebugSymbols>
+    <DebugType>none</DebugType>
+    <AndroidUseAssemblyStore>false</AndroidUseAssemblyStore>
+    <EnableDefaultAndroidItems>false</EnableDefaultAndroidItems>
+    <AndroidManifest>AndroidManifest.xml</AndroidManifest>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../managed/Ncma.Mobile/Ncma.Mobile.csproj" />
+    <ProjectReference Include="../Game.Logic/Game.Logic.csproj" />
+    <Compile Include="$(NcmaStage)/GameLink.cs" Link="GameLink.cs" />
+    <AndroidAsset Include="$(NcmaStage)/Assets/*" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Target Name="RequireMobileReview" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(NcmaStage)/Assets/content.ncma') or !Exists('$(NcmaStage)/GameLink.cs')" Text="Stage a reviewed Android project first." />
+  </Target>
+</Project>

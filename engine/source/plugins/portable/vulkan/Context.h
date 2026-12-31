@@ -12,8 +12,8 @@ inline void require(bool ok,const char* message) {
     if(!ok)throw Failure(NCMA_UNSUPPORTED_FEATURE,message);
 }
 const char* windowExtension();
-VkSurfaceKHR createWindowSurface(GLFWwindow*,VkInstance);
-VkExtent2D surfacePixels(GLFWwindow*);
+VkSurfaceKHR createWindowSurface(PresentationWindow*,VkInstance);
+VkExtent2D surfacePixels(PresentationWindow*);
 
 // A memory block becomes reusable only when the last view and the last in-flight
 // command buffer have released it. No image, view, descriptor or handle is recycled.
@@ -84,8 +84,11 @@ struct State {
     VkDevice device{};
     VkQueue queue{};
     u32 family{},timestampBits{};
-    GLFWwindow* window{};
+    PresentationWindow* window{};
     bool vsync{},uiOnly{},rebuild{},recording{},lost{};
+#if defined(__ANDROID__)
+    bool compositorRotates{};
+#endif
     VkExtent2D extent{};
     VkSwapchainKHR swapchain{};
     std::vector<VkImage> images;
@@ -105,6 +108,7 @@ struct State {
     Frame& frame(){return frames[slot];}
     void init(const NcmaRendererDescriptionV1&,NcmaRendererDeviceV1&,Messages&);
     bool recreate();
+    void onSuboptimal();
     void destroySwapchain() noexcept;
     void createPasses();
     void recycle(Frame& f);

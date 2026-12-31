@@ -54,6 +54,7 @@ public sealed partial class GameExportWorkspace
     public void Discard()
     {
         RequireNoOperations();
+        mobile = null;
         install = null;
         preview = null;
         recovery = null;

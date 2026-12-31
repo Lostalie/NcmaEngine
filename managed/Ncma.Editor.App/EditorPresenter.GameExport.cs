@@ -18,6 +18,9 @@ internal sealed unsafe partial class EditorPresenter
     private int _exportProfile, _exportPage;
     private string[] _exportLines = [];
     private string _exportIssue = "";
+    private AndroidReview? _androidReview;
+    private AndroidBuildTools? _androidTools;
+    private string _androidTarget = "", _androidNotice = "";
 
     private void SelectProduct(int index)
     {
@@ -34,6 +37,9 @@ internal sealed unsafe partial class EditorPresenter
         if (_authoring != null && _export != null && !_export.IsSelectionCurrent) _export = null;
         _export?.Discard();
         _exportPage = 0;
+        _androidReview = null;
+        _androidTools = null;
+        _androidNotice = "";
         _exportLines = [];
     }
 
@@ -57,7 +63,11 @@ internal sealed unsafe partial class EditorPresenter
             return true;
         }
         if (GameBusy) return true;
-        if (action.Kind != "extensions_export_open" && (!_exportOpen || !ReferenceEquals(action.Operation, _exportOptions)))
+        if (action.Kind is "extensions_export_android_stage" or "extensions_export_android_build")
+        {
+            if (!_exportOpen || _androidReview == null || !ReferenceEquals(action.Operation,_androidReview)) return true;
+        }
+        else if (action.Kind != "extensions_export_open" && (!_exportOpen || !ReferenceEquals(action.Operation, _exportOptions)))
             return true;
         if (_page?.Play is not null && action.Kind != "extensions_export_close") return true;
         try
@@ -121,6 +131,48 @@ internal sealed unsafe partial class EditorPresenter
                     var scenes = _export!.Profiles[_exportProfile].Scenes.Value;
                     _exportOptions = options! with { StartupScene = scenes[action.Index] };
                     break;
+                case "extensions_export_android_target":
+                    ClearExport();
+                    if (text.Length>512 || text.Any(char.IsControl)) throw new ArgumentException("android_target_path");
+                    _androidTarget=text;
+                    break;
+                case "extensions_export_android":
+                    ClearExport();
+                    if (_authoring != null) RequireSaved();
+                    var selected = _export!.Profiles[_exportProfile];
+                    var target = _androidTarget.Length==0 ? AndroidTarget.Default(_export.ProjectId,selected) :
+                        AndroidTarget.Read(_androidTarget);
+                    if (target.Profile!=selected.ProfileId) throw new InvalidDataException("请先选择目标配置对应的发布配置。");
+                    _androidReview=_export.ReviewAndroid(target,options!.OutputDirectory);
+                    try { _androidTools=AndroidBuildTools.Discover(); }
+                    catch (Exception e) when (e is not OutOfMemoryException)
+                    {
+                        _androidNotice="仅可导出构建输入。"+BoundMessage(e.Message,300);
+                    }
+                    break;
+                case "extensions_export_android_stage":
+                case "extensions_export_android_build":
+                    if (_authoring != null) RequireSaved();
+                    var reviewed=_androidReview!;
+                    if (_androidTarget.Length!=0 && AndroidTarget.Read(_androidTarget)!=reviewed.Target)
+                        throw new InvalidOperationException("目标配置已变化，请重新预检。");
+                    if (action.Kind=="extensions_export_android_build")
+                    {
+                        if (_androidTools==null) throw new InvalidOperationException("请重新核对 Android 工具链。");
+                        var stop=new CancellationTokenSource();
+                        try { _buildingAndroid=_export!.BuildAndroid(reviewed,reviewed.Hash,_androidTools,stop.Token); }
+                        catch { stop.Dispose(); throw; }
+                        _gameCancel=stop;
+                        _androidReview=null;
+                        _androidTools=null;
+                        _androidNotice="";
+                        break;
+                    }
+                    _export!.StageAndroid(reviewed,reviewed.Hash);
+                    ClearExport();
+                    _androidNotice="已生成构建输入。用 Build-Android.ps1 核对以下摘要后生成测试 APK。";
+                    _androidNotice+="  " + reviewed.Hash;
+                    break;
                 case "extensions_export_preview":
                     ClearExport();
                     if (_authoring != null) RequireSaved();
@@ -132,7 +184,7 @@ internal sealed unsafe partial class EditorPresenter
             }
         }
         catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or InvalidDataException
-            or System.Text.Json.JsonException or InvalidOperationException or NotSupportedException)
+            or System.Text.Json.JsonException or InvalidOperationException or NotSupportedException or PluginConflict)
         {
             ClearExport();
             _exportIssue = BoundMessage(e.Message, 480);
@@ -200,7 +252,7 @@ internal sealed unsafe partial class EditorPresenter
         void Button(ulong key, string name, string intent, bool enabled = true, int index = 0, Visual visual = Visual.Default) =>
             AddStyled(GuiItemKind.Button, 88, key, name, Act(intent, index), enabled: enabled, visual: visual);
 
-        BeginProjectDialog(432, "构建设置", "Windows x64   /   编辑器预览 DX11", width, height);
+        BeginProjectDialog(432, "构建设置", "Windows x64   /   Android 2D   /   编辑器预览 DX11", width, height);
         PollGameExport();
         if (GameBusy)
         {
@@ -254,7 +306,28 @@ internal sealed unsafe partial class EditorPresenter
         Add(GuiItemKind.Text, 88, 8, "游戏名称（留空沿用配置）", Act("brand"), options.DisplayName ?? "");
         Add(GuiItemKind.Text, 88, 9, "游戏输出目录（绝对路径）", Act("output"), options.OutputDirectory);
         Button(10, "只读预检", "preview", options.OutputDirectory.Length != 0, visual: Visual.Primary);
-        Line(); Button(11, "放弃预检", "clear", _export.Plan is not null);
+        Line(); Button(11, "放弃预检", "clear", _export.Plan is not null || _androidReview != null);
+        Note(ref label, "Android 2D  ·  使用已保存的发布配置和上方输出目录，忽略 Windows 临时选项。");
+        Add(GuiItemKind.Text, 88, 44, "Android .ncexport 路径（留空按项目生成版本 1）", Act("android_target"), _androidTarget);
+        Button(45, "Android 只读预检", "android", options.OutputDirectory.Length != 0);
+        if (_androidReview is { } mobile)
+        {
+            Note(ref label, $"{mobile.Target.ApplicationId}   v{mobile.Target.Version}   ·   Android Canvas   ·   ARM64 / x64");
+            Note(ref label, $"入口 {mobile.Entry}   ·   {mobile.Scenes} 关卡   ·   {mobile.Scripts} 脚本   ·   {mobile.Items} 界面元素");
+            Note(ref label, $"存档 {mobile.Slot} 格式 {mobile.Target.ProgressFormat}   ·   内容 {mobile.ContentBytes:N0} 字节（不含运行时）");
+            foreach (var resource in mobile.Resources) Note(ref label, resource);
+            Note(ref label, mobile.Hash);
+            if (_androidTools!=null)
+            {
+                Note(ref label, _androidTools.Description);
+                Note(ref label, "仅构建可信工程。使用本地测试签名，输出 APK 和构建记录，不安装到设备。");
+                AddStyled(GuiItemKind.Button, 88, 47, "确认并生成测试 APK", new("extensions_export_android_build",Operation:mobile),
+                    enabled:true,visual:Visual.Primary);
+                Line();
+            }
+            Add(GuiItemKind.Button, 88, 46, "仅导出构建输入", new("extensions_export_android_stage",Operation:mobile));
+        }
+        if (_androidNotice.Length!=0) Note(ref label, _androidNotice);
         Add(GuiItemKind.Button, 88, 33,
             _solverPackaging == SolverPackaging.Shared ? "物理打包  ·  共享库" : "物理打包  ·  只含已选求解器",
             new("extensions_export_release_solver", Operation: options));

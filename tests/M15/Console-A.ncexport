@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "platform": "Android",
+  "renderer": "AndroidCanvas",
+  "profile": "release",
+  "applicationId": "org.ncma.m15.relay",
+  "versionCode": 1,
+  "progressFormat": 1
+}

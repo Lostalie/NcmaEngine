@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Ncma.Mobile/Ncma.Mobile.csproj" />
+    <ProjectReference Include="../Ncma.Editor.Services/Ncma.Editor.Services.csproj" />
+    <Compile Include="../../tests/M12/Console.cs" Link="Session.cs" />
+  </ItemGroup>
+</Project>

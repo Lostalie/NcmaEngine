@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Ncma.Diagnostics.Shared/TraceFormat.cs" Link="Diagnostics/TraceFormat.cs" />
+    <Compile Include="../Ncma.Mobile.Shared/FlatContent.cs" Link="Mobile/FlatContent.cs" />
     <EmbeddedResource Include="Plugins/GameNetwork/Network.ncplugin" LogicalName="Ncma.Game.Network.ncplugin" />
     <Compile Include="../Ncma.Assets.Authoring/Storage/WindowsAssetFile.cs" Link="Storage/WindowsAssetFile.cs" />
     <ProjectReference Include="../Ncma.ProjectModel/Ncma.ProjectModel.csproj" />

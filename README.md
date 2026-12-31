@@ -2,6 +2,8 @@
 
 NcmaEngine 是面向动作游戏和交互内容制作的 C# 引擎。编辑器负责制作场景、资产、动画和 UI，开发用 Player 负责独立运行项目。Windows x64 编辑器使用 DX11。M14 开发版支持为独立 Player 选择 DX11、Vulkan 或桌面 OpenGL。
 
+[M15 Android 2D 开发版](docs/M15_ANDROID.md)支持从编辑器直接生成测试 APK，沿用同一份 v2 项目和 C# 玩法。《灯塔控制台》已在 Android 15 模拟器跑通触控、保存和覆盖升级续玩。ARM64 真机仍待验证。
+
 | 想做什么 | 建议从这里开始 |
 | --- | --- |
 | 第一次打开编辑器 | [灯塔岛练习](docs/EDITOR_WORKSPACE_UX.md#灯塔岛练习) · [工作区操作](docs/EDITOR_WORKSPACE_UX.md) · [菜单栏功能清单与快捷键](docs/EDITOR_MENUS.md) |

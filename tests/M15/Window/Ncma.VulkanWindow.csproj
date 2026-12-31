@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-android34.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <SupportedOSPlatformVersion>31</SupportedOSPlatformVersion>
+    <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
+    <ApplicationId>org.ncma.m15.window</ApplicationId>
+    <ApplicationTitle>Ncma Lighthouse</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <AndroidPackageFormats>apk</AndroidPackageFormats>
+    <PublishTrimmed>false</PublishTrimmed>
+    <RunAOTCompilation>false</RunAOTCompilation>
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <DebugSymbols>false</DebugSymbols>
+    <DebugType>none</DebugType>
+    <EnableDefaultAndroidItems>false</EnableDefaultAndroidItems>
+    <AndroidManifest>../../../platforms/Android/Player/AndroidManifest.xml</AndroidManifest>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../platforms/Android/Vulkan/VulkanSurfaceView.cs" Link="VulkanSurfaceView.cs" />
+    <AndroidNativeLibrary Include="$(WindowLibs)/arm64-v8a/libncmawindow.so" Abi="arm64-v8a" />
+    <AndroidNativeLibrary Include="$(WindowLibs)/x86_64/libncmawindow.so" Abi="x86_64" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Ncma.Gameplay/Ncma.Gameplay.csproj" />
+    <InternalsVisibleTo Include="Ncma.Android" />
+    <InternalsVisibleTo Include="Ncma.Mobile.Tests" />
+    <Compile Include="../Ncma.Mobile.Shared/FlatContent.cs" Link="FlatContent.cs" />
+  </ItemGroup>
+</Project>
