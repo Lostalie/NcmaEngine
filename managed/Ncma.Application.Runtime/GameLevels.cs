@@ -16,8 +16,8 @@ public sealed partial record GameContent
 
     private void ValidateLevels()
     {
-        if (Schema == 1 && Levels is null) return;
-        if (Schema != 2 || Levels == null || Levels.Length != Scenes.Length)
+        if (Schema is 1 or 3 && Levels is null) return;
+        if (Schema is not (2 or 4) || Levels == null || Levels.Length != Scenes.Length)
             throw new InvalidDataException("game_level_count");
         var keys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var row in Levels)

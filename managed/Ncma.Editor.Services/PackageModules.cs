@@ -60,8 +60,8 @@ public sealed partial class PackageReview
             }
             else if (rendering)
             {
-                string message = $"{id} → {RuntimeRenderPlan.SharedUnit} → {file} · " +
-                    (enabled ? "视图已选" : "DX11 共用文件，未选视图仍在库内");
+                string message = $"{id} → {units.Values.FirstOrDefault(u => u is RuntimeRenderPlan.SharedUnit or "ncma.render.vulkan" or "ncma.render.opengl") ?? RuntimeRenderPlan.SharedUnit} → {file} · " +
+                    (enabled ? "视图已选" : "当前后端共用文件，未选视图仍在库内");
                 Reason(file, message);
                 why.Add(message);
             }

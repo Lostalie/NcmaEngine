@@ -39,6 +39,15 @@ public sealed class GamePayload
         Size = index.Files.Sum(f => f.Size) + bytes.Length;
     }
 
+    // An explicitly isolated acceptance run may use only a pre-existing, project-specific
+    // child of its private temporary directory. Normal startup never consults TEMP for saves.
+    public static string IsolatedProbeDirectory(string scratch, Guid projectId)
+    {
+        if (projectId == Guid.Empty) throw new InvalidDataException("game_probe_identity");
+        return DirectoryPath(Path.Combine(DirectoryPath(Path.TrimEndingDirectorySeparator(scratch)),
+            "NcmaProbe-" + projectId.ToString("N")));
+    }
+
     public static void RequireSegment(string name)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Length > 255 || name.Trim() != name ||

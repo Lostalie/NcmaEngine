@@ -11,7 +11,7 @@ typedef enum NcmaRenderOperation {
     NCMA_RENDER_SHADOW = 1, NCMA_RENDER_GEOMETRY = 2, NCMA_RENDER_TONEMAP = 3, NCMA_RENDER_CLEAR = 4
 } NcmaRenderOperation;
 typedef struct NcmaRendererDescriptionV1 {
-    uint32_t struct_size, backend, validation, vsync; /* backend 1=DX11; 2=Vulkan rejected */
+    uint32_t struct_size, backend, validation, vsync; /* NcmaDeviceBackendV1, see query25 */
     uint64_t platform_module, window;
     uint32_t width, height, reserved[2];
 } NcmaRendererDescriptionV1;

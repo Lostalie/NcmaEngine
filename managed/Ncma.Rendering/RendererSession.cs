@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Ncma.Interop;
 using Ncma.Platform;
+using Ncma.Runtime;
 namespace Ncma.Rendering;
 [StructLayout(LayoutKind.Sequential)]
 internal struct RendererDescription { public uint Size, Backend, Validation, Vsync; public ulong Platform, Window; public uint Width, Height, Reserved, Reserved2; }
@@ -31,6 +32,12 @@ public struct RendererStats { public uint Size, State, Width, Height; public ulo
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal unsafe delegate uint ReadStats(ulong module, ulong renderer, RendererStats* stats, PluginError* error);
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal unsafe delegate uint CaptureRenderer(ulong module, ulong renderer, byte* bytes, uint capacity, uint* required, PluginError* error);
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal unsafe delegate uint ConfigureReference(ulong module,ulong renderer,ulong resources,ReferenceSettings* settings,PluginError* error);
+
+public sealed class RendererInUseException : InvalidOperationException
+{
+    internal RendererInUseException() : base("Render resource leases/preparation remain.") { }
+}
+
 public sealed unsafe partial class RendererSession : IDisposable
 {
     private readonly PluginLease _lease;
@@ -60,6 +67,11 @@ public sealed unsafe partial class RendererSession : IDisposable
         _lease = module.AcquireLease();
         try {
             _platformLease = window.Module.AcquireLease();
+            var identity=QueryDevice(module);
+            if(backend!=identity.Backend)
+                throw new PluginException(module.Id,"create_renderer",PluginResult.UnsupportedFeature,$"Requested backend {backend}, module implements {identity.Backend}.");
+            if((backend==3)!=(window.Context!=GraphicsContext.None))
+                throw new PluginException(module.Id,"create_renderer",PluginResult.UnsupportedFeature,"Window context and requested graphics API differ.");
             var create = module.ReadFunction<CreateRenderer>(56);
             if (pureUi) { var ui = QueryUiApi(module); create = Marshal.GetDelegateForFunctionPointer<CreateRenderer>(ui.Create); }
             if(module.AbiMinor>=1)_configureReference=module.ReadFunction<ConfigureReference>(136);
@@ -84,8 +96,17 @@ public sealed unsafe partial class RendererSession : IDisposable
                 }catch{ }
                 throw;
             }
-            // The native create contract rejects an unavailable requested layer.
-            Dx11DebugLayerEnabled = desc.Validation != 0;
+            try
+            {
+                if(identity.Read!=0)Device=ReadIdentity(module,identity,handle,pureUi,validation);
+                Dx11DebugLayerEnabled=Backend==GraphicsBackend.Direct3D11 && (Device?.Supports(DeviceFeatures.Validation) ?? validation);
+                if(Device!=null)Capabilities=new(Device.MaxDimension,64,32,Backend==GraphicsBackend.Direct3D11,Backend==GraphicsBackend.Direct3D11,Backend:Backend);
+            }
+            catch
+            {
+                PluginModule.Check(module.Id,"release_mismatched_device",_destroy(module.Context,handle,&error),error);
+                throw;
+            }
             _handle = handle;
         } catch { _platformLease?.Dispose(); _lease.Dispose(); throw; }
     }
@@ -148,7 +169,7 @@ public sealed unsafe partial class RendererSession : IDisposable
     public void Dispose()
     {
         if (_handle == 0) return; Verify();
-        if (_toneOperation || _groups.Count != 0 || _gpuMeshes.Count != 0 || _resources.Count != 0 || _scenePipelines.Count != 0 || _environmentResources.Count != 0) throw new InvalidOperationException("Render resource leases/preparation remain.");
+        if (_toneOperation || _groups.Count != 0 || _gpuMeshes.Count != 0 || _resources.Count != 0 || _scenePipelines.Count != 0 || _environmentResources.Count != 0) throw new RendererInUseException();
         PluginError error = default; PluginModule.Check(Module.Id, "destroy_renderer", _destroy(Module.Context, _handle, &error), error);
         _handle = 0; _platformLease?.Dispose(); _lease.Dispose();
     }

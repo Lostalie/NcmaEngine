@@ -32,7 +32,7 @@ public sealed class RenderPreview
         return target with
         {
             Presentation = binding,
-            Units = target.Units.Add(new(RuntimeRenderPlan.SharedUnit, null)),
+            Units = target.Units.Add(new(binding.Graph.Rendering.BuildUnit, null)),
             Extensions = [.. target.Extensions, binding.Registration]
         };
     }
@@ -77,6 +77,8 @@ public sealed class RenderPreview
             var profile = graph.Resolution.Profile;
             if (graph.Rendering.View == RuntimeView.None || scenes.Count != profile.Scenes.Value.Length)
                 throw new PluginConflict("render_input_set", [profile.ProfileId]);
+            if (renderer.Backend != graph.Rendering.Backend)
+                throw new PluginConflict("render_backend_mismatch", [profile.ProfileId, graph.Rendering.BuildUnit]);
             if ((renderer.UiStats.PureUi != 0) != (graph.Rendering.View == RuntimeView.Flat2D))
                 throw new PluginConflict("render_device_mode", [profile.ProfileId]);
             inputs = new(scenes, StringComparer.Ordinal);

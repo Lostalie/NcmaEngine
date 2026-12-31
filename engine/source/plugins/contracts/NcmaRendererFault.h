@@ -7,7 +7,7 @@
    handle=0 reads the most recent attempted device-startup failure (cleared on next
    admitted startup); nonzero requires the exact live renderer. Copy before unload.
    flags: has_failure=1, native_code_available=2, device_reason_available=4.
-   backend1 native codes are signed HRESULT bits; absent values MUST remain zero.
+   Native codes: 1=signed HRESULT, 2=VkResult, 3=GLenum. Absent values MUST remain zero.
    No synthesized HRESULT for timeouts, host exceptions or explicit abandonment.
    frame identifies CPU-side execution admission or last submitted frame at detection,
    NOT the causal GPU instruction or a resolved GPU timing sample's origin. */

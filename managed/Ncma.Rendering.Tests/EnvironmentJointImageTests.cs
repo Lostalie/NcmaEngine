@@ -13,15 +13,25 @@ using Ncma.Scene.Rendering;
 internal static unsafe partial class Program
 {
     private static int EnvironmentJointImages(string root,string output,RendererSession renderer,RenderResourceCache cache,RegisteredSkinShader skin,
-        GpuEnvironmentResource environment,EnvironmentLightingConfiguration config,ref ulong frame,JointImageObserver? observer=null)
+        GpuEnvironmentResource environment,EnvironmentLightingConfiguration config,ref ulong frame,JointImageObserver? observer=null,EnvironmentShaderPreparation? offline=null)
     {
         int cases=0;void Pass(bool value,string message){Check(value,"M7.3-B3 joint "+message);cases++;}
         var build=Directory.GetParent(root)!.Parent!.FullName;
         var repository=new DirectoryInfo(Path.GetFullPath(root));while(!Directory.Exists(Path.Combine(repository.FullName,"tests/assets/fbx")))repository=repository.Parent??throw new InvalidOperationException("Repository fixtures missing.");
         string importPath=Path.Combine(build,"NcmaImportKernel.dll"),posePath=Path.Combine(build,"NcmaAnimationKernel.dll");
+        if (offline != null)
+        {
+            importPath = Path.Combine(root, "tools", "import-worker", "NcmaImportKernel.dll");
+            posePath = Path.Combine(root, "plugins", "NcmaAnimationKernel.dll");
+        }
         using var kernel=new PoseKernel(posePath,Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(posePath))));
-        var sc=DefaultEnvironmentSceneShaders.CopyCatalog(renderer,true);var compiled=RegisteredEnvironmentSceneShaders.Prepare(renderer,sc,DefaultEnvironmentSceneShaders.Select(sc,true),()=>true);
-        var runtime=EnvironmentShaderPreparation.Prepare(renderer,compiled.CookPackage(skin),()=>true);
+        EnvironmentShaderPreparation FromSource()
+        {
+            var sc=DefaultEnvironmentSceneShaders.CopyCatalog(renderer,true);
+            var compiled=RegisteredEnvironmentSceneShaders.Prepare(renderer,sc,DefaultEnvironmentSceneShaders.Select(sc,true),()=>true);
+            return EnvironmentShaderPreparation.Prepare(renderer,compiled.CookPackage(skin),()=>true);
+        }
+        var runtime=offline ?? FromSource();
         using var scene=new ScenePipelineSession(renderer,new Scene3DPipeline(ambient:0,shadowResolution:256),256,256,environmentShaders:runtime.Scene);
         using var target=renderer.CreateViewTarget(256,256);
         var baseId=Guid.NewGuid();var texture=TextureData.Prepare(1,1,TextureSemantic.Color,[128,180,220,255]);

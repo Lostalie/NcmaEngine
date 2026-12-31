@@ -129,7 +129,7 @@ internal sealed class GameCooker
                 Collect(file);
                 var key = new
                 {
-                    version = 2, project, tools.SolverKey, ExportPlan.Recipe, plan.Profile.Rid, plan.Profile.Renderer, plan.Profile.Quality.Value,
+                    version = 2, project, tools.SolverKey, Recipe = plan.TargetRecipe, plan.Profile.Rid, plan.Profile.Renderer, plan.Profile.Quality.Value,
                     asset.Hash, record.Settings, tool, kernel = model ? tools.Model!.KernelHash : null,
                     dependencies = reachable.Select(d => new { file = d, hash = CookGraph.Hash(inputs[d]) }).ToArray(),
                     toolInputs = model ? tools.Model!.Dependencies?.Select(t => t.Hash).Order(StringComparer.Ordinal).ToArray() : null
@@ -208,7 +208,7 @@ internal sealed class GameCooker
             // Dynamic roots without one are always encoded afresh.
             var bytes = expected == null ? Encode() : cache.Get(item.File, new
             {
-                kind = "ui-v2", project, tools.SolverKey, generation, item.Id, item.Hash, targetHash = expected.Hash, ExportPlan.Recipe,
+                kind = "ui-v2", project, tools.SolverKey, generation, item.Id, item.Hash, targetHash = expected.Hash, Recipe = plan.TargetRecipe,
                 plan.Profile.Rid, plan.Profile.Renderer, quality = plan.Profile.Quality.Value,
                 fonts = fonts.Select(f => new { f.Id, data = CookGraph.Hash(f.Bytes),
                     notice = CookGraph.Hash(Encoding.UTF8.GetBytes(f.License)), f.Redistributable }).ToArray(),

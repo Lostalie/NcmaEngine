@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>NcmaEngine · M14 运行成本</title>
+<style>
+*{box-sizing:border-box}
+:root{--fg:#172827;--sub:#516764;--rule:#d9e2df;--green:#086756;--warn:#93351e;--warm:#a35e09}
+body{margin:0;background:#f4f6f4;color:var(--fg);font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+main{width:min(1240px,94%);margin:0 auto 40px}
+header,.row,.brand,.pair,nav{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header,.row,nav{justify-content:space-between}
+header{padding:22px 0 18px;border-bottom:1px solid #c9d2d0}
+.brand{font-size:16px;font-weight:700}
+.logo{width:24px;height:24px;background:linear-gradient(130deg,var(--green) 45%,transparent 45% 55%,#DB8B21 55%)}
+h1{font-size:clamp(25px,2.2vw,34px);line-height:1.3;letter-spacing:-.5px;margin:23px 0 6px}
+h2{font-size:20px;line-height:1.45;margin:0}
+p{margin:6px 0 11px}
+.sub,small,code{color:var(--sub)}
+nav{margin:18px 0 15px}
+button,select{border:1px solid #afbfbb;background:#fff;color:inherit;border-radius:6px;padding:6px 14px;min-height:38px;font:inherit;font-size:14px;cursor:pointer}
+button:hover,select:hover{border-color:var(--green)}
+button[aria-pressed=true]{background:var(--green);color:white;border-color:var(--green)}
+:focus-visible{outline:3px solid #c77814;outline-offset:3px}
+section,details{background:#fff;border:1px solid var(--rule);border-radius:10px;margin:12px 0;padding:18px 21px}
+summary{cursor:pointer;font-weight:650}
+details[open] summary{margin-bottom:12px}
+.note{color:var(--sub);font-size:14px;margin-bottom:0;max-width:88em}
+code{display:block;white-space:pre-wrap;font:13px/1.8 Consolas,monospace;overflow-wrap:anywhere}
+.scroll{overflow:auto;margin:10px 0 0}
+table{border-spacing:0;width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{padding:9px 14px;border-bottom:1px solid #e1e8e6;text-align:right}
+th{font-weight:600}
+thead th{color:var(--sub);font-weight:500;font-size:13px;background:#f1f5f3}
+tr>*:first-child{padding-left:10px;text-align:left;position:sticky;left:0;background:#fff}
+thead tr th:first-child{background:#f1f5f3}
+tbody tr:hover>*{background:#f5faf8}
+.pass{color:var(--green)}
+.bad{color:var(--warn);background:#fff2e9;font-weight:650}
+.short{color:var(--warm)}
+#chart{display:block;width:100%;height:248px;overflow:visible;touch-action:pan-y}
+#legend{display:flex;gap:22px;flex-wrap:wrap;font-size:14px;font-weight:600}
+#legend span{border-left:14px solid;padding-left:7px}
+#cursor{font-variant-numeric:tabular-nums;font-size:14px;min-height:24px;padding-top:6px}
+#clock{width:100%;accent-color:var(--green);margin:0}
+#runs{max-height:550px}
+#runs th{position:sticky;top:0;z-index:2}
+#runs tbody th{top:auto;z-index:1}
+#runs thead th:first-child{z-index:3}
+@media(max-width:780px){section,details{padding:14px 12px}button,select{padding:6px 9px}nav{gap:12px}.pair{gap:6px}th,td{padding:8px 10px}#legend{gap:10px}}
+@media print{body{background:white}section{break-inside:avoid}#chart{height:190px}button[aria-pressed=false],input{display:none}.scroll{overflow:visible}th,td{padding:5px;font-size:11px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><span class="logo"></span>NcmaEngine <span class="sub">／ M14</span></div><div class="sub" id="build"></div></header>
+<h1>三个图形后端的运行成本</h1>
+<p class="sub" id="intro"></p>
+<p id="overall"></p>
+<nav aria-label="选择回放">
+<div class="pair" id="games" role="group" aria-label="样例"><button value="Guard" aria-pressed="true">路灯守卫</button><button value="Console" aria-pressed="false">灯塔控制台</button></div>
+<div class="pair" id="phases" role="group" aria-label="回放段"><button value="retry" aria-pressed="true">重试段</button><button value="continue" aria-pressed="false">续玩段</button></div>
+<div class="pair" id="apis" role="group" aria-label="对照后端"><span>DX11 对照</span><button value="vulkan" aria-pressed="true">Vulkan</button><button value="opengl" aria-pressed="false">OpenGL</button></div>
+</nav>
+<section aria-labelledby="budgetTitle">
+<div class="row"><h2 id="budgetTitle">回放预算</h2><span id="selection" class="sub" aria-live="polite"></span></div>
+<div id="budget" class="scroll"></div>
+<p id="explain" class="note"></p>
+</section>
+<section aria-labelledby="costTitle">
+<h2 id="costTitle">开启采集对回调间隔 P95 的影响</h2>
+<div id="cost" class="scroll"></div>
+<p class="note" id="verdict"></p>
+</section>
+<details>
+<summary>逐进程测量值</summary>
+<div class="row"><p class="note">同一时段按 DX11、目标、目标、DX11 的顺序启动。每个重试段与续玩段独立启动，二者共享该轮进度。</p>
+<label>显示 <select id="filter"><option value="profile">开采集</option><option value="plain">关采集</option><option value="validation">另测验证层</option></select></label></div>
+<div class="scroll" id="runs"></div>
+<p class="note">间隔是就绪回调的进程内时间差，包含切换、暂停和写盘。游玩分位数只取有效循环，含不足 30 帧的实测。GPU 帧级区间只计有效样本。空缺显示为横线。验证层用另起的进程测量，未计入正常模式。</p>
+<p class="note">右侧的候选起点为轨迹循环号。每个区间从该循环的回调到下一次回调，切换耗时对应起点所在循环。多个候选按相同顺序列出，单凭当前记录无法区分。关闭采集的进程没有逐帧定位，超过直方图量程时也不推测位置。</p>
+</details>
+<section id="long" aria-labelledby="longTitle" hidden>
+<div class="row"><h2 id="longTitle">关卡长稳</h2>
+<label>采样曲线 <select id="metric"><option value="2">进程私有内存 · MiB</option><option value="3">工作集 · MiB</option><option value="4">句柄数</option><option value="5">引擎逻辑资源 · MiB</option><option value="1">区间呈现帧率 · FPS</option></select></label>
+</div>
+<p class="sub">隐藏窗口实际呈现。每个后端独立运行，时间从关卡开始计。上方样例选择对本图生效。</p>
+<div id="legend"></div>
+<svg id="chart" role="img" aria-label="三个后端随时间变化的采样曲线"></svg>
+<input type="range" id="clock" min="0" max="3600" step="5" value="3600" aria-label="选择长稳采样时刻">
+<div id="cursor"></div>
+<div class="pair" id="low" role="group" aria-label="定位各后端帧率最低的完整采样区间"></div>
+<div id="endurance" class="scroll"></div>
+<p class="note">曲线使用实际采样时间。拖动滑块查看最接近所选时刻的记录。区间帧率用相邻两次记录的呈现数差除以秒数差。按钮定位时长至少 5 秒的最低帧率区间，显示该段终点并保留全部记录。进程 CPU 按所有线程累计时间除以有效呈现帧数计算。内存和句柄按采样点统计，峰值可能落在两次采样之间。此处未包含前台人工试玩。</p>
+</section>
+<details><summary>取样方法与来源</summary>
+<p>Windows x64，960 × 540，DPI 1，High，固定模拟步 1/60 秒，限制 60 FPS，关闭垂直同步。受控宿主加载已导出的内容。开关采集按关、开、开、关交替。每个新后端有独立的 DX11 对照组，组间不混算。</p>
+<p>本页按 M13 预算标注，实际测量值保留到报告文件中。短段不作达标判定。采集开销不从原值扣除，硬件、驱动和人工体验需另行验收。详见同目录的 summary.json、runs.json 与 runs.csv。</p>
+<code id="source"></code>
+</details>
+<noscript>请在本机启用 JavaScript 以查看对照。</noscript>
+</main>
+<script type="application/json" id="data">@@M14_METRICS@@</script>
+<script>
+'use strict'
+const el = id => document.getElementById(id)
+const data = JSON.parse(el('data').textContent)
+const names = {dx11:'DX11',vulkan:'Vulkan',opengl:'OpenGL'}
+const colors = {dx11:'#086756',vulkan:'#b05111',opengl:'#4950ae'}
+const games = {Guard:'路灯守卫',Console:'灯塔控制台'}
+const phases = {retry:'重试',continue:'续玩'}
+const fmt = (x,n=2) => Number.isFinite(x) ? x.toFixed(n) : '—'
+const mib = x => fmt(x / 1048576,1)
+const current = id => el(id).querySelector('[aria-pressed=true]').value
+const verdict = flag => flag === null ? '样本不足' : flag ? '达标' : '超预算'
+const mark = (value,flag) => [value,flag === null ? 'short' : flag ? 'pass' : 'bad']
+const increment = n => (n>0?'+':'')+fmt(n)
+const pct = (n,base) => base ? fmt(n*100/base,1)+'%' : '—'
+el('build').textContent = data.configuration+' · '+data.runtime+' · '+data.groups+' 组'
+el('intro').textContent = '两份样例共 '+data.runs.length+' 个独立进程段。选择回放和对照后端，查看同批测量值。耗时单位为毫秒。'
+const active=data.budgets.filter(r=>r.gameplayOk!==null)
+el('overall').textContent='稳定游玩有 '+active.filter(r=>r.gameplayOk).length+' / '+active.length+
+    ' 组达标，另有 '+(data.budgets.length-active.length)+' 组样本不足。采集开销有 '+
+    data.overhead.filter(r=>r.ok===false).length+' / '+data.overhead.length+' 项超预算。'
+el('source').textContent = '构建清单 SHA-256  '+data.deployment+'\n报告 SHA-256  '+data.source
+function table(id,headers,rows,label) {
+    const t = document.createElement('table')
+    t.setAttribute('aria-label',label)
+    function row(section,items,head) {
+        const tr = document.createElement('tr')
+        items.forEach((item,i)=>{
+            const c = document.createElement(head||i===0?'th':'td')
+            if(head||i===0) c.scope=head?'col':'row'
+            if(Array.isArray(item)) [c.textContent,c.className]=item
+            else c.textContent=item
+            tr.append(c)
+        })
+        section.append(tr)
+    }
+    row(t.createTHead(),headers,true)
+    const body=t.createTBody()
+    rows.forEach(r=>row(body,r,false))
+    el(id).replaceChildren(t)
+}
+function chosen(x) {
+    return x.sample === current('games') && x.phase === current('phases') && x.comparison === current('apis')
+}
+function measurements() {
+    const filter=el('filter').value
+    const selected=data.runs.filter(r=>filter==='validation' ?
+        r.sample===current('games') && r.phase===current('phases') && r.validation &&
+        (r.key==='dx11'||r.key===current('apis')) :
+        chosen(r) && r.profile===(filter==='profile'))
+    table('runs',['组 / 序号','后端','采集','间隔数','间隔 P95','游玩帧','游玩 P50','游玩 P95','游玩 P99','慢帧数','连续慢帧','GPU 有效 / 应有','GPU P95','分配 MiB','间隔 P95 候选起点','对应切换时长'],
+        selected.map(r=>[
+            r.group ? r.group+' / '+r.trial : '验证层', names[r.key],r.profile?'开':'关',
+            r.cadenceSamples,fmt(r.cadenceP95Ms,1),r.gameplayCount??'—',fmt(r.gameplayP50),
+            r.gameplayCount>=30?mark(fmt(r.gameplayP95),r.gameplayP95<=40):fmt(r.gameplayP95),
+            fmt(r.gameplayP99),r.gameplayExceeded??'—',r.gameplayLongestStreak??'—',
+            r.profile?r.gpuFrameValid+' / '+r.gpuFrameExpected:'—',fmt(r.gpuFrameP95,3),mib(r.Allocated),
+            r.cadenceP95Starts||'—', r.cadenceP95TransitionMs||'—'
+        ]),'各进程的间隔、游玩与 GPU 样本')
+}
+function render() {
+    const sample=current('games')
+    el('selection').textContent=games[sample]+' · '+phases[current('phases')]+' · DX11 / '+names[current('apis')]
+    const budgets=data.budgets.filter(chosen)
+    table('budget',['后端','启动最大','关停最大','切换最大','GPU 有效率','最短游玩帧数','游玩超限 / 可判轮次','游玩预算'],
+        budgets.map(b=>[names[b.key],mark(fmt(b.startupMaxMs),b.startupOk),
+            mark(fmt(b.shutdownMaxMs),b.shutdownOk), mark(fmt(b.transitionMaxMs),b.transitionOk),
+            mark(pct(b.valid,b.expected),b.gpuOk),b.shortestGameplay,
+            b.overBudgetRuns+' / '+b.sufficientRuns,mark(verdict(b.gameplayOk),b.gameplayOk)]),'回放预算与样本量')
+    el('explain').textContent='每侧各 '+budgets[0].traces+' 轮有轨迹的回放。启动、关停、切换上限依次为 10、3、2 秒。启动与关停至少 6 轮，切换至少 10 次。GPU 应有样本至少 30 个，有效率下限为 20%。每轮至少 30 个有效游玩循环才判断 P95 是否超过 40 ms 或连续慢帧是否超过 3 帧。'
+    const costs=data.overhead.filter(chosen).sort((a,b)=>a.group-b.group)
+    table('cost',['组','后端','间隔数（关 / 开）','关闭时最差 P95','开启时最差 P95','增量','允许增量','判定'],
+        costs.map(c=>[c.group,names[c.key],c.plain.samples+' / '+c.profile.samples,
+            fmt(c.plain.worstP95,1),fmt(c.profile.worstP95,1),increment(c.delta),fmt(c.limit),
+            mark(verdict(c.ok),c.ok)]),'同组开关采集成本')
+    const high=costs.filter(c=>c.ok===false).length, missing=costs.filter(c=>c.ok===null).length
+    el('verdict').textContent='当前 '+costs.length+' 项中有 '+high+' 项超预算，'+missing+' 项样本不足。每侧至少 30 个间隔，允许增加 2 ms 或关闭采集时最差 P95 的 10%，取较大者。超限时保留原值，采集保持按需开启。'
+    measurements()
+    const set=data.longRuns[sample]
+    el('long').hidden=!set
+    if(!set) return
+    const low=el('low')
+    low.replaceChildren()
+    const caption=document.createElement('span')
+    caption.textContent='定位最低区间'
+    low.append(caption)
+    for(const k of Object.keys(names)){
+        const series=set[k].series
+        let min=null
+        for(let j=1;j<series.length;j++){
+            const a=series[j-1], b=series[j], dt=b[0]-a[0]
+            if(dt<5) continue
+            const fps=(b[1]-a[1])/dt
+            if(!min||fps<min.fps) min={fps,start:a[0],end:b[0]}
+        }
+        if(!min) continue
+        const button=document.createElement('button')
+        button.textContent=names[k]+'  '+fmt(min.fps)+' FPS'
+        button.title=fmt(min.start)+' ～ '+fmt(min.end)+' s'
+        button.addEventListener('click',()=>{
+            el('metric').value='1'
+            el('clock').value=String(Math.round(min.end/5)*5)
+            draw()
+        })
+        low.append(button)
+    }
+    table('endurance',['后端','有效秒数','呈现 / 模拟步','平均 FPS','进程 CPU ms / 帧','采样点数','私有峰值 MiB','工作集峰值 MiB','句柄峰值','逻辑峰值 MiB'],
+        Object.keys(names).map(k=>{
+            const s=set[k]
+            return [names[k],fmt(s.seconds),s.frames+' / '+s.segmentTicks,fmt(s.fps),fmt(1000*s.cpuSeconds/s.frames,3),s.reads,
+                    mib(s.peak.PrivateMemorySize64),mib(s.peak.WorkingSet64),s.peak.HandleCount,mib(s.logicalPeak)]
+        }),'一小时关卡长稳')
+    draw()
+}
+function draw() {
+    const set=data.longRuns[current('games')]
+    if(!set) return
+    const idx=Number(el('metric').value), target=Number(el('clock').value)
+    const chart=el('chart'), w=Math.max(260,chart.clientWidth), h=chart.clientHeight||248
+    const pad=48,right=w-12,top=14,base=h-31
+    chart.setAttribute('viewBox','0 0 '+w+' '+h)
+    chart.replaceChildren()
+    const svg=(tag,attrs,content='')=>{
+        const shape=document.createElementNS('http://www.w3.org/2000/svg',tag)
+        for(const [k,v] of Object.entries(attrs)) shape.setAttribute(k,v)
+        shape.textContent=content
+        chart.append(shape)
+    }
+    const lines=Object.keys(names).map(k=>{
+        const series=set[k].series
+        const values=series.map((p,i)=>{
+            if(idx===1) return [p[0],i?(p[1]-series[i-1][1])/(p[0]-series[i-1][0]):null]
+            return [p[0],idx===4?p[4]:p[idx]/1048576]
+        }).filter(p=>Number.isFinite(p[1]))
+        return {k,values}
+    })
+    const all=lines.flatMap(s=>s.values.map(p=>p[1]))
+    const upper=Math.max(...all,0.01),lower=Math.min(...all)
+    const gap=Math.max(upper-lower,upper*.04)
+    const y0=Math.max(0,lower-gap*.1),y1=upper+gap*.1
+    const x=t=>pad+Math.min(t/3600,1)*(right-pad), y=n=>base-(n-y0)*(base-top)/(y1-y0)
+    for(let i=0;i<=4;i++){
+        const tick=y0+(y1-y0)*i/4
+        svg('line',{x1:pad,x2:right,y1:y(tick),y2:y(tick),stroke:'#d9e2df'})
+        svg('text',{x:pad-7,y:y(tick)+4,'text-anchor':'end','font-size':12,fill:'#516764'},
+            fmt(tick,idx===4?0:tick>=100?1:2))
+        const label=15*i
+        svg('text',{x:x(60*label),y:base+21,'text-anchor':i===4?'end':i===0?'start':'middle',
+            'font-size':12,fill:'#516764'},label+' 分')
+    }
+    svg('line',{x1:x(target),x2:x(target),y1:top,y2:base,stroke:'#546763','stroke-dasharray':'4 3'})
+    const readings=[]
+    for(const {k,values} of lines){
+        const points=values.map(([t,v])=>x(t).toFixed(2)+','+y(v).toFixed(2)).join(' ')
+        svg('polyline',{points,fill:'none',stroke:colors[k],'stroke-width':1.8,'stroke-linejoin':'round'})
+        const [t,v]=values.reduce((a,b)=>Math.abs(a[0]-target)<=Math.abs(b[0]-target)?a:b)
+        svg('circle',{cx:x(t),cy:y(v),r:4,fill:colors[k],stroke:'#fff','stroke-width':1.4})
+        readings.push(names[k]+'  '+fmt(v,idx===4?0:2)+' （'+fmt(t,1)+' s）')
+    }
+    el('cursor').textContent=readings.join('　／　')
+    el('clock').setAttribute('aria-valuetext',el('cursor').textContent)
+}
+for(const [k,api] of Object.entries(names)){
+    const span=document.createElement('span')
+    span.textContent=api
+    span.style.borderColor=colors[k]
+    el('legend').append(span)
+}
+for(const id of ['games','phases','apis']){
+    const buttons=el(id).querySelectorAll('button')
+    for(const button of buttons) button.addEventListener('click',()=>{
+        buttons.forEach(b=>b.setAttribute('aria-pressed',String(b===button)))
+        render()
+    })
+}
+el('filter').addEventListener('change',measurements)
+el('clock').addEventListener('input',draw)
+el('metric').addEventListener('change',draw)
+el('chart').addEventListener('pointerdown',event=>{
+    const rect=el('chart').getBoundingClientRect()
+    el('clock').value=String(Math.round((event.clientX-rect.left-48)/(rect.width-60)*720)*5)
+    draw()
+})
+window.addEventListener('resize',draw)
+render()
+</script>
+</body>
+</html>

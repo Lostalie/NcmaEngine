@@ -3,7 +3,7 @@ namespace Ncma.Rendering;
 public enum RenderFormat { Rgba8, Rgba16Float, Depth32 }
 public enum RenderRole { Shadow, Hdr, Depth, Output, ResourceOutput, SceneShadow, SceneHdr, SceneDepth, SceneOutput }
 public enum RenderOperation : uint { Shadow = 1, Geometry, ToneMap, Clear, ResourceGeometry, SceneShadow, SceneGeometry, SceneTone }
-public readonly record struct RenderCapabilities(uint MaxDimension, int MaxPasses, int MaxResources, bool ReferencePbr, bool Arrays, bool ResourcePbr = false, bool ScenePbr = false)
+public readonly record struct RenderCapabilities(uint MaxDimension, int MaxPasses, int MaxResources, bool ReferencePbr, bool Arrays, bool ResourcePbr = false, bool ScenePbr = false, Ncma.Runtime.GraphicsBackend Backend = Ncma.Runtime.GraphicsBackend.Direct3D11)
 {
     public static RenderCapabilities ReferenceDx11 => new(4096, 64, 32, true, true);
     public static RenderCapabilities ResourceDx11 => new(4096, 64, 32, false, false, true);

@@ -98,7 +98,7 @@ public sealed class ScenePipelineSession : IDisposable
         Owner = renderer ?? throw new ArgumentNullException(nameof(renderer)); ArgumentNullException.ThrowIfNull(pipeline);
         Owner.VerifyShaderPreparation();_preparing=true;
         try {
-        Plan = pipeline.Build(width, height).Compile(RenderCapabilities.SceneDx11);VerifyPreparedCandidate();
+        Plan = pipeline.Build(width, height).Compile(Owner.SceneCapabilities);VerifyPreparedCandidate();
         if (!Plan.RequiresSceneService || Plan.Width!=width || Plan.Height!=height) throw new ArgumentException("Scene graph with exact requested dimensions required.");
         if((tone is not null?1:0)+(shaders is not null?1:0)+(environmentShaders is not null?1:0)>1)throw new ArgumentException("Choose one exact shader contract.");
         _geometryPixelHash = shaders?.GeometryPixelHash ?? environmentShaders?.GeometryPixelHash;
@@ -127,7 +127,7 @@ public sealed class ScenePipelineSession : IDisposable
     {
         BeginPreparation();try {
         ArgumentNullException.ThrowIfNull(pipeline);
-        var candidate=pipeline.Build(Plan.Width,Plan.Height).Compile(RenderCapabilities.SceneDx11);
+        var candidate=pipeline.Build(Plan.Width,Plan.Height).Compile(Owner.SceneCapabilities);
         VerifyPreparedCandidate();Owner.VerifyShaderPreparation();
         VerifyRequiredPixel(candidate,_geometryPixelHash);
         if(!candidate.RequiresSceneService || candidate.Width!=Plan.Width || candidate.Height!=Plan.Height || (candidate.Resources.SingleOrDefault(r=>r.Role==RenderRole.SceneShadow)?.Width??0)!=(Plan.Resources.SingleOrDefault(r=>r.Role==RenderRole.SceneShadow)?.Width??0))

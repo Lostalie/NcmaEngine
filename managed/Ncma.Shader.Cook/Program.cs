@@ -5,7 +5,9 @@ using Ncma.Rendering;
 
 // Trusted build-time tool only; never published inside a Player or exposed through MCP.
 try {
-    if (args.Length != 3 || args[2] is not ("editor" or "player" or "ui")) throw new ArgumentException("plugins fresh-output-root editor|player|ui");
+    bool portable=args.Length==6 && args[2] is "Vulkan" or "OpenGL";
+    if (!portable && (args.Length != 3 || args[2] is not ("editor" or "player" or "ui")))
+        throw new ArgumentException("plugins fresh-output-root [editor|player|ui] or [Vulkan|OpenGL] sdk-bin cache dx11-root");
     string destination=Path.GetFullPath(args[1]);
     if (Directory.Exists(destination) || File.Exists(destination)) throw new ArgumentException("Cook destination must be fresh.");
     for (var p=new DirectoryInfo(destination);p is not null;p=p.Parent)
@@ -15,6 +17,11 @@ try {
         new("renderer",ModuleKind.Renderer,"NcmaRenderer.dll","NcmaRenderer.dll",1,2,["platform"])]);
     using var window=new PlatformWindow(loader.Modules.Single(m=>m.Kind==ModuleKind.Platform),"Shader package cook",64,64,false);
     using var renderer=new RendererSession(loader.Modules.Single(m=>m.Kind==ModuleKind.Renderer),window,64,64,pureUi:args[2]=="ui");
+    if(portable)
+    {
+        new PortableCook(Ncma.Runtime.GraphicsBackends.Parse(args[2]),args[3],args[4]).Write(renderer,args[5],destination);
+        return;
+    }
     var packages=new List<RuntimeShaderPackage>();
     // Formal Player HUDs need the same checked UI shader closure as Editor/standalone UI.
     packages.Add(renderer.DefaultRuntimeShaders.Prepare(ShaderProfile.Flat2D,false,false,()=>true).Package);

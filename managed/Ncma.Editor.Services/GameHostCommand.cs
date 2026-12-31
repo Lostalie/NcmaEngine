@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Ncma.Application;
+using Ncma.Runtime;
 using Ncma.Editor.Services;
 
 namespace Ncma.Export;
@@ -19,28 +20,31 @@ internal sealed class GameHostCommand
     internal string Executable { get; }
     internal string WorkingDirectory { get; }
     internal string EnvironmentBlock { get; }
-    private GameHostCommand(string directory, ExportReceipt receipt, bool preview)
+    private GameHostCommand(string directory, ExportReceipt receipt, bool preview, string? scratch)
     {
         Executable = Path.Combine(directory, ExportTransaction.Executable);
         WorkingDirectory = receipt.Folder;
         EnvironmentBlock = WorkflowWindowsProcess.WorkerEnvironment(Path.Combine(PluginOfflinePack.InstalledRoot, "dotnet.exe"),
-            Path.Combine(receipt.Folder, "work", "local"), preview);
+            scratch ?? Path.Combine(receipt.Folder, "work", "local"), preview, gameProbe: true, isolated: scratch != null);
     }
 
     internal static string LevelApproval(ExportReceipt receipt) =>
         WorkflowEvidenceRules.Digest(new { scope = "staged-isolated-level-preview-v1", receipt.Identity });
 
-    internal static ExportLaunch PlayLevels(GamePreviewReview review, CancellationToken token)
+    internal static ExportLaunch PlayLevels(GamePreviewReview review, CancellationToken token, string? scratch)
     {
         if (review.Candidate.Step != ExportStep.Staged || review.Approval != LevelApproval(review.Candidate))
             throw new InvalidOperationException("export_level_approval");
-        return Launch(review.Candidate.Staging,review.Candidate,token,true);
+        return Launch(review.Candidate.Staging,review.Candidate,token,true,scratch);
     }
 
     internal static ExportLaunch Probe(string folder, ExportReceipt receipt, CancellationToken token)
-        => Launch(folder,receipt,token,false);
+        => Probe(folder,receipt,token,null);
 
-    private static ExportLaunch Launch(string folder, ExportReceipt receipt, CancellationToken token, bool preview)
+    internal static ExportLaunch Probe(string folder, ExportReceipt receipt, CancellationToken token, string? scratch)
+        => Launch(folder,receipt,token,false,scratch);
+
+    private static ExportLaunch Launch(string folder, ExportReceipt receipt, CancellationToken token, bool preview, string? scratch)
     {
         token.ThrowIfCancellationRequested();
         var expectedFolder = receipt.Step switch
@@ -70,9 +74,9 @@ internal sealed class GameHostCommand
         }
         if (pins.ObservedIdentity(folder) != receipt.Artifact.DirectoryIdentity)
             throw new IOException("export_directory_changed");
-        if (preview && manifest.Levels == null) throw new InvalidOperationException("export_level_catalog_required");
-        var command = new GameHostCommand(folder, receipt, preview);
-        string logs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        var command = new GameHostCommand(folder, receipt, preview, scratch);
+        string logs = Path.Combine(scratch == null ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) :
+            GamePayload.IsolatedProbeDirectory(scratch, receipt.Target.Project),
             "NcmaGames", preview ? "Previews" : "", receipt.Target.Project.ToString("N"), manifest.Identity.DataSlot, "Logs");
         var clock = Stopwatch.StartNew();
         var job = new WorkflowWindowsProcess();
@@ -81,13 +85,15 @@ internal sealed class GameHostCommand
         int? exit = null;
         Process? player = null;
         int id = 0;
+        long created = 0;
+        ExportGraphics observedGraphics = new(manifest.Backend.ToString(), null, null, null, null, null, null);
         try
         {
             token.ThrowIfCancellationRequested();
             job.StartVerifiedPlayer(command);
             id = checked((int)job.ProcessId);
             player = Process.GetProcessById(id);
-            long created = player.StartTime.ToFileTimeUtc();
+            created = player.StartTime.ToFileTimeUtc();
             string signal = Path.Combine(logs, $"ready-{id}-{created}.json");
             while (true)
             {
@@ -132,19 +138,40 @@ internal sealed class GameHostCommand
             }
         }
 
-        ExportLaunch Fail(string reason) => new(id, true, exit, 0, 0, reason, null, clock.ElapsedMilliseconds);
+        ExportLaunch Fail(string reason) => new(id, true, exit, 0, 0, reason, null, clock.ElapsedMilliseconds) { Graphics = observedGraphics };
         if (token.IsCancellationRequested) return Fail("cancelled");
         if (timeout || !preview && clock.Elapsed >= TimeSpan.FromSeconds(90)) return Fail("timeout");
+        if (exit != 0 && File.Exists(Path.Combine(logs, $"failed-{id}-{created}.json")) &&
+            TryReady(pins, Path.Combine(logs, $"failed-{id}-{created}.json"), out var failed) &&
+            failed!.ProcessId == id && failed.StartFileTime == created && failed.PlanHash == receipt.Target.Plan)
+        {
+            GamePayload.RequireSegment(failed.Report);
+            using var report = JsonDocument.Parse(WindowsGameSdk.Read(pins, Path.Combine(logs, failed.Report), 1024 * 1024));
+            var error = report.RootElement;
+            if (error.GetProperty("game").GetProperty("planHash").GetString() == receipt.Target.Plan &&
+                error.GetProperty("exitCode").GetInt32() == exit && error.TryGetProperty("graphics", out var failure))
+            {
+                observedGraphics = ReadGraphics(failure);
+                return Fail("graphics_failed:" + observedGraphics.FailedStage);
+            }
+        }
         if (exit != 0 || ready is null || !preview && !closed) return Fail("launch_incomplete");
         byte[] data = WindowsGameSdk.Read(pins, Path.Combine(logs, ready.Report), 1024 * 1024);
         using var doc = JsonDocument.Parse(data);
         var root = doc.RootElement;
         var game = root.GetProperty("game");
+        if (!root.TryGetProperty("graphics", out var graphics)) return Fail("runtime_graphics_report_missing");
+        observedGraphics = ReadGraphics(graphics);
+        if (observedGraphics.Requested != manifest.Backend.ToString() || observedGraphics.Actual != observedGraphics.Requested ||
+            graphics.GetProperty("compiled").GetString() != observedGraphics.Requested || observedGraphics.FailedStage != null ||
+            string.IsNullOrEmpty(observedGraphics.Adapter) || string.IsNullOrEmpty(observedGraphics.ApiVersion) ||
+            graphics.GetProperty("generation").GetUInt64() == 0)
+            return Fail("runtime_graphics_mismatch");
         if (game.GetProperty("planHash").GetString() != receipt.Target.Plan ||
             manifest.Levels == null && root.GetProperty("sessionId").GetGuid() != ready.Session ||
             root.GetProperty("projectId").GetGuid() != manifest.Identity.ProjectId ||
             root.GetProperty("exitCode").GetInt32() != 0 ||
-            root.GetProperty("renderer").GetString() != "d3d11" ||
+            root.GetProperty("renderer").GetString() != manifest.Backend.PlayerKey() ||
             root.GetProperty("validationErrors").GetUInt64() != 0 ||
             root.GetProperty("validationWarnings").GetUInt64() != 0 ||
             root.GetProperty("shutdownErrors").GetArrayLength() != 0)
@@ -188,7 +215,21 @@ internal sealed class GameHostCommand
             copy.Write(data);
             copy.Flush(true);
         }
-        return new(id, true, exit, frames, ticks, root.GetProperty("reason").GetString()!, reportHash, clock.ElapsedMilliseconds);
+        return new(id, true, exit, frames, ticks, root.GetProperty("reason").GetString()!, reportHash, clock.ElapsedMilliseconds)
+            { Graphics = observedGraphics };
+    }
+
+    private static ExportGraphics ReadGraphics(JsonElement data)
+    {
+        string? Field(string name)
+        {
+            var value = data.GetProperty(name).GetString();
+            if (value is { Length: > 256 } || value?.Any(char.IsControl) == true)
+                throw new InvalidDataException("runtime_graphics_field");
+            return value;
+        }
+        return new(Field("requested")!, Field("actual"), Field("adapter"), Field("driver"), Field("apiVersion"),
+            data.GetProperty("validation").Deserialize<bool?>(), Field("failedStage"));
     }
 
     internal static bool ValidateRoute(GameContent content, JsonElement root, GameReady ready, HashSet<string> packaged)

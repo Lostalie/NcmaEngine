@@ -411,11 +411,19 @@ var cases = new (string Name, Action Run)[] {
         Check(playerRunOwner10.Run(Options()).ExitCode != 0 && source.SequenceEqual(File.ReadAllBytes(scenePath))); Scene();
         Reject(() => { using var owner = new RuntimeSessionOwner(); owner.LoadGameplay(Path.Combine(output, "missing.dll"), RuntimeFixture()); });
     }),
-    ("Vulkan refuses instead of silently falling back", () => {
-
-        using var playerRunOwner11 = new Ncma.Player.App.PlayerRunner();
-        var options = PlayerOptions.Parse(["--project", projectPath, "--renderer", "vulkan", "--ticks", "1", "--report", Path.Combine(output, "vulkan.json")]);
-        var report = playerRunOwner11.Run(options); Check(report.ExitCode == 7 && report.Modules.Length == 0 && report.Tick == 0);
+    ("M14 unbuilt targets refuse before module load or simulation", () => {
+        string absent = Path.Combine(output, "missing-backends", "plugins");
+        foreach (var (key, name) in new[] { ("vulkan","Vulkan"), ("opengl","OpenGL") })
+        {
+            using var owner = new Ncma.Player.App.PlayerRunner();
+            var options = PlayerOptions.Parse(["--project", projectPath, "--renderer", key, "--ticks", "1",
+                "--report", Path.Combine(output, key + ".json")]);
+            var report = owner.Run(options, pluginRoot:absent);
+            Check(report.ExitCode == 7 && report.Modules.Length == 0 && report.Tick == 0 && report.RenderedFrames == 0 &&
+                report.Renderer == key && report.Graphics is { Actual:null, Compiled:null, FailedStage:"build" } gpu &&
+                gpu.Requested == name && !string.IsNullOrWhiteSpace(gpu.Guidance));
+            Reject(() => PlayerOptions.Parse(["--project",projectPath,"--renderer",key,"--ticks","1","--headless"]));
+        }
     }),
     ("Headless scene accepts render metadata without resolving or loading 3D assets", () => {
 

@@ -321,6 +321,8 @@ internal static unsafe partial class Program
         if(args.Length==4 && args[0]=="--graph-root-player-child")
             return playerRunOwner0.Run(Ncma.Player.App.PlayerOptions.Parse(["--project",args[2],"--ticks","8","--report",args[3]]),pluginRoot:args[1],visible:false).ExitCode;
         try {
+            if (args.Length == 5 && args[0] == "--m14-faults") return GraphicsFaults(args[1], args[2], args[3], args[4]);
+        if (args.Length == 5 && args[0] == "--m14-graphics") return GraphicsProbe(args[1], args[2], args[3], args[4]);
             if (args.Length == 2 && args[0] == "--report-serialization-tests") return ReportSerializationTests(args[1]);
             if (args.Length == 3 && args[0] == "--report-serialization-file") return ReportSerializationTests(args[2], args[1]);
             if (args.Length == 3 && args[0] == "--resource-ledger-tests") return ResourceLedgerTests(args[1], args[2]);

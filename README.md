@@ -1,14 +1,16 @@
 # NcmaEngine
 
-NcmaEngine 是面向动作游戏和交互内容制作的 C# 引擎。编辑器负责制作场景、资产、动画和 UI，开发用 Player 负责独立运行项目。当前图形后端为 Windows x64 上的 DX11。
+NcmaEngine 是面向动作游戏和交互内容制作的 C# 引擎。编辑器负责制作场景、资产、动画和 UI，开发用 Player 负责独立运行项目。Windows x64 编辑器使用 DX11。M14 开发版支持为独立 Player 选择 DX11、Vulkan 或桌面 OpenGL。
 
 | 想做什么 | 建议从这里开始 |
 | --- | --- |
 | 第一次打开编辑器 | [灯塔岛练习](docs/EDITOR_WORKSPACE_UX.md#灯塔岛练习) · [工作区操作](docs/EDITOR_WORKSPACE_UX.md) · [菜单栏功能清单与快捷键](docs/EDITOR_MENUS.md) |
 | 理解引擎 | [引擎架构](docs/ARCHITECTURE.md) · [场景从编辑到运行](docs/ARCHITECTURE.md#场景的一生) · [跟一次脚本调用](docs/ARCHITECTURE.md#跟一次真实的脚本调用) |
-| 确定开发顺序 | [M9.6 当前验收](docs/ROADMAP.md#接下来的验收顺序) · [M10～M15 功能路线](docs/ROADMAP.md#m9-之后的版本路线) · [M11 资产与预制体计划](docs/M11_IMPLEMENTATION_PLAN.md) · [M12 关卡与游戏流程计划](docs/M12_IMPLEMENTATION_PLAN.md) · [M13 性能诊断与按需打包计划](docs/M13_IMPLEMENTATION_PLAN.md) · [M14 图形后端计划](docs/M14_IMPLEMENTATION_PLAN.md) |
+| 确定开发顺序 | [M9.6 当前验收](docs/ROADMAP.md#接下来的验收顺序) · [M10～M15 功能路线](docs/ROADMAP.md#m9-之后的版本路线) · [M11 资产与预制体计划](docs/M11_IMPLEMENTATION_PLAN.md) · [M12 关卡与游戏流程计划](docs/M12_IMPLEMENTATION_PLAN.md) · [M13 性能诊断与按需打包计划](docs/M13_IMPLEMENTATION_PLAN.md) · [M14 图形后端](docs/M14_IMPLEMENTATION_PLAN.md) · [构建与试跑](docs/M14_WORKSPACE.md) |
 | 设计可选能力 | [计算内核与项目插件](docs/ARCHITECTURE.md#底层插件与开发层插件) · [联网插件](docs/NETWORKING.md) · [M10 组合与验收](docs/M10_IMPLEMENTATION_PLAN.md#插件分层与联网) |
 | 准备改代码 | [实现与用例索引](docs/ARCHITECTURE.md#改动入口) · [源码导航](#源码导航) · [构建说明](docs/BUILDING.md) |
+
+**M14 已接入 Windows x64 独立 Player。** 在「文件 → 构建设置」选择目标后端，预检并试跑候选包。每份游戏只带一套引擎渲染实现。旧配置默认 DX11，编辑器视口保持 DX11。[开发版构建与迁移](docs/M14_WORKSPACE.md) · [本机安装版](docs/M14_WORKSPACE.md#本机安装版) · [对照结果与延期记录](docs/M14_VERIFICATION.md#延期处理记录) · [六组一小时运行记录](docs/M14_VERIFICATION.md#一小时连续运行)
 
 **M13c 性能诊断与按需打包已通过本机 Windows x64 / DX11 的 Debug 和 Release 验证。** 在「工具 → 性能诊断」从重试或命中追到一帧的 CPU、GPU、写盘和资源变化。在「构建设置 → 包体对比」核对共享库、按需变体及其实际加载。查看[检查点、阴影和采集优化实测](docs/M13_OPTIMIZATION.md)、[操作与复跑步骤](docs/M13_WORKSPACE.md)及[实验预算](docs/M13_BUDGETS.md)。短段慢帧、真实设备和人工试玩仍需复查。
 
@@ -43,7 +45,7 @@ Windows 游戏原生库不再要求单独安装 VC++ 运行库，旧版动态依
 | 窗口与界面 | GLFW 负责窗口与输入，Dear ImGui 绘制编辑器界面。编辑状态和交互由 C# 管理 |
 | 数学、日志、物理 | 原生模块按需使用 `engine/sdk` 下的 Eigen、spdlog、Box2D 和 JoltPhysics |
 | 资产与动画 | ufbx 导入 FBX，资产用 UUID 和代次追踪。C# 组织动画图与混合，原生内核负责姿态计算，GPU 执行蒙皮 |
-| 渲染 | 轻量 2D 与可定制 3D 共用 DX11 基础设施。Vulkan 和 OpenGL 绘制留待后续版本 |
+| 渲染 | 轻量 2D 与 3D 加 HUD 复用渲染图。Windows 独立 Player 可选择 DX11、Vulkan 1.2 或桌面 OpenGL 4.6 Core，详见[设备与限制](docs/M14_WORKSPACE.md#设备条件) |
 | AI 与工具 | 可选 DeepSeek 适配器、异步模块、gRPC 连接的 Python 工具进程及独立 MCP 客户端。连接配置归用户管理 |
 | 扩展与验证 | 可信 C# 扩展启动注册。审阅源码后从捕获副本编译，构建、测试和安装各自审批并保留回执 |
 
@@ -251,7 +253,7 @@ Figma 的参考范围限于[独立 UI 制作界面](docs/UI_SYSTEM_DESIGN.md)的
 
 本次没有重新编译：旧原生捕获10AC与当前6817的物理副本共核验5,103个相同文件，差异仅3个托管动画测试文件；当前4,053个非托管输入也逐项一致。复用已通过0警告/0错误构建的原生二进制，并在新私有目录重新测试，不改写旧回执、不沿用旧测试成绩。
 
-下一步：原生图形/呈现6入口的输入审核与双配置测试。正式151文件、部署日志、固定输入与历史证据均未变，无部署或提交推送。这是功能回归，不是E5-D、0B、长稳或完整产品入口验收；Vulkan仅有加载器探测，不代表已实现渲染。M8.7/M8与独立Figma参考UI界面仍未整体验收。 [完整记录](docs/M8_7_IMPLEMENTATION_PLAN.md)。
+下一步：原生图形/呈现6入口的输入审核与双配置测试。正式151文件、部署日志、固定输入与历史证据均未变，无部署或提交推送。这是功能回归，不是E5-D、0B、长稳或完整产品入口验收；当时的 M8.7 仅探测 Vulkan 加载器。当前独立 Player 的 Vulkan 渲染见 [M14](docs/M14_VERIFICATION.md)。M8.7/M8与独立Figma参考UI界面仍未整体验收。 [完整记录](docs/M8_7_IMPLEMENTATION_PLAN.md)。
 
 ## 前一批状态：Gameplay 剩余入口（2026-11-25）
 
@@ -559,7 +561,7 @@ Figma参考的独立UI操作界面仍待实现和真实桌面验收，主编辑�
 - **最新测试顺序：** 按用户要求，Windows PowerShell 5.1 的每配置 24 项测试在 **M8.6 主体工作完成后单独补测**；当前继续主体实现与其余 156 项验证。暂缓不阻塞当前推进，但不得把这 24 项计为通过，或据此宣布完整 180 项通过。
 - **最新验证结果（覆盖下列历史进度）：** 捕获 `fe553502` 的双配置各 156 项已完整执行：原 Debug 144 通过/12 失败；补齐运行目录后 Release 145 通过/11 失败，各另有 24 项 PowerShell 5.1 后置。全部冻结核验通过，当前共享测试配置为 Release。剩余为实际 Editor 日志访问拒绝（已观察真实 Low 令牌）与 Headless Find 联合断言失败；后者原入口复现，独立 24 次探针未复现，原因仍待定位，不放宽 0B。M8.6 新增工作流各 16 项通过/5 项后置，不是全阶段验收；正式 EXE 未变，未部署或提交推送。详见 [M8.6 记录](docs/M8_6_IMPLEMENTATION_PLAN.md)。
 
-- 本阶段仅实现 Windows 发布。微信小游戏、Android、iOS 及 Vulkan/OpenGL 另见[后续路线](docs/ROADMAP.md#m9-之后的版本路线)。
+- 本阶段仅实现 Windows 发布。Windows 的 Vulkan 和 OpenGL 见 [M14](docs/M14_WORKSPACE.md)。微信小游戏、Android、iOS 见[后续路线](docs/ROADMAP.md#m9-之后的版本路线)。
 - **Windows PowerShell 5.1 测试仍暂缓：** 每配置完整清单保留 180 项，其中 24 项暂缓、156 项可继续准备及执行；暂缓项不计通过，不删除入口、不绕过策略、不用 PowerShell 7 替代原宿主。历史测试记录中的“PS5”及 `user-deferred-ps5` 指 PowerShell 5.1。M8.6 尚未因此通过整体验收。
 
 - **最新修复与验证：** 最新源码捕获为 `4d79ccad`（5033文件），仅调整4个UI测试文件：合成工程移至独立临时目录，不再写入不可变二进制树。全69托管项目Debug/Release均0警告/0错误；UI专项各36/36，测试前后托管产物及原生插件完整文件集不变。专项使用字节与源码已核验未变的既有原生插件，不代表新捕获完整包或M8.6验收。

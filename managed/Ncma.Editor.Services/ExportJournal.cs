@@ -15,9 +15,14 @@ public enum ExportStep
     RollbackIntent, Quarantined, Restored, Cancelled, Failed, RecoveryRequired
 }
 
+public sealed record ExportGraphics(string Requested, string? Actual, string? Adapter, string? Driver,
+    string? ApiVersion, bool? Validation, string? FailedStage);
+
 public sealed record ExportLaunch(int ProcessId, bool Exited, int? ExitCode, ulong Frames, ulong Ticks,
     string Reason, string? ReportHash, long ElapsedMilliseconds)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ExportGraphics? Graphics { get; init; }
     public bool Passed => ProcessId > 0 && Exited && ExitCode == 0 && Frames > 0 && Ticks > 0 &&
         Reason == "window_closed" && ReportHash is { Length: 64 } && ReportHash.All(char.IsAsciiHexDigitUpper);
 }

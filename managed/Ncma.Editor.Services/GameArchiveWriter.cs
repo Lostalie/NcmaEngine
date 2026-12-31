@@ -16,6 +16,7 @@ internal static class GameArchiveWriter
     {
         if (review.Step is not (ExportStep.Completed or ExportStep.Staged))
             throw new InvalidOperationException("export_zip_requires_product");
+        token.ThrowIfCancellationRequested();
         var target = review.Target;
         using var journal = new ExportJournal(target.Destination, target.ParentIdentity, create: false);
         journal.Resume(review);

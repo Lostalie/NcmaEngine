@@ -1,6 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Ncma.Gameplay;
+using Ncma.Runtime;
+using Ncma.Rendering;
+using Ncma.Interop;
 namespace Ncma.Player.App;
 
 public sealed record GamePauseSummary(ulong Episodes, double TotalMs, double UnfocusedMs, double CannotPresentMs,
@@ -34,6 +37,27 @@ public sealed record GameSessionReport(string PlanHash, long CuesPlayed, long Cu
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GameRouteReport? Route { get; init; }
 }
+public readonly record struct GraphicsFrameTotals(ulong Submitted, ulong Presented, ulong Abandoned, bool Pending);
+
+public sealed record PlayerGraphicsReport(string Requested, string? Compiled, string? Actual, string Requirement,
+    string? Adapter, string? Driver, string? ApiVersion, ulong? Generation, uint? VendorId, uint? DeviceId,
+    DeviceFeatures Required, DeviceFeatures? Features, bool? Validation, bool? SyncValidation, bool? ResetNotification,
+    string? FailedStage, string? Guidance, NativeFailureDiagnostic? FirstFault, int Recoveries)
+{
+    public GraphicsFrameTotals? Frames { get; init; }
+    internal static PlayerGraphicsReport Capture(GraphicsBackend request, GraphicsBackend? compiled,
+        RendererDevice? device, DeviceFeatures required, string? failure, NativeFailureDiagnostic? fault, int recoveries)
+    {
+        string? guidance = GraphicsBackends.FailureGuidance(failure);
+        return new(request.ToString(), compiled?.ToString(), device?.Backend.ToString(), request.Requirement(),
+            device?.Adapter, device?.Driver, device?.ApiVersion.ToString(), device?.Generation, device?.VendorId, device?.DeviceId,
+            required, device?.Features, device?.Supports(DeviceFeatures.Validation),
+            request == GraphicsBackend.Vulkan ? device?.Supports(DeviceFeatures.SyncValidation) : null,
+            request == GraphicsBackend.OpenGL ? device?.Supports(DeviceFeatures.ResetNotification) : null,
+            failure, guidance, fault, recoveries);
+    }
+}
+
 public sealed record PlayerModule(string Id, uint AbiMajor, uint AbiMinor, ulong Capabilities = 0);
 public sealed record PlayerReport(int SchemaVersion, string Mode, string Renderer, Guid ProjectId, Guid SessionId,
     Guid WorldId, ulong? TargetTicks, ulong Tick, double FixedDeltaSeconds, PlayState State, int ExitCode,
@@ -58,6 +82,8 @@ public sealed record PlayerReport(int SchemaVersion, string Mode, string Rendere
     public Ncma.Rendering.RendererMemoryReport? ResourceMemory { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public GameSessionReport? Game { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public PlayerGraphicsReport? Graphics { get; init; }
 }
 
 public static class PlayerReports

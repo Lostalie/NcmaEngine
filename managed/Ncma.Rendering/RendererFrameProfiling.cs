@@ -56,6 +56,8 @@ public sealed unsafe partial class RendererSession
             throw new InvalidOperationException("Invalid frame adapter identity.");
         _beginFrameTiming = Marshal.GetDelegateForFunctionPointer<BeginMeasurement>(api.Begin);
         _readFrameTiming = Marshal.GetDelegateForFunctionPointer<ReadGpuTimingSnapshotNative>(api.Read);
+        if(Device!=null && Backend!=Ncma.Runtime.GraphicsBackend.Direct3D11)
+            return _adapterDescription=new AdapterDescription(Device.Adapter,Device.Driver,info.VSync!=0);
         var v = info.Driver;
         return _adapterDescription = new AdapterDescription(info.Flags == 0 ? null :
             $"{new string(info.Name)} [{info.Vendor:x4}:{info.Device:x4}]",

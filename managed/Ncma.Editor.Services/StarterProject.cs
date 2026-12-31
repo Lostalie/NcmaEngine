@@ -26,15 +26,15 @@ internal static class StarterProject
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         files[Manifest] = Json(new
         {
-            schemaVersion = 2, id = View, displayName = "Scene + HUD", version = "1.0.0",
+            schemaVersion = 2, id = View, displayName = "Scene + HUD", version = "1.1.0",
             minimumHostApi = "1.0.0", platforms = new[] { "Windows" }, license = "Project",
             provides = new[] { "render.view" },
-            modules = new[] { new { id = View, scope = "Runtime", buildUnit = RuntimeRenderPlan.SharedUnit,
+            modules = new[] { new { id = View, scope = "Runtime", buildUnit = RuntimeRenderPlan.NeutralUnit,
                 nativeAbi = 1, contributions = new[] { "render.view" } } }
         });
         files[PluginProjectSnapshot.Settings] = Json(new
         {
-            schemaVersion = 2, plugins = new[] { new { id = View, version = "1.0.0", manifest = Manifest, enabled = true } }
+            schemaVersion = 2, plugins = new[] { new { id = View, version = "1.1.0", manifest = Manifest, enabled = true } }
         });
         files["Scripts/Game.cs"] = Encoding.UTF8.GetBytes(Movement + "\n");
         files["Assets/edition.txt"] = Encoding.UTF8.GetBytes(name + " / Release");

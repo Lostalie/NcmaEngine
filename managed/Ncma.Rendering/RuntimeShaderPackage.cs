@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Ncma.Runtime;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -18,6 +19,8 @@ public sealed class RuntimeShaderPackage
     private readonly byte[] _bytes;
     private readonly Entry[] _entries;
     private sealed record Entry(RuntimeShaderMetadata Metadata, int Offset);
+    public GraphicsBackend Backend => GraphicsBackends.FromWire(Read(_bytes,8));
+    public int FormatVersion => (int)Read(_bytes,4);
     public string ContentHash { get; }
     public ShaderProfile Profile { get; }
     public bool Shadows { get; }
@@ -83,7 +86,7 @@ public sealed class RuntimeShaderPackage
     public static RuntimeShaderPackage ComposeGeometryPixel(RuntimeShaderPackage basis,RuntimeShaderPackage replacement)
     {
         ArgumentNullException.ThrowIfNull(basis);ArgumentNullException.ThrowIfNull(replacement);
-        if(basis.Profile is not (ShaderProfile.Scene3D or ShaderProfile.SceneEnvironment)||basis.Profile!=replacement.Profile||
+        if(basis.Backend!=replacement.Backend || basis.Profile is not (ShaderProfile.Scene3D or ShaderProfile.SceneEnvironment)||basis.Profile!=replacement.Profile||
             !basis.Shadows||!replacement.Shadows||basis.Skinning!=replacement.Skinning)Fail("composition_profile");
         var pixel=basis.Profile==ShaderProfile.SceneEnvironment?RuntimeShaderRole.EnvironmentGeometryPixel:RuntimeShaderRole.GeometryPixel;
         foreach(var entry in basis._entries.Where(e=>e.Metadata.Role!=pixel&&e.Metadata.Role is not (RuntimeShaderRole.ToneVertex or RuntimeShaderRole.TonePixel)))
@@ -108,8 +111,10 @@ public sealed class RuntimeShaderPackage
         // Own one bounded snapshot before parsing or hashing caller-mutable storage.
         byte[] owned=bytes.ToArray();
         if(!ShaderContractCodec.IsHash(expectedHash) || Hash(owned)!=expectedHash) Fail("hash");
-        if(Read(owned,0)!=Magic || Read(owned,4)!=Version) Fail("version");
-        if(Read(owned,8)!=1) Fail("backend");
+        bool spirv=Read(owned,0)==0x3253434e && Read(owned,4)==2;
+        if(!spirv && (Read(owned,0)!=Magic || Read(owned,4)!=Version)) Fail("version");
+        uint backend=Read(owned,8);
+        if(spirv ? backend is not (2 or 3) : backend!=1) Fail("backend");
         uint profile=Read(owned,12),flags=Read(owned,16);
         if(profile is not (0 or 1 or 3) || flags>3 || Read(owned,24)!=owned.Length) Fail("header");
         var roles=Closure((ShaderProfile)profile,(flags&1)!=0,(flags&2)!=0);
@@ -124,11 +129,11 @@ public sealed class RuntimeShaderPackage
             var layout=ShaderRuntimeLayout.For(roles[i],(flags&1)!=0,(ShaderProfile)profile);
             if(binding!=layout.Hash) Fail("binding_contract");
             uint compiler=Read(owned,at+84),compilerFlags=Read(owned,at+88),length=Read(owned,at+92);
-            if(compiler!=47 || compilerFlags!=0x48800) Fail("compiler");
+            if(spirv ? compiler!=0x10500 || compilerFlags!=backend : compiler!=47 || compilerFlags!=0x48800) Fail("compiler");
             if(length<32 || length>1048576 || length>owned.Length-at-EntryHeaderBytes) Fail("bytecode_budget");
             string codeHash=Convert.ToHexString(owned.AsSpan(at+96,32));at+=EntryHeaderBytes;
             var code=owned.AsSpan(at,(int)length);if(Hash(code)!=codeHash) Fail("bytecode_hash");
-            ValidateDxbc(code,layout.Stage);
+            if(spirv)ValidateSpirV(code,layout.Stage,backend);else ValidateDxbc(code,layout.Stage);
             entries[i]=new(new(roles[i],id,author,binding,codeHash,(int)length,compiler,compilerFlags),at);at+=(int)length;
         }
         if(at!=owned.Length) Fail("trailing_bytes");
@@ -136,6 +141,37 @@ public sealed class RuntimeShaderPackage
     }
     private static uint Read(ReadOnlySpan<byte> bytes,int at)=>BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(at,4));
     private static void Write(Span<byte> bytes,int at,uint value)=>BinaryPrimitives.WriteUInt32LittleEndian(bytes.Slice(at,4),value);
+    // NCS2 / NPH2. Only structural facts here. Cook validates the target environment and
+    // reflection, the device module checks the exact approved bytes for each binding role.
+    internal static void ValidateSpirV(ReadOnlySpan<byte> bytes,ShaderStage stage,uint backend)
+    {
+        uint model=stage==ShaderStage.Vertex ? 0u : stage==ShaderStage.Pixel ? 4u : 5u;
+        if(bytes.Length is <40 or >1048576 || bytes.Length%4!=0 || Read(bytes,0)!=0x07230203 ||
+           Read(bytes,4)!=(backend==2 ? 0x10500u : 0x10000u) || Read(bytes,12) is 0 or >1048576 || Read(bytes,16)!=0)
+            Fail("spirv_header");
+        int entries=0;bool group=false,origin=false;
+        for(int at=20;at<bytes.Length;)
+        {
+            uint instruction=Read(bytes,at),op=instruction & 65535;
+            int size=(int)(instruction >> 16)*4;
+            if(size<4 || size>bytes.Length-at)Fail("spirv_instruction");
+            if(op==15) // OpEntryPoint <stage> <id> "main"
+            {
+                if(size<20 || Read(bytes,at+4)!=model || Read(bytes,at+12)!=0x6e69616d || Read(bytes,at+16)!=0)
+                    Fail("spirv_stage");
+                entries++;
+            }
+            if(op==16 && size>=12)
+            {
+                uint mode=Read(bytes,at+8);
+                if(mode==17 && size==24 && Read(bytes,at+12)==64 && Read(bytes,at+16)==1 && Read(bytes,at+20)==1)group=true;
+                if(mode==7)origin=true;
+            }
+            if(op==2 || (op==3 && size>12))Fail("spirv_source");
+            at+=size;
+        }
+        if(entries!=1 || (model==5 && !group) || (model==4 && origin!=(backend==2)))Fail("spirv_program");
+    }
     // Structural SM5 envelope only, not instruction/RDEF/signature verification or code safety.
     // Reject debug/private/source chunks; source authoring is never embedded in our O3 compiler output.
     internal static void ValidateDxbc(ReadOnlySpan<byte> bytes,ShaderStage stage)

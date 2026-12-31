@@ -6,6 +6,10 @@ using Ncma.Editor.Services;
 using Ncma.Export;
 using Ncma.Runtime;
 using Ncma.Scene;
+using Ncma.Scene.Rendering;
+using Ncma.Assets.Authoring;
+using Ncma.Ui;
+using Ncma.Ui.Rendering;
 
 internal static class ColdCookTests
 {
@@ -34,8 +38,14 @@ internal static class ColdCookTests
                     buildUnit = RuntimeRenderPlan.SharedUnit, nativeAbi = 1, contributions = new[] { "render.view" } } } });
             Write("Settings/BuildProfiles/Release.ncexport", new { schemaVersion = 2, profileId = "release", purpose = "Release",
                 dynamicAssets = new[] { "Assets/Base.ncmaterial" } });
-            var doc = new SceneDocument();
-            doc.SetComponent(doc.CreateObject("测试"), TransformData.Identity);
+            // A material-only cook fixture still needs a valid view for Flat2D preflight.
+            var doc = new SceneDocument("Cold cook", Registry(), SceneRenderValidation.RequireComposition);
+            var obj = doc.CreateObject("测试");
+            doc.SetComponent(obj, TransformData.Identity);
+            var ui = UiDefinition.Create(Guid.NewGuid(),"Cold view");
+            File.WriteAllBytes(Path.Combine(Root,"Project/Assets/Cold.ncmaui"),UiCodec.Encode(ui));
+            var package = RuntimeUiPackage.Encode(Id,1,ui,[],[]);
+            doc.SetComponent(obj,SceneUiData.From(UiPackageGenerationStore.Reference(Id,ui.AssetId,1,CookGraph.Hash(package))));
             File.WriteAllBytes(Path.Combine(Root, "Project/Main.ncmascene"), doc.CaptureBytes());
             File.WriteAllBytes(Path.Combine(Root, "Project/Assets/Base.ncmaterial"), MaterialCodec.Encode(MaterialDefinition.Default(Material)));
             File.WriteAllText(Path.Combine(Root, "Project/Assets/NotSelected.txt"), "excluded");
@@ -43,6 +53,9 @@ internal static class ColdCookTests
 
         internal string Fresh() => Directory.CreateDirectory(Path.Combine(Root, Guid.NewGuid().ToString("N"))).FullName;
     }
+
+    private static ComponentRegistry Registry() =>
+        CompositionRegistry.Build(global::Ncma.Scene.Rendering.Generated.ComponentModule.Module);
 
     private static void Check(bool ok)
     {
@@ -59,18 +72,18 @@ internal static class ColdCookTests
             string[] Cook()
             {
                 var plan = host.Preflight(options);
-                Check(plan.CanBuild && host.SelectedAssets.Single().Id == f.Material);
+                Check(plan.CanBuild && host.SelectedAssets.Length == 2 && host.SelectedAssets.Single(a=>a.Kind!="Ui").Id == f.Material);
                 var inputs = host.Consume(plan, plan.Hash);
                 var product = f.Fresh();
                 var result = new GameCooker(plan, inputs, new(null, null), default)
-                    .Run(f.Fresh(), f.Cache, product, CompositionRegistry.Build(), s => Check(s.Objects.Length == 1));
+                    .Run(f.Fresh(), f.Cache, product, Registry(), s => Check(s.Objects.Length == 1));
                 var scene = result.Scenes.Single();
                 Check(RuntimeSceneImage.Read(File.ReadAllBytes(Path.Combine(product, scene.File)), scene.Sha256,
-                    CompositionRegistry.Build()).ObjectCount == 1);
+                    Registry()).ObjectCount == 1);
                 using var packs = RuntimePackageSet.Prepare(product, f.Id, [new(new(f.Material), AssetKind.Material)],
                     result.PackageIndexHash);
                 using var lease = packs.AcquireLease();
-                Check(lease.List().Single().Id == f.Material && !Directory.Exists(f.Target) && result.Resources.Length == 0);
+                Check(lease.List().Single().Id == f.Material && !Directory.Exists(f.Target) && result.Resources is [{ Kind: "Ui" }]);
                 return Directory.EnumerateFiles(product, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
                     .Select(p => Path.GetRelativePath(product, p) + ":" + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(p)))).ToArray();
             }

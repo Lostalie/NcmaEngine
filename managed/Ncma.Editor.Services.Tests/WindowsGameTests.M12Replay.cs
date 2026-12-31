@@ -48,7 +48,8 @@ internal static partial class WindowsGameTests
     }
 
     private static string Walk(ReplayScene example,GamePayload product,string root,string dir,ShippingLink link,
-        int phase,bool pictures, ReplayCase? experiment = null)
+        int phase,bool pictures, ReplayCase? experiment = null, bool? validate = null, bool recoverPresentation = false,
+        string cycleFolder = "cycle-input")
     {
         string local = phase >= 2 ? Directory.CreateDirectory(Path.Combine(dir,"restored")).FullName : dir;
         string? original = null;
@@ -67,7 +68,7 @@ internal static partial class WindowsGameTests
             }
         }
         using var game = new GameLaunch(root,link,local);
-        using var runner = new PlayerRunner();
+        using var runner = new PlayerRunner { ValidateReplay = validate };
         var flow = game.Flow!;
         string name = phase switch { 0 => "retry", 1 => "continue", 2 => "recover", _ => "reopen" };
         string prefix = Path.Combine(dir,name);
@@ -76,12 +77,13 @@ internal static partial class WindowsGameTests
         string? injection = null, image = null;
         var marks = new List<string>();
         var costs = new List<object>();
+        var cycleDiagnostics = new List<string>();
         // Replay a persisted input stream on a fresh profile. The iterator remains
         // the assertions and fault schedule, never an external command channel.
         InputStep[]? recording = null;
         if (!pictures)
         {
-            string path = Path.Combine(example.Base,experiment?.Cycles > 0 ? "cycle-input" : "route-0",name+"-input.json");
+            string path = Path.Combine(example.Base,experiment?.Cycles > 0 ? cycleFolder : "route-0",name+"-input.json");
             if (experiment is { Cycles: > 0, Enabled: false }) path = "";
             if (path != "")
             {
@@ -306,6 +308,7 @@ internal static partial class WindowsGameTests
                     yield return new(Click:"flow.title");
                     yield return new();
                     At(flow.Active.IsTitle && !flow.Retiring && flow.Active.CanContinue,"title " + pass);
+                    if (cycleFolder=="cycles") cycleDiagnostics.Add(screen.ProfileDeviceDiagnostics());
                     if (example.Flat)
                     {
                         for (int open = 0; open < 2; ++open)
@@ -371,6 +374,20 @@ internal static partial class WindowsGameTests
             At(flow.Active.IsTitle && flow.Active.CanContinue && flow.Store.Writes==2,"return title");
         }
 
+        // The saved stream observes a hit/checkpoint on the following frame. Interrupt
+        // the presentation of the committing step, after the simulation has advanced.
+        int faultFrame = !recoverPresentation ? -1 : phase == 1 && example.Flat ? 15 :
+            Array.FindIndex(recording!,s => s.Image == (phase == 1 ? "impact" : example.Flat ? "signal" : "checkpoint"));
+        int approvals = 0;
+        PlayerGraphicsReview? reviewed = null;
+        bool verified = false;
+        bool Confirm(PlayerGraphicsRecoveryRequest request)
+        {
+            Check(++approvals == 1 && !request.Retry && request.Review.Play == play.Status &&
+                request.Review.RendererGeneration == screen.Identity?.Generation && frame == faultFrame, "exact graphics approval");
+            reviewed = request.Review;
+            return true;
+        }
         using var steps = Steps().GetEnumerator();
         bool Input(PlaySession session,PlayerPresentation presenter,WindowState state)
         {
@@ -378,6 +395,13 @@ internal static partial class WindowsGameTests
             screen = presenter;
             try
             {
+                if (!verified && reviewed is { } previousReview)
+                {
+                    Check(session.Status == previousReview.Play && session.Scene.Revision == previousReview.SceneRevision &&
+                        presenter.Identity?.Backend == game.Content.Backend &&
+                        presenter.Identity?.Generation != previousReview.RendererGeneration,"recovery preserves simulation");
+                    verified = true;
+                }
                 if (++frame > 1200) throw new TimeoutException("route stalled");
                 if (frame>1 && presenter.LastPresentationCosts is { } previous && previous.HostFrame != lastHostFrame)
                 {
@@ -445,13 +469,15 @@ internal static partial class WindowsGameTests
                     new { e.Sequence,e.Kind,e.Action,e.Key,e.Codepoint,e.X,e.Y }).ToArray() });
                 state.Sequence=sequence;
                 presenter.ProcessInput(play,state,events.ToArray());
-                return pictures && image!=null;
+                return pictures && image!=null || frame==faultFrame;
             }
             catch (Exception e) { callbackError = e; throw; }
         }
 
         void Capture(byte[] pixels,uint w,uint h)
         {
+            if (frame==faultFrame)
+                throw new InvalidOperationException("probe_interrupt_presentation");
             int light=0,dark=0;
             for (int i=0;i<pixels.Length;i+=4)
             {
@@ -465,19 +491,31 @@ internal static partial class WindowsGameTests
         }
 
         long allocated = GC.GetAllocatedBytesForCurrentThread();
-        var report = runner.VerifyGame(game,Input,Capture);
+        var report = runner.VerifyGame(game,Input,Capture,recoverPresentation ? Confirm : null);
         allocated = GC.GetAllocatedBytesForCurrentThread()-allocated;
         File.WriteAllBytes(prefix+"-frames.json",JsonSerializer.SerializeToUtf8Bytes(new
-            { product.PlanHash,product.Identity,costs }));
+            { product.PlanHash,product.Identity,report.Graphics,costs }));
         File.WriteAllBytes(prefix+"-input.json",JsonSerializer.SerializeToUtf8Bytes(new
             { inputs, marks, shots, allocated, report.Tick, report.SessionId, report.Reason, log=game.Options.Report,
               latest=flow.Message, flow.LastFailure, flow.LastSaveFailure }));
         Console.WriteLine($"  {name} tick={report.Tick} frames={report.RenderedFrames} {report.Reason}, " +
             $"marks={marks.LastOrDefault()} failure={flow.LastFailure} message={flow.Message} site={report.Game?.FailureSite}");
+        if (cycleDiagnostics.Count>0)
+            File.WriteAllBytes(prefix+"-devices.json",JsonSerializer.SerializeToUtf8Bytes(cycleDiagnostics));
         if (callbackError!=null) throw new InvalidDataException("input step failed",callbackError);
+        if (recoverPresentation)
+        {
+            Check(verified && approvals==1 && report.Graphics is { Recoveries:1, FailedStage:null,
+                FirstFault.Operation:(uint)Ncma.Rendering.GpuFailureOperation.ExplicitAbandon,
+                Frames:{ Abandoned:1, Pending:false } totals } && totals.Submitted==totals.Presented+1 &&
+                report.RenderedFrames==totals.Presented,"same-backend recovery and separate retired frame " +
+                JsonSerializer.Serialize(report.Graphics));
+        }
         var stats = report.Game!;
         Check(report.ExitCode==0 && report.ShutdownErrors.Length==0 && report.ValidationErrors==0 &&
-            report.ValidationWarnings==0 && stats.Route!=null && costs.Count==(runner.PlainReplay ? 0 : (int)report.RenderedFrames) && stats.Dx11DebugLayerEnabled==true &&
+            report.ValidationWarnings==0 && stats.Route!=null && costs.Count==(runner.PlainReplay ? 0 : (int)report.RenderedFrames) && report.Graphics?.Validation==(validate ?? true) &&
+            report.Graphics?.Actual==game.Content.Backend.ToString() && report.Graphics?.Compiled==report.Graphics?.Requested &&
+            stats.Dx11DebugLayerEnabled==(game.Content.Backend==Ncma.Runtime.GraphicsBackend.Direct3D11 ? validate ?? true : (bool?)null) &&
             stats.ImpactRequests==(phase==1 && !example.Flat ? 1UL : 0) && stats.LandedHits==stats.ImpactRequests,
             "level replay report");
         Check(stats.CuesPlayed+stats.AudioUnavailable>0 && stats.CuesDropped==0 &&

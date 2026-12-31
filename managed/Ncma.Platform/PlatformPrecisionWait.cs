@@ -22,8 +22,8 @@ public sealed unsafe class PlatformPrecisionWait : IDisposable
     public PlatformPrecisionWait(PluginModule module)
     {
         ArgumentNullException.ThrowIfNull(module);
-        if(module.Kind!=ModuleKind.Platform||module.AbiMajor!=1||module.AbiMinor is <1 or >4)
-            throw new ArgumentException("Explicit Platform 1.1 through 1.4 required.",nameof(module));
+        if(module.Kind!=ModuleKind.Platform||module.AbiMajor!=1||module.AbiMinor is <1 or >5)
+            throw new ArgumentException("Explicit Platform 1.1 through 1.5 required.",nameof(module));
         _lease=module.AcquireLease();
         try {
             var create=module.ReadFunction<Create>(120);

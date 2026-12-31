@@ -13,7 +13,7 @@ public sealed class PluginLoader : IDisposable
     {
         ModuleKind.Gui => 9,
         ModuleKind.Renderer or ModuleKind.Physics => 2,
-        ModuleKind.Platform => 4,
+        ModuleKind.Platform => 5,
         _ => 0
     };
     private readonly int _owner = Environment.CurrentManagedThreadId;

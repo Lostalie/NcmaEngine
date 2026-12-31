@@ -114,7 +114,7 @@ public sealed unsafe partial class RendererSession
         }finally{EndToneOperation();}
     }
     internal void AdmitEnvironmentShaders(RuntimeShaderPackage package){
-        EnsureEnvironmentSceneApi();if(package.Profile!=ShaderProfile.SceneEnvironment)throw new ArgumentException("Exact environment package required.");
+        CheckShaderBackend(package);EnsureEnvironmentSceneApi();if(package.Profile!=ShaderProfile.SceneEnvironment)throw new ArgumentException("Exact environment package required.");
         byte[][] codes=new byte[11][];for(int i=0;i<codes.Length;i++)codes[i]=[];
         foreach(var row in Enumerable.Range(0,(package.Count+7)/8).SelectMany(package.CopyPage))codes[(int)row.Role]=package.CopyBytecode(row.Role);
         fixed(byte* gv=codes[9])fixed(byte* gp=codes[10])fixed(byte* tv=codes[4])fixed(byte* tp=codes[5])fixed(byte* sv=codes[6])fixed(byte* sp=codes[7])fixed(byte* cs=codes[8]){

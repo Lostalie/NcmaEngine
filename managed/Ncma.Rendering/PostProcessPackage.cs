@@ -23,6 +23,8 @@ public static class PostProgramContract
 public sealed class PostProcessPackage
 {
     public const int MaxBytes=8*1024*1024;
+    public Ncma.Runtime.GraphicsBackend Backend => BinaryPrimitives.ReadUInt32LittleEndian(_bytes)==0x3148504e
+        ? Ncma.Runtime.GraphicsBackend.Direct3D11 : Ncma.Runtime.GraphicsBackends.FromWire(BinaryPrimitives.ReadUInt32LittleEndian(_bytes.AsSpan(20)));
     private readonly byte[] _bytes;internal PostProgramData[] Programs{get;}
     public string ContentHash{get;}public bool GpuValidated=>false;
     private PostProcessPackage(byte[] bytes,PostProgramData[] programs){_bytes=bytes;Programs=programs;ContentHash=Hash(bytes);}
@@ -50,14 +52,17 @@ public sealed class PostProcessPackage
         if(source.Length is <24 or >MaxBytes)throw new ArgumentException("Post package bytes.");
         byte[] bytes=source.ToArray();if(!ShaderContractCodec.IsHash(expectedHash)||Hash(bytes)!=expectedHash)throw new ArgumentException("Post package hash.");
         using var stream=new MemoryStream(bytes,false);using var reader=new BinaryReader(stream);
-        if(reader.ReadInt32()!=0x3148504e||reader.ReadInt32()!=1||reader.ReadInt32()!=bytes.Length)throw new ArgumentException("Post package version/length.");int count=reader.ReadInt32();
-        if(count is <1 or >8||reader.ReadInt32()!=47||reader.ReadInt32()!=0x48800)throw new ArgumentException("Post package count/compiler.");
+        int magic=reader.ReadInt32(),version=reader.ReadInt32();bool spirv=magic==0x3248504e && version==2;
+        if(!spirv && (magic!=0x3148504e || version!=1) || reader.ReadInt32()!=bytes.Length)throw new ArgumentException("Post package version/length.");int count=reader.ReadInt32();
+        uint compiler=reader.ReadUInt32(),flags=reader.ReadUInt32();
+        if(count is <1 or >8 || (spirv ? compiler!=0x10500 || flags is not (2 or 3) : compiler!=47 || flags!=0x48800))throw new ArgumentException("Post package count/compiler.");
         var programs=new PostProgramData[count];var ids=new HashSet<Guid>();
         for(int i=0;i<count;i++){
             if(stream.Length-stream.Position<92)throw new ArgumentException("Post truncated entry.");var id=new Guid(reader.ReadBytes(16));int inputs=reader.ReadInt32(),vl=reader.ReadInt32(),pl=reader.ReadInt32();
             if(id==Guid.Empty||!ids.Add(id)||inputs is <1 or >2||vl is <4 or >1048576||pl is <4 or >1048576||stream.Length-stream.Position<64L+vl+pl)throw new ArgumentException("Post entry bounds/identity.");
             string vh=Convert.ToHexString(reader.ReadBytes(32)),ph=Convert.ToHexString(reader.ReadBytes(32));byte[] v=reader.ReadBytes(vl),p=reader.ReadBytes(pl);
-            RuntimeShaderPackage.ValidateDxbc(v,ShaderStage.Vertex);RuntimeShaderPackage.ValidateDxbc(p,ShaderStage.Pixel);
+            if(spirv) {RuntimeShaderPackage.ValidateSpirV(v,ShaderStage.Vertex,flags);RuntimeShaderPackage.ValidateSpirV(p,ShaderStage.Pixel,flags);}
+            else {RuntimeShaderPackage.ValidateDxbc(v,ShaderStage.Vertex);RuntimeShaderPackage.ValidateDxbc(p,ShaderStage.Pixel);}
             programs[i]=new(new(id,inputs,vh,ph,Hash(v),Hash(p)),v,p);
         }
         if(stream.Position!=stream.Length)throw new ArgumentException("Post trailing bytes.");return new(bytes,programs);

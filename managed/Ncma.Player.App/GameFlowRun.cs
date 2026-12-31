@@ -15,6 +15,17 @@ internal sealed class GameFlowRun
     private bool busy;
     internal bool Closed { get; private set; }
 
+    internal void CancelPendingPresentation()
+    {
+        CheckThread();
+        // Play has already committed this step. Its checkpoint is consumed once at
+        // the ordinary post-presentation boundary. Only uncommitted scene switches are cancelled.
+        if (pending == null || busy || pending.Operation == FlowOperation.Checkpoint) return;
+        pending = null;
+        Rejected++;
+        Message = "图形恢复已取消尚未提交的关卡操作，请重新选择";
+    }
+
     internal void Close()
     {
         CheckThread();

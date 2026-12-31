@@ -125,7 +125,7 @@ internal static partial class WindowsGameTests
             Reject(() => workspace.PlayLevels(review,default),"preview replay");
             if (record != null)
             {
-                Check(result.Passed && report!=null,"preview report " + action + " " + result.Reason);
+                Check(result.Passed && report!=null,"preview report " + action + " " + JsonSerializer.Serialize(result));
                 byte[] raw = File.ReadAllBytes(report!);
                 Check(CookGraph.Hash(raw)==result.ReportHash,"preview report changed");
                 File.WriteAllBytes(record,raw);

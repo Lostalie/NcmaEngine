@@ -90,7 +90,7 @@ internal sealed partial class PerformanceRecorder : IDisposable
             game?.Content.Identity.ProfileId ?? "development", game?.Content.Identity.PlanHash, build,
             game?.ContentIdentity, RuntimeInformation.OSDescription,
             $"{CpuName() ?? RuntimeInformation.ProcessArchitecture.ToString()} ({Environment.ProcessorCount})",
-            adapter?.Adapter, adapter?.Driver, renderer, screen?.Dx11DebugLayerEnabled, adapter?.VSync,
+            adapter?.Adapter, adapter?.Driver, renderer, screen?.Identity?.Supports(Ncma.Runtime.DeviceFeatures.Validation) ?? screen?.Dx11DebugLayerEnabled, adapter?.VSync,
             game?.Content.Display.Quality ?? "project", view.Width, view.Height, view.Scale,
             options.FrameRateLimit, options.FixedDelta, Stopwatch.Frequency, evidence?.Route,
             game?.Flow is { } flow ? Progress(flow) : null, evidence?.Input, evidence?.BudgetMs,

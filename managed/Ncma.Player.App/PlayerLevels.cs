@@ -153,7 +153,7 @@ public sealed partial class PlayerRunner
             var solvers = solversHost.Inspect();
             level.Bind(next.SessionId);
             lease.Services.Activate();
-            var segment = game.EndLevel(play.Status, presentation.TotalSubmittedFrames);
+            var segment = game.EndLevel(play.Status, presentation.TotalPresentedFrames);
 #if !NCMA_SHIPPING
             lease.Watch?.Started();
             VerifyTransition?.Invoke("started");

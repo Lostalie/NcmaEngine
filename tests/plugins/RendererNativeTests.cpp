@@ -107,7 +107,14 @@ int main(int argc,char** argv) {
         NcmaUiTargetApiV1 uiTargets{};
         Check(latest.query_scene_render(renderModule,7,&uiTargets,sizeof(uiTargets)-1,&error)==NCMA_BUFFER_TOO_SMALL&&error.required_bytes==72,"Short UI target API");
         Check(latest.query_scene_render(renderModule,7,&uiTargets,sizeof(uiTargets),&error)==NCMA_OK&&uiTargets.version==1&&uiTargets.capabilities==7,"UI target API negotiation");
-        Check(latest.query_scene_render(renderModule,25,&scene,sizeof(scene),&error)==NCMA_ABI_MISMATCH,"Unknown scene service version beyond frame timing");
+        Check(latest.query_scene_render(renderModule,26,&scene,sizeof(scene),&error)==NCMA_ABI_MISMATCH,"Unknown scene service version beyond device");
+        {
+            NcmaRendererDeviceApiV1 identity{};NcmaRendererDeviceV1 snapshot{};
+            Check(latest.query_scene_render(renderModule,25,&identity,23,&error)==NCMA_BUFFER_TOO_SMALL&&error.required_bytes==24&&!identity.read,"Short device service");
+            Check(latest.query_scene_render(renderModule,25,&identity,24,&error)==NCMA_OK&&identity.version==1&&identity.backend==NCMA_DEVICE_DX11&&identity.read,"Device service");
+            Check(identity.read(renderModule,handle+1,&snapshot,&error)==NCMA_INVALID_HANDLE&&!snapshot.generation,"Stale device handle");
+            Check(identity.read(renderModule,handle,&snapshot,&error)==NCMA_OK&&snapshot.struct_size==448&&snapshot.generation==handle&&snapshot.backend==NCMA_DEVICE_DX11&&snapshot.api_major==11&&snapshot.adapter[0]&&(snapshot.features&NCMA_FEATURE_RGBA8),"Live DX11 device snapshot");
+        }
         {
             NcmaRendererFrameTimingApiV1 timing{};
             Check(latest.query_scene_render(renderModule,24,&timing,sizeof(timing)-1,&error)==NCMA_BUFFER_TOO_SMALL &&

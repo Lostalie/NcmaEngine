@@ -22,7 +22,7 @@ internal static unsafe partial class Program
         pass(observation.Capture()==changed,"invalid output size cannot partially change evidence");
         foreach(uint minor in new uint[]{0,2,3,4}) {
             using var loader=new Ncma.Interop.PluginLoader();
-            Reject(()=>loader.Load(plugins,[new("unknown-platform",Ncma.Interop.ModuleKind.Platform,"NcmaPlatform.dll","NcmaPlatform.dll",1,5,[])]));
+            Reject(()=>loader.Load(plugins,[new("unknown-platform",Ncma.Interop.ModuleKind.Platform,"NcmaPlatform.dll","NcmaPlatform.dll",1,6,[])]));
             loader.Load(plugins,[new("pixel-platform",Ncma.Interop.ModuleKind.Platform,"NcmaPlatform.dll","NcmaPlatform.dll",1,minor,[])]);
             var module=loader.Modules.Single();
             Reject(()=>{using var invalid=new Ncma.Platform.PlatformWindow(module,"invalid mode",64,64,false,(Ncma.Platform.WindowMode)99);});

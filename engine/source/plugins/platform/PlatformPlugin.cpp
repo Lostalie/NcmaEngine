@@ -154,7 +154,7 @@ uint32_t NCMA_CALL ReadDiagnostic(uint64_t context, uint8_t* output, uint32_t ca
     });
 }
 enum class InitialWindowMode { Windowed, BorderlessPixels, Maximized };
-uint32_t CreateWindowCore(uint64_t context, const NcmaWindowDescriptionV1* desc, uint64_t* output, NcmaErrorV1* error, InitialWindowMode mode)
+uint32_t CreateWindowCore(uint64_t context, const NcmaWindowDescriptionV1* desc, uint64_t* output, NcmaErrorV1* error, InitialWindowMode mode, const NcmaGlWindowDescriptionV1* gl=nullptr)
 {
     return NcmaPlugin::Guard(error, [&]() -> uint32_t {
         auto valid = Validate(context, error); if (valid) return valid;
@@ -167,7 +167,17 @@ uint32_t CreateWindowCore(uint64_t context, const NcmaWindowDescriptionV1* desc,
         auto candidate = std::make_unique<Window>();
         candidate->handle = NcmaPlugin::NewWindowsHandle();
         const bool pixels = mode == InitialWindowMode::BorderlessPixels;
-        glfwDefaultWindowHints(); glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+        glfwDefaultWindowHints();
+        glfwWindowHint(GLFW_CLIENT_API, gl ? GLFW_OPENGL_API : GLFW_NO_API);
+        if (gl) {
+            glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,4);
+            glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,6);
+            glfwWindowHint(GLFW_OPENGL_PROFILE,GLFW_OPENGL_CORE_PROFILE);
+            glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT,gl->debug ? GLFW_TRUE : GLFW_FALSE);
+            glfwWindowHint(GLFW_CONTEXT_ROBUSTNESS,gl->reset_notification ? GLFW_LOSE_CONTEXT_ON_RESET : GLFW_NO_ROBUSTNESS);
+            glfwWindowHint(GLFW_DEPTH_BITS,0);
+            glfwWindowHint(GLFW_STENCIL_BITS,0);
+        }
         glfwWindowHint(GLFW_VISIBLE, static_cast<int>(desc->visible));
         glfwWindowHint(GLFW_MAXIMIZED, mode == InitialWindowMode::Maximized ? GLFW_TRUE : GLFW_FALSE);
         glfwWindowHint(GLFW_SCALE_TO_MONITOR, pixels ? GLFW_FALSE : GLFW_TRUE);
@@ -180,7 +190,9 @@ uint32_t CreateWindowCore(uint64_t context, const NcmaWindowDescriptionV1* desc,
             glfwWindowHint(GLFW_POSITION_X,x);glfwWindowHint(GLFW_POSITION_Y,y);
         }
         candidate->pointer = glfwCreateWindow(static_cast<int>(desc->width), static_cast<int>(desc->height), title.c_str(), nullptr, nullptr);
-        if (!candidate->pointer) return NcmaPlugin::Error(error, NCMA_INTERNAL_ERROR, "Window creation failed.");
+        if (!candidate->pointer) return gl
+            ? NcmaPlugin::Error(error,NCMA_UNSUPPORTED_FEATURE,"Desktop OpenGL 4.6 Core window creation failed. Check driver and context capabilities.")
+            : NcmaPlugin::Error(error,NCMA_INTERNAL_ERROR,"Window creation failed.");
         if (pixels) {
             int width=0,height=0;glfwGetFramebufferSize(candidate->pointer,&width,&height);
             if(width!=static_cast<int>(desc->width)||height!=static_cast<int>(desc->height)) {
@@ -194,6 +206,17 @@ uint32_t CreateWindowCore(uint64_t context, const NcmaWindowDescriptionV1* desc,
         glfwSetCharCallback(candidate->pointer, Text); glfwSetWindowFocusCallback(candidate->pointer, Focus);
         glfwSetFramebufferSizeCallback(candidate->pointer, Resize);
         *output = candidate->handle; window = std::move(candidate); return NCMA_OK;
+    });
+}
+uint32_t NCMA_CALL CreateGlWindow(uint64_t context,const NcmaGlWindowDescriptionV1* desc,uint64_t* output,NcmaErrorV1* error) noexcept
+{
+    return NcmaPlugin::Guard(error,[&]() -> uint32_t {
+        auto valid=Validate(context,error);if(valid)return valid;
+        if(!desc||desc->window.struct_size!=sizeof(*desc)||desc->mode>2||desc->debug>1||desc->reset_notification>1||desc->reserved)
+            return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
+        auto base=desc->window;base.struct_size=sizeof(base);
+        const auto mode=desc->mode==1?InitialWindowMode::BorderlessPixels:desc->mode==2?InitialWindowMode::Maximized:InitialWindowMode::Windowed;
+        return CreateWindowCore(context,&base,output,error,mode,desc);
     });
 }
 uint32_t NCMA_CALL PlatformCreateWindow(uint64_t context, const NcmaWindowDescriptionV1* desc, uint64_t* output, NcmaErrorV1* error) noexcept
@@ -366,7 +389,7 @@ extern "C" NCMA_EXPORT uint32_t NCMA_CALL ncma_plugin_get_api(uint32_t major, ui
 {
     const NcmaPlatformApiV1 api{{sizeof(NcmaPlatformApiV1), 1, 0, NCMA_PLATFORM, 0, Initialize, Shutdown, Status, ReadDiagnostic},
         PlatformCreateWindow, DestroyWindow, Poll, GetWindowState, SetTitle, SetIcon, RequestClose, Wait};
-    if(minor>=1 && minor<=4) {
+    if(minor>=1 && minor<=5) {
         NcmaPlatformApiV1_1 extended{api,CreatePrecisionWait,PrecisionWait,DestroyPrecisionWait};
         extended.base.module.struct_size=sizeof(extended);extended.base.module.minor=1;
         if(minor>=2) {
@@ -375,10 +398,16 @@ extern "C" NCMA_EXPORT uint32_t NCMA_CALL ncma_plugin_get_api(uint32_t major, ui
             if(minor>=3) {
                 NcmaPlatformApiV1_3 closing{pixels,CancelClose};
                 closing.base.base.base.module.struct_size=sizeof(closing);closing.base.base.base.module.minor=3;
-                if(minor==4) {
+                if(minor>=4) {
                     NcmaPlatformApiV1_4 maximized{closing,CreateMaximizedWindow};
                     maximized.base.base.base.base.module.struct_size=sizeof(maximized);
                     maximized.base.base.base.base.module.minor=4;
+                    if(minor==5) {
+                        NcmaPlatformApiV1_5 gl{maximized,CreateGlWindow};
+                        gl.base.base.base.base.base.module.struct_size=sizeof(gl);
+                        gl.base.base.base.base.base.module.minor=5;
+                        return NcmaPlugin::CopyApi(major,minor,output,capacity,error,gl,5);
+                    }
                     return NcmaPlugin::CopyApi(major,minor,output,capacity,error,maximized,4);
                 }
                 return NcmaPlugin::CopyApi(major,minor,output,capacity,error,closing,3);

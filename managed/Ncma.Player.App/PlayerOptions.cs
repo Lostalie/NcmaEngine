@@ -77,7 +77,7 @@ public sealed record PlayerOptions(string? Project, bool Headless, string? Rende
                 case "--max-fps":
                     if(!int.TryParse(Value(),NumberStyles.None,CultureInfo.InvariantCulture,out int rate))throw new ArgumentException("invalid_frame_rate_limit");
                     Ncma.Application.FramePacer.ValidateRate(rate);frameRateLimit=rate;break;
-                case "--renderer": renderer = Value(); if (renderer is not ("d3d11" or "null" or "vulkan")) throw new ArgumentException("invalid_renderer"); break;
+                case "--renderer": renderer = Value(); if (renderer is not ("d3d11" or "null" or "vulkan" or "opengl")) throw new ArgumentException("invalid_renderer"); break;
                 case "--ticks": if (!ulong.TryParse(Value(), NumberStyles.None, CultureInfo.InvariantCulture, out ulong n) || n is 0 or > 1_000_000)
                         throw new ArgumentException("invalid_ticks"); ticks = n; break;
                 case "--fixed-delta": delta = Number(); if (delta is < 1d / 240 or > .1) throw new ArgumentException("invalid_fixed_delta"); break;
@@ -89,7 +89,7 @@ public sealed record PlayerOptions(string? Project, bool Headless, string? Rende
             }
         }
         if ((help || version) && args.Length != 1) throw new ArgumentException("information_argument_conflict");
-        if (!help && !version && (project is null || headless && (ticks is null || renderer is "d3d11" or "vulkan")))
+        if (!help && !version && (project is null || headless && (ticks is null || renderer is "d3d11" or "vulkan" or "opengl")))
             throw new ArgumentException("mode_or_project_required");
         if(headless&&frameRateLimit is not null)throw new ArgumentException("headless_frame_rate_limit");
         if (windowWidth.HasValue != windowHeight.HasValue) throw new ArgumentException("window_size_pair_required");
@@ -120,8 +120,8 @@ public sealed record PlayerOptions(string? Project, bool Headless, string? Rende
             throw new ArgumentException("invalid_window_mode");
         if (Headless && (WindowSize is not null||WindowMode is not null)) throw new ArgumentException("headless_window_size");
         if (Help || Version || Project is null || !Path.IsPathFullyQualified(Project) || !Path.IsPathFullyQualified(Report) ||
-            Renderer is not (null or "d3d11" or "null" or "vulkan") || Ticks is 0 or > 1_000_000 ||
-            FrameRateLimit is <1 or >240 || Headless && (Ticks is null || Renderer is "d3d11" or "vulkan" || FrameRateLimit is not null) ||
+            Renderer is not (null or "d3d11" or "null" or "vulkan" or "opengl") || Ticks is 0 or > 1_000_000 ||
+            FrameRateLimit is <1 or >240 || Headless && (Ticks is null || Renderer is "d3d11" or "vulkan" or "opengl" || FrameRateLimit is not null) ||
             !double.IsFinite(FixedDelta) || FixedDelta is < 1d / 240 or > .1 ||
             !double.IsFinite(MaxRuntimeSeconds) || MaxRuntimeSeconds is < 1 or > 3600)
             throw new ArgumentException("invalid_run_options");
@@ -131,5 +131,5 @@ public sealed record PlayerOptions(string? Project, bool Headless, string? Rende
         }
     }
     public string EffectiveRenderer(Ncma.Application.ProjectContext project) => Renderer ?? (Headless ? "null" : project.Configuration.Renderer switch
-    { "Direct3D11" => "d3d11", "Vulkan" => "vulkan", "Null" => "null", _ => throw new ArgumentException("invalid_project_renderer") });
+    { "Direct3D11" => "d3d11", "Vulkan" => "vulkan", "OpenGL" => "opengl", "Null" => "null", _ => throw new ArgumentException("invalid_project_renderer") });
 }

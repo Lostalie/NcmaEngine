@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>NcmaEngine · M14 画面对照</title>
+<style>
+*{box-sizing:border-box}
+:root{--fg:#192627;--sub:#566866;--rule:#d8e0df;--green:#086756;--mint:#b7f8dd;--warm:#f2ab47}
+body{margin:0;background:#f4f6f4;color:var(--fg);font:15px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+main{width:min(1320px,94%);margin:0 auto 42px}
+header,.row,nav,.toolbar,.pair,.meter{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.row,nav,.meter{justify-content:space-between}
+header{padding:23px 0 18px;border-bottom:1px solid #c9d2d0}
+.brand{display:flex;align-items:center;gap:12px;font-size:16px;font-weight:700}
+.logo{width:24px;height:24px;display:inline-block;background:linear-gradient(130deg,var(--green) 45%,transparent 45% 55%,#DB8B21 55%)}
+code,#build,#sequence,.stats dd,#coord{font:13px/1.5 Consolas,"Courier New",monospace;font-variant-numeric:tabular-nums}
+#build,small,.muted{color:var(--sub)}
+#build{overflow-wrap:anywhere}
+h1{font-size:clamp(25px,2.2vw,34px);line-height:1.3;letter-spacing:-.5px;margin:23px 0 6px}
+p{margin:5px 0 12px}
+nav{margin:18px 0 15px}
+button,select{border:1px solid #bbc9c6;color:inherit;background:#fff;font:inherit;font-size:14px;min-height:38px;padding:6px 14px;border-radius:6px;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button:not(:disabled):hover,select:hover{border-color:var(--green);color:var(--green)}
+button:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:3px solid #db8b21;outline-offset:2px}
+button[aria-pressed="true"],button[aria-pressed="true"]:hover{background:var(--fg);color:white;border-color:var(--fg)}
+button b{font-size:12px;opacity:.7;margin-left:7px;font-family:Consolas,monospace}
+.pair{gap:6px}
+#groups{gap:8px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 295px;gap:16px;align-items:stretch}
+.panel,aside{border:1px solid var(--rule);background:#fff;border-radius:10px;overflow:hidden}
+.toolbar{padding:13px;gap:6px}
+.toolbar select{max-width:100%;flex:1 1 200px;min-width:0}
+.toolbar button{min-width:38px;font-size:19px;line-height:1;padding:6px}
+#sequence{color:var(--sub);text-align:center;min-width:56px}
+#viewport{display:grid;place-items:center;background:#0c1216;width:100%;aspect-ratio:16/9;position:relative;overflow:hidden}
+#display{position:relative;touch-action:none;max-width:100%;max-height:100%}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated;cursor:crosshair}
+#divider{position:absolute;top:0;bottom:0;width:2px;background:white;box-shadow:0 0 0 1px #0003;pointer-events:none;transform:translateX(-50%)}
+#divider:after{content:"‹ ›";position:absolute;background:white;color:#142021;font-size:17px;font-weight:bold;left:1px;top:50%;transform:translate(-50%,-50%);border-radius:50%;width:32px;height:32px;line-height:30px;text-align:center;box-shadow:0 1px 4px #0004}
+#stageStatus{position:absolute;inset:0;display:grid;place-items:center;color:#fff;background:#111b25;text-align:center;padding:20px}
+[hidden]{display:none!important}
+.meter{font-size:13px;background:#182428;padding:9px 14px;color:#d9e3e1}
+#coord{font-size:12px;overflow-wrap:anywhere}
+#left{color:var(--warm)}
+#right{color:var(--mint)}
+#views button{font-size:13px;padding:5px 11px;min-height:34px}
+#tools{padding:12px 14px}
+#jump{font-size:13px;border:0;padding:4px;color:var(--green)}
+aside{padding:19px;display:flex;flex-direction:column}
+.tag{font-weight:700;color:var(--green);font-size:13px}
+.tag[data-state="error"]{color:#a93425}
+.tag[data-state="error"]:before{background:#b23822}
+.tag[data-state="pending"]{color:var(--sub)}
+.tag[data-state="pending"]:before{background:var(--warm)}
+.tag:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#09906e;margin-right:8px}
+h2{font-size:20px;line-height:1.35;margin:10px 0 3px}
+#name{color:var(--sub);overflow-wrap:anywhere}
+.stats{font-size:14px;margin:15px 0 0}
+.stats div{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--rule);padding:9px 0;gap:6px}
+.stats dd{margin:0;font-size:15px;font-weight:600}
+.big{color:var(--green)}
+h3{font-size:14px;margin:12px 0 4px}
+#rules,.hint{line-height:1.75;font-size:13px;color:var(--sub)}
+.hint{margin:12px 0}
+details{border-top:1px solid var(--rule);margin-top:18px;padding-top:13px}
+summary{cursor:pointer;font-weight:600;font-size:13px}
+details code{display:block;color:var(--sub);overflow-wrap:anywhere;margin:8px 0}
+@media(max-width:980px){.layout{grid-template-columns:1fr}aside{padding:15px}.stats{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}.meter{gap:5px}header{padding:16px 0}nav{margin-top:12px}}
+@media(max-width:570px){.toolbar{padding:9px}.toolbar select{flex-basis:100%}.stats{grid-template-columns:1fr}.pair button{font-size:13px;padding:5px 10px}.hint,#coord{font-size:12px}.meter #coord{order:3;flex-basis:100%}#build{font-size:11px}#tools{gap:2px}#views button{padding:5px 8px}#viewport{aspect-ratio:4/3}#groups button{flex:1 0 40%}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><span class="logo" aria-hidden="true"></span>NcmaEngine <span class="muted">／ M14</span></div><span id="build"></span></header>
+<h1>图形后端画面对照</h1>
+<p id="intro" class="muted">在同一个模拟时刻对照独立 Player 的读回结果。</p>
+<nav aria-label="选择对照组">
+<div class="pair" id="groups" aria-label="样例与专项"></div>
+<div class="pair" id="apis" aria-label="对照后端"><span>DX11 对照</span><button value="Vulkan">Vulkan</button><button value="OpenGL">OpenGL</button></div>
+</nav>
+<div class="layout">
+<section class="panel" aria-label="原始画面对照">
+<div class="toolbar"><select id="frames" aria-label="选择画面"></select><button id="prev" aria-label="上一帧">‹</button><span id="sequence"></span><button id="next" aria-label="下一帧">›</button></div>
+<div id="viewport">
+ <div id="display" tabindex="0" role="slider" aria-label="DX11 分界位置" aria-valuemin="0" aria-valuemax="100">
+ <canvas id="canvas">需要支持 Canvas 的浏览器。</canvas><div id="divider"></div>
+ </div>
+ <span id="stageStatus" role="status">正在读取画面</span>
+</div>
+<div class="meter"><strong id="left">DX11</strong><span id="coord"></span><strong id="right"></strong></div>
+<div class="row" id="tools"><div class="pair" id="views"><button value="split">分屏</button><button value="ref">DX11</button><button value="target" id="target"></button><button value="diff">差值 ×16</button></div><button id="jump" disabled>定位最大差值</button></div>
+</section>
+<aside aria-live="polite">
+<span class="tag" id="status" data-state="pending">加载中</span>
+<h2 id="label">当前帧</h2><code id="name"></code>
+<dl class="stats">
+<div><dt>分辨率</dt><dd id="size"></dd></div><div><dt>变化像素</dt><dd id="changed"></dd></div>
+<div><dt>最大通道差</dt><dd id="peak"></dd></div><div><dt>超限像素</dt><dd class="big" id="over"></dd></div>
+<div id="hudRow"><dt>HUD 最大通道差</dt><dd id="hud"></dd></div>
+<div id="edgeRow"><dt>未匹配边缘</dt><dd id="edge"></dd></div>
+</dl>
+<h3>本组判据</h3><p id="rules"></p>
+</aside>
+</div>
+<p class="hint">拖动画面或聚焦后按方向键调整分界。指针下依次显示坐标、DX11 和目标的 RGBA 值。差值图用亮度表示四个通道中的最大绝对差，放大 16 倍并在 255 截断。统计使用原始值。画面通过分区检查后仍需人工试玩。</p>
+<details><summary>当前画面与验收报告的 SHA-256</summary><code id="hashes"></code></details>
+<noscript>此离线报告需要本机启用 JavaScript。</noscript>
+</main>
+<script id="data" type="application/json">@@M14_DATA@@</script>
+<script>
+"use strict";
+const data = JSON.parse(document.getElementById("data").textContent);
+const $ = id => document.getElementById(id);
+const put = (id, value) => $(id).textContent = value;
+const names = {guard:"路灯守卫", console:"灯塔控制台", scene:"光影与蒙皮", ui:"UI 专项"};
+const phases = {retry:"重试",continue:"继续",recover:"恢复",reopen:"重开"};
+const marks = {title:"标题", "conflict-cancel":"取消按键冲突", settings:"操作与声音",
+  signal:"琥珀灯已点亮", checkpoint:"琥珀灯检查点", failed:"本关失败", respawn:"恢复进度",
+  impact:"角色命中", completed:"关卡完成", cache:"缓存纹理"};
+function title(key) {
+  if (key.startsWith("joint-")) {
+    const [,idx,level] = key.split("-");
+    return "姿态 " + (Number(idx) + 1) + " · 阴影 " + level;
+  }
+  if (key.startsWith("frame-")) return "UI 呈现帧 " + key.slice(6);
+  if (!key.includes("-")) return marks[key] || key;
+  const phase = key.split("-")[0], mark = key.slice(phase.length + 1);
+  return (phases[phase] || phase) + " · " + (marks[mark] || mark);
+}
+const context = $("canvas").getContext("2d", {alpha:false});
+let api = "Vulkan", mode = "guard", view = "split", split = 0.5, index = 0, serial = 0, frame = null;
+const selections = {guard: data.modes.guard.findIndex(x => x.name === "continue-impact")};
+const count = Object.values(data.modes).reduce((n, group) => n + group.length, 0);
+put("intro", count + " 个画面与 DX11 逐一配对，共 " + (count*2) + " 组比较。拖动分界线查看相同位置。");
+put("build","Windows x64  /  " + data.build + "  /  " + data.runtime);
+for (const [key,label] of Object.entries(names)) {
+  const button = document.createElement("button"), size = document.createElement("b");
+  button.value = key;
+  button.textContent = label;
+  size.textContent = data.modes[key].length;
+  button.append(size);
+  $("groups").append(button);
+}
+function active(group, value) {
+  for (const button of $(group).querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", button.value === value ? "true" : "false");
+  }
+}
+function choose(group) {
+  mode = group;
+  index = Math.max(selections[group] || 0, 0);
+  $("frames").replaceChildren(...data.modes[mode].map((item, i) => new Option(title(item.name),i)));
+  select(index);
+}
+function rules() {
+  const p = data.policy, s = p.scene;
+  switch (mode) {
+    case "ui": return "UI 专项逐通道比对全部像素，最大允许差值 " + p.ui.maximumChannelError + "。";
+    case "console": return "完整对照文字、按钮和背景，单通道允许差值 " + p.replay.consoleMaximumChannelError + "。同时核对输入与事件顺序。";
+    default: {
+      const region = mode === "scene" ? "指定 HUD 区域" : "顶部 HUD 区域";
+      const cap = mode === "scene" ? s.hudMaximumChannelError : p.replay.guardHudMaximumChannelError;
+      return "内区通道差 > " + s.interiorChannelError + " 的占比上限 " + s.maximumInteriorFractionOverLimit*100
+        + "%。在 " + s.edgeRadiusPixels + " 像素范围匹配边缘，未匹配比例上限 " + s.maximumUnmatchedEdgeFraction*100
+        + "%。每块 " + s.tilePixels + " × " + s.tilePixels + " 超限占比上限 " + s.maximumTileFractionOverLimit*100
+        + "%。" + region + "单通道允许差值 " + cap + "。";
+    }
+  }
+}
+async function raw(hash, size) {
+  const bytes = Uint8Array.from(atob(data.buffers[hash]), c => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
+  const content = await new Response(stream).arrayBuffer();
+  if (content.byteLength !== size) throw Error("数据长度不符");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", content));
+  const id = Array.from(digest, b => b.toString(16).padStart(2,"0")).join("").toUpperCase();
+  if (id !== hash) throw Error("读回摘要不匹配");
+  return new Uint8ClampedArray(content);
+}
+function redraw() {
+  active("views", view);
+  $("divider").hidden = view !== "split";
+  $("display").setAttribute("aria-valuenow", Math.round(split * 100));
+  $("display").setAttribute("aria-valuetext", "DX11 " + Math.round(split*100) + "%");
+  $("display").setAttribute("aria-disabled", view !== "split" ? "true" : "false");
+  $("divider").style.left = (split * 100) + "%";
+  put("left", view === "diff" ? "Δ ×16" : view === "target" ? api : "DX11");
+  put("right", view === "split" ? api : "");
+  if (!frame) return;
+  const {w,h,ref,target,diff} = frame;
+  const line = Math.round(w * split);
+  context.putImageData(view === "ref" ? ref : view === "diff" ? diff : target,0,0);
+  if (view === "split" && line) context.putImageData(ref,0,0,0,0,line,h);
+}
+function sample(x,y) {
+  if (!frame) return;
+  const i = (frame.w*y + x)*4;
+  const color = d => d.data.subarray(i,i+4).join(",");
+  put("coord", "(" + x + "," + y + ")   " + color(frame.ref) + "  /  " + color(frame.target));
+}
+function resize() {
+  if (!frame) return;
+  const {w,h} = frame;
+  const scale = Math.min($("viewport").clientWidth/w, $("viewport").clientHeight/h);
+  $("display").style.width = Math.floor(w*scale) + "px";
+  $("display").style.height = Math.floor(h*scale) + "px";
+}
+async function select(i) {
+  const token = ++serial;
+  const list = data.modes[mode];
+  index = selections[mode] = (i + list.length) % list.length;
+  const item = list[index], row = item[api], {w,h} = item;
+  frame = null;
+  $("frames").value = String(index);
+  active("groups",mode);
+  active("apis",api);
+  put("target",api);
+  put("sequence",(index+1) + " / " + list.length);
+  put("label",title(item.name));
+  put("name",item.name);
+  put("size",w + " × " + h);
+  put("changed",row.changed.toLocaleString());
+  put("peak",row.peak + " / 255");
+  put("over",row.over);
+  put("rules",rules());
+  $("hudRow").hidden = row.hudPeak === undefined;
+  $("edgeRow").hidden = row.unmatchedFraction === undefined;
+  put("hud",row.hudPeak ?? "");
+  put("edge",((row.unmatchedFraction ?? 0)*100).toFixed(3) + "%");
+  put("hashes","DX11  " + item.ref + "\n" + api + "  " + row.actual + "\n部署  " + data.deployment + "\n报告  " + data.source);
+  $("hashes").style.whiteSpace = "pre-wrap";
+  put("coord","");
+  redraw();
+  $("jump").disabled = true;
+  $("stageStatus").hidden = false;
+  put("stageStatus","正在核对读回数据");
+  $("status").setAttribute("data-state","pending");
+  put("status","核对中");
+  try {
+    const [a,b] = await Promise.all([raw(item.ref,4*w*h),raw(row.actual,4*w*h)]);
+    if (token !== serial) return;
+    const diff = new ImageData(w,h);
+    let peak = 0, changed = 0, at = 0;
+    for (let j=0;j<a.length;j+=4) {
+      let v=0;
+      for (let c=0;c<4;c++) v=Math.max(v,Math.abs(a[j+c]-b[j+c]));
+      if (v) changed++;
+      if (v>peak) {peak=v;at=j/4;}
+      diff.data[j]=diff.data[j+1]=diff.data[j+2]=v*16;
+      diff.data[j+3]=255;
+    }
+    if (peak !== row.peak || changed !== row.changed) throw Error("读回统计不一致");
+    frame = {w,h,ref:new ImageData(a,w,h),target:new ImageData(b,w,h),diff,at};
+    $("canvas").width=w; $("canvas").height=h;
+    $("jump").disabled = !peak;
+    $("stageStatus").hidden = true;
+    $("status").setAttribute("data-state","pass");
+    put("status",changed ? "符合分区判据" : "逐像素一致");
+    resize();redraw();sample(Math.floor(w/2),Math.floor(h/2));
+  } catch(e) {
+    if (token !== serial) return;
+    $("status").setAttribute("data-state","error");
+    put("status","画面未核验");
+    put("stageStatus","无法核对数据，请使用支持解压流和本地摘要的新版本浏览器。 " + e.message);
+  }
+}
+function point(e) {
+  if (!frame) return;
+  const box = $("canvas").getBoundingClientRect();
+  const x = Math.max(0, Math.min(1,(e.clientX-box.left)/box.width));
+  const y = Math.max(0, Math.min(1,(e.clientY-box.top)/box.height));
+  if (view === "split" && $("display").hasPointerCapture(e.pointerId)) {split=x;redraw();}
+  sample(Math.min(frame.w-1,Math.floor(x*frame.w)),Math.min(frame.h-1,Math.floor(y*frame.h)));
+}
+$("display").onpointerdown = e => {
+  if (!frame || !e.isPrimary || e.button !== 0) return;
+  $("display").setPointerCapture(e.pointerId); point(e);
+};
+$("display").onpointermove = point;
+$("display").onkeydown = e => {
+  if (view !== "split" || !["ArrowLeft","ArrowRight","Home","End"].includes(e.key)) return;
+  e.preventDefault();
+  split = e.key === "Home" ? 0 : e.key === "End" ? 1 :
+    Math.min(1,Math.max(0,split + (e.key === "ArrowLeft" ? -0.02 : 0.02)));
+  redraw();
+};
+$("jump").onclick = () => {
+  if (!frame) return;
+  const x=frame.at%frame.w,y=Math.floor(frame.at/frame.w);
+  view="diff";redraw();sample(x,y);
+  const size=Math.max(4,Math.round(frame.w/90));
+  context.strokeStyle="#ffb442";
+  context.lineWidth=Math.max(1,frame.w/500);
+  context.strokeRect(x-size+.5,y-size+.5,size*2,size*2);
+};
+for (const button of $("groups").querySelectorAll("button")) button.onclick = () => choose(button.value);
+for (const button of $("apis").querySelectorAll("button")) button.onclick = () => {api=button.value;select(index);};
+for (const button of $("views").querySelectorAll("button")) button.onclick = () => {view=button.value;redraw();};
+$("prev").onclick=()=>select(index-1);
+$("next").onclick=()=>select(index+1);
+$("frames").onchange=e=>select(Number(e.target.value));
+window.addEventListener("resize",resize);
+choose("guard");
+</script>
+</body>
+</html>

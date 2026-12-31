@@ -86,6 +86,44 @@ internal static unsafe partial class Program
             Pass(runner.LastNativeFailureDiagnostic is {Operation:(uint)GpuFailureOperation.ExplicitAbandon,NativeCode:null,DeviceReason:0},"runner retains numeric diagnosis after final shutdown without retaining exception or DLL");
             Pass(!PinLocked(fixture.GenerationPath),"runner final CPU source pins drained");
         }
+        // The old renderer may already be gone when a replacement pipeline fails.
+        // A new review is required and a persistent error must terminate.
+        foreach (string mode in new[] { "accept", "decline", "persistent" })
+        {
+            using var runner = new PlayerRunner();
+            var approvals = new List<PlayerGraphicsRecoveryRequest>();
+            bool injected = false, preparationFault = false;
+            int attempts = 0;
+            RenderPipeline Factory(float exposure, float ambient, bool shadows)
+            {
+                if (preparationFault)
+                {
+                    attempts++;
+                    throw new InvalidOperationException("test replacement preparation");
+                }
+                return new Scene3DPipeline(exposure, ambient, shadows: shadows);
+            }
+            var result = runner.RunForVerification(new PlayerOptions(project, false, null, 8, 1d/60, 30,
+                Path.Combine(output, "prepare-" + mode + ".json"), false, false), plugins,
+                (_, _, _) => {
+                    if (injected) return;
+                    injected = preparationFault = true;
+                    throw new InvalidOperationException("test interrupted capture");
+                }, pipelineFactory: Factory, confirmGraphicsRecovery: request => {
+                    approvals.Add(request);
+                    if (!request.Retry) return true;
+                    if (mode == "accept") preparationFault = false;
+                    return mode != "decline";
+                });
+            Pass(approvals.Count == 2 && !approvals[0].Retry && approvals[1] is { Retry: true, RetryStage: "prepare" }
+                && approvals[0].Review.Token != approvals[1].Review.Token && approvals[0].Review.Play == approvals[1].Review.Play
+                && approvals[0].Review.RendererGeneration != approvals[1].Review.RendererGeneration,
+                "fresh preparation approval without another gameplay tick " + mode);
+            Pass((result.ExitCode == 0) == (mode == "accept") && attempts == (mode == "persistent" ? 2 : 1)
+                && result.Graphics?.FirstFault is { Operation: (uint)GpuFailureOperation.ExplicitAbandon }
+                && result.ShutdownErrors.Length == 0 && runner.Status.Phase == PlayerRunnerPhase.Idle,
+                $"bounded preparation failure {mode}: exit={result.ExitCode}, attempts={attempts}, phase={runner.Status.Phase}");
+        }
         foreach(string mode in new[]{"decline","throw","reenter"}) {
             using var runner=new PlayerRunner();int prompts=0,captures=0;
             var report=runner.RunForVerification(new PlayerOptions(project,false,null,2,1d/60,30,Path.Combine(output,mode+".json"),false,false){MemoryCheckpoints=true},plugins,

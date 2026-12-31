@@ -24,7 +24,7 @@ internal sealed class WorkflowWindowsProcess
         }
         return result.Append('\\', slashes * 2).Append('"').ToString();
     }
-    internal static string WorkerEnvironment(string runner, string scratch, bool gamePreview = false)
+    internal static string WorkerEnvironment(string runner, string scratch, bool gamePreview = false, bool gameProbe = false, bool isolated = false)
     {
         string windows = System.Environment.GetFolderPath(System.Environment.SpecialFolder.Windows);
         // No ambient credentials, proxy variables, SDK hooks or executable search extensions.
@@ -35,6 +35,7 @@ internal sealed class WorkflowWindowsProcess
             ["PATH"] = Path.GetDirectoryName(runner) + ";" + Path.Combine(windows, "System32"),
             ["PATHEXT"] = ".EXE",
             ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1", ["POWERSHELL_TELEMETRY_OPTOUT"] = "1", ["POWERSHELL_UPDATECHECK"] = "Off" };
+        if (gameProbe) env.Add("NCMA_GAME_PROBE", isolated ? "isolated" : "1");
         if (gamePreview) env.Add("NCMA_GAME_PREVIEW", "1");
         return string.Join('\0', env.Select(p => p.Key + "=" + p.Value)) + "\0\0";
     }

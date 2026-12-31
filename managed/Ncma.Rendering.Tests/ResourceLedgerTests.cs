@@ -28,7 +28,12 @@ internal static unsafe partial class Program
         Pass(query(context,24,null,40,error)==(uint)PluginResult.InvalidArgument,"null frame timing table");
         Pass(query(context,24,frameApi,40,error)==0&&*(uint*)frameApi==40&&*(uint*)(frameApi+4)==1&&*(ulong*)(frameApi+8)==1&&
             *(nint*)(frameApi+16)!=0&&*(nint*)(frameApi+24)!=0&&*(nint*)(frameApi+32)!=0,"query24/v1");
-        Pass(query(context,25,api,24,error)==(uint)PluginResult.AbiMismatch,"unknown query beyond frame timing service");
+        Pass(query(context,25,api,23,error)==(uint)PluginResult.BufferTooSmall &&
+            new ReadOnlySpan<byte>(api,24).ToArray().All(v=>v==0xA5),"short device table no write");
+        Pass(query(context,25,null,24,error)==(uint)PluginResult.InvalidArgument,"null device table");
+        Pass(query(context,25,api,24,error)==0 && *(uint*)api==24 && *(uint*)(api+4)==1 &&
+            *(uint*)(api+8)==1 && *(uint*)(api+12)==0 && *(nint*)(api+16)!=0,"DX11 query25/v1");
+        Pass(query(context,26,api,24,error)==(uint)PluginResult.AbiMismatch,"unknown query beyond device service");
         Pass(query(context,22,null,24,error)==(uint)PluginResult.InvalidArgument,"null table");
         Pass(query(context,22,api,24,error)==0&&*(uint*)api==24&&*(uint*)(api+4)==1&&*(ulong*)(api+8)==1,"query22/v1");
         var read=(delegate* unmanaged[Cdecl]<ulong,ulong,void*,uint,void*,uint>)(*(nint*)(api+16));

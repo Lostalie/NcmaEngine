@@ -12,6 +12,16 @@ public sealed class WindowsConfirmation
     [DllImport("user32.dll",CharSet=CharSet.Unicode,ExactSpelling=true,SetLastError=true)]
     private static extern int MessageBoxW(nint owner,string text,string caption,uint type);
     [DllImport("user32.dll")] private static extern nint GetActiveWindow();
+    public void ShowError(string text, string caption)
+    {
+        if (Environment.CurrentManagedThreadId != _owner || _showing || !OperatingSystem.IsWindows())
+            throw new InvalidOperationException("Error dialog requires a Windows owner thread.");
+        if (text.Length > 4096 || caption.Length > 256 || text.Contains('\0') || caption.Contains('\0'))
+            throw new ArgumentException("Bounded text required.");
+        _showing = true;
+        try { _ = MessageBoxW(GetActiveWindow(), text, caption, 0x10 | 0x2000); }
+        finally { _showing = false; }
+    }
     public bool Confirm(string text,string caption)
     {
         if(Environment.CurrentManagedThreadId!=_owner||_showing)throw new InvalidOperationException("Confirmation requires a nonreentrant owner thread.");

@@ -8,6 +8,8 @@ public sealed record GameInstallReview(ExportReceipt Candidate, string Approval,
 
 public sealed partial class GameExportWorkspace
 {
+    // Used by the integration harness to give each package its own empty progress copy.
+    internal string? ProbeScratch { get; init; }
     private GameBuildOperation? lastBuild;
     private ExportPlan? lastPlan;
     private GameInstallReview? install;
@@ -38,7 +40,7 @@ public sealed partial class GameExportWorkspace
         preview = null;
         if (lastBuild is not { Result.IsCompletedSuccessfully: true } || !ReferenceEquals(candidate,lastBuild.Result.Result) ||
             candidate.Step != ExportStep.Staged || candidate.Target.Project != ProjectId || lastPlan == null ||
-            candidate.Target.Plan != lastPlan.Hash || lastPlan.Profile.Levels.IsEmpty || switched != null)
+            candidate.Target.Plan != lastPlan.Hash || switched != null)
             throw new InvalidOperationException("export_level_candidate_required");
         return preview = new(candidate,GameHostCommand.LevelApproval(candidate),Stopwatch.GetTimestamp());
     }
@@ -51,7 +53,7 @@ public sealed partial class GameExportWorkspace
         preview = null;
         if (switched != null || lastPlan == null || Capture(lastPlan.Options,out _).Hash != lastPlan.Hash)
             throw new InvalidOperationException("export_stale_candidate");
-        return playing = Task.Run(() => GameHostCommand.PlayLevels(review,token));
+        return playing = Task.Run(() => GameHostCommand.PlayLevels(review,token,ProbeScratch));
     }
 
     public GameInstallReview ReviewInstall(ExportReceipt candidate)
@@ -72,7 +74,8 @@ public sealed partial class GameExportWorkspace
         install = null;
         if (lastPlan is null || Capture(lastPlan.Options, out _).Hash != lastPlan.Hash)
             throw new InvalidOperationException("export_stale_candidate");
-        return switched = Task.Run(() => ExportTransaction.Install(review.Candidate, review.Approval, GameHostCommand.Probe, token));
+        return switched = Task.Run(() => ExportTransaction.Install(review.Candidate, review.Approval,
+            (directory, receipt, ct) => GameHostCommand.Probe(directory, receipt, ct, ProbeScratch), token));
     }
 
     public Task<GameArchive> Archive(ExportReceipt product, CancellationToken token)

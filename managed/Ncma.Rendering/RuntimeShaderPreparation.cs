@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Ncma.Interop;
+using Ncma.Runtime;
 
 namespace Ncma.Rendering;
 
@@ -62,8 +63,15 @@ public sealed unsafe partial class RendererSession
             if(_uiKernelReady)ReplaceUiShaders(prepared.Ui!);else CreateUiShaders(prepared.Ui!);
         }finally{preparing=false;}
     }
+    internal void CheckShaderBackend(RuntimeShaderPackage package)
+    {
+        if(Backend!=package.Backend)throw new ArgumentException($"Expected {Backend} shader package, received {package.Backend}.");
+        if(package.Skinning)Device?.Require(DeviceFeatures.Compute);
+        if(package.Profile==ShaderProfile.SceneEnvironment)Device?.Require(DeviceFeatures.Cube);
+    }
     private ValidateRuntimeShadersNative? _validateRuntimeShaders;
     internal void ValidateRuntimeShaders(RuntimeShaderPackage package) {
+        CheckShaderBackend(package);
         if(package.Profile==ShaderProfile.SceneEnvironment)throw new ArgumentException("Environment packages require query15.");
         VerifyShaderPreparation();
         if(_validateRuntimeShaders is null) {
@@ -119,6 +127,7 @@ public sealed class DefaultRuntimeShaderService(RendererSession renderer)
             if(profile is not (ShaderProfile.Flat2D or ShaderProfile.Scene3D or ShaderProfile.SceneEnvironment)||profile==ShaderProfile.Flat2D&&(shadows||skin))throw new ArgumentException("Default shader profile/features.");
             if (_files is not null) package = _files.Get(profile,shadows,skin);
             else if(!_packages.TryGetValue((profile,shadows,skin),out package!)) {
+                if(renderer.Backend!=Ncma.Runtime.GraphicsBackend.Direct3D11)throw new InvalidOperationException($"Missing offline {renderer.Backend} shader package for {profile}.");
                 if(_packages.Count>=9)throw new ArgumentException("Default shader package cache budget.");
                 using var compiler=new ShaderCompilerService(renderer,allowed);var inputs=new List<RuntimeShaderInput>();
                 if(profile==ShaderProfile.Flat2D){

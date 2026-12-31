@@ -11,6 +11,15 @@ public sealed class WindowInputAccumulator
     public double PointerY { get; private set; }
     public ulong Sequence => _sequence;
     private void Verify() { if (Environment.CurrentManagedThreadId != _owner) throw new InvalidOperationException("Input adapter requires owner thread."); }
+    // Native event numbers restart with a replacement window. Gameplay sequence does not.
+    public void WindowRecreated()
+    {
+        Verify();
+        _lastEvent = 0;
+        Focused = false;
+        CancelInteraction = true;
+        Array.Clear(_held); Array.Clear(_pressed); Array.Clear(_released);
+    }
     public void Update(WindowState state, ReadOnlySpan<InputEvent> events)
     {
         Verify();

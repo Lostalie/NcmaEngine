@@ -28,7 +28,10 @@ int main()
         Check(ncma_plugin_get_api(1,2,&api,144,&error)==NCMA_BUFFER_TOO_SMALL&&error.required_bytes==152);
         Check(ncma_plugin_get_api(1,3,&api,sizeof(api),&error)==NCMA_BUFFER_TOO_SMALL&&error.required_bytes==160);
         Check(ncma_plugin_get_api(1,4,&api,sizeof(api),&error)==NCMA_BUFFER_TOO_SMALL&&error.required_bytes==168);
-        Check(ncma_plugin_get_api(1,5,&api,sizeof(api),&error)==NCMA_ABI_MISMATCH);
+        Check(ncma_plugin_get_api(1,5,&api,sizeof(api),&error)==NCMA_BUFFER_TOO_SMALL&&error.required_bytes==176);
+        NcmaPlatformApiV1_5 gl{};
+        Check(ncma_plugin_get_api(1,5,&gl,sizeof(gl),&error)==NCMA_OK&&gl.create_gl_window&&gl.base.base.base.base.base.module.minor==5);
+        Check(ncma_plugin_get_api(1,6,&api,sizeof(api),&error)==NCMA_ABI_MISMATCH);
         NcmaPlatformApiV1_3 closing{};
         Check(ncma_plugin_get_api(1,3,&closing,sizeof(closing),&error)==NCMA_OK&&
             closing.base.base.base.module.minor==3&&closing.base.base.base.module.struct_size==160&&closing.cancel_close);

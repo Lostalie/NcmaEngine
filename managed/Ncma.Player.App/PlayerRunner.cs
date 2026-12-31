@@ -7,6 +7,7 @@ using Ncma.Interop;
 using Ncma.Physics;
 using Ncma.Rendering;
 using Ncma.Scene;
+using Ncma.Runtime;
 namespace Ncma.Player.App;
 
 public sealed partial class PlayerRunner
@@ -30,8 +31,11 @@ public sealed partial class PlayerRunner
     internal ReplayEvidence? ReplayProfile { get; set; }
     internal string? ProfileFile { get; set; }
     internal bool PlainReplay { get; set; }
+    internal bool? ValidateReplay { get; set; }
+    internal bool VerifyEndurance { get; set; }
     private PerformanceRecorder? recorder;
-    internal PlayerReport VerifyGame(GameLaunch game, ReplayInput input, Action<byte[], uint, uint> capture)
+    internal PlayerReport VerifyGame(GameLaunch game, ReplayInput input, Action<byte[], uint, uint> capture,
+        Func<PlayerGraphicsRecoveryRequest,bool>? confirm = null)
     {
         if (_runActive || _replay is not null) throw new InvalidOperationException("game_probe_busy");
         _replay = input;
@@ -39,18 +43,19 @@ public sealed partial class PlayerRunner
         {
             var budget = game.Flow == null ? game.Options with { Ticks=155,MaxRuntimeSeconds=30 } :
                 game.Options with { Ticks=1800,MaxRuntimeSeconds=150,MemoryCheckpoints=true,PresentationCosts=true };
+            if (VerifyEndurance) budget = budget with { Ticks=null, MaxRuntimeSeconds=3720 };
             if (PlainReplay) budget = budget with { PresentationCosts=false, MemoryCheckpoints=false };
             if (ProfileFile != null) budget = budget with { ProfileOutput=ProfileFile, SimulationCosts=true,
                 LoopCosts=true, MemoryCheckpoints=true, PresentationCosts=true };
             return RunCore(budget, null,
-                Path.Combine(game.Source.Root, "plugins"), false, null, capture, game: game);
+                Path.Combine(game.Source.Root, "plugins"), false, null, capture, confirmGraphicsRecovery: confirm, game: game);
         }
         finally { _replay = null; }
     }
 #endif
 
-    internal PlayerReport RunShipping(GameLaunch game)
-        => RunCore(game.Options, null, null, true, null, null, game: game);
+    internal PlayerReport RunShipping(GameLaunch game, Func<PlayerGraphicsRecoveryRequest, bool>? confirm = null)
+        => RunCore(game.Options, null, null, true, null, null, confirmGraphicsRecovery: confirm, game: game);
     private PlayerReport RunCore(PlayerOptions options,Func<bool>? cancelled,string? pluginRoot,bool visible,
         Action<PlaySession,ulong>? trustedInput,Action<byte[],uint,uint>? capture,Ncma.Rendering.Scene.PostProcessModules? postModules=null,
         Func<float,float,bool,RenderPipeline>? pipelineFactory=null, SceneUiActions? uiActions=null,Func<PlayerGraphicsRecoveryRequest,bool>? confirmGraphicsRecovery=null, GameLaunch? game=null)
@@ -81,6 +86,14 @@ public sealed partial class PlayerRunner
         string checkpoint = "startup";
         string? gameFailure = null, gameSite = null;
         bool? dx11DebugLayerEnabled = null;
+        GraphicsBackend? requested = null;
+        DeviceFeatures required = 0;
+        string? graphicsFailure = null;
+        PlayerGraphicsReport? graphics = null;
+        bool? validation = null;
+#if !NCMA_SHIPPING
+        if (_replay != null) validation = ValidateReplay;
+#endif
         PresentationCostReport? costs=null;
         Ncma.Characters.SceneSimulationCostReport? simulationCosts=null;
         LoopCostCapture? loopCosts=null;
@@ -103,8 +116,17 @@ public sealed partial class PlayerRunner
             var development = game is null
                 ? ProjectContext.Load(options.Project ?? throw new ArgumentException("project_required")) : null;
             project = game?.Source ?? new PlayerSource(development!.Root, development.Configuration, development.GameplayAssemblyPath);
-            renderer = game is null ? options.EffectiveRenderer(development!) : "d3d11";
-            if (renderer == "vulkan" || !options.Headless && renderer == "null") { exit = 7; reason = "renderer_unimplemented"; }
+            renderer = game is null ? options.EffectiveRenderer(development!) : game.Content.Backend.PlayerKey();
+            if (renderer != "null") requested = GraphicsBackends.FromPlayer(renderer);
+            string plugins = Path.GetFullPath(pluginRoot ?? Path.Combine(AppContext.BaseDirectory, "plugins"));
+            string deployment = AppContext.BaseDirectory;
+            if (game == null && requested is GraphicsBackend.Vulkan or GraphicsBackend.OpenGL)
+            {
+                deployment = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(plugins))!, "backends", requested.ToString()!);
+                plugins = Path.Combine(deployment, "plugins");
+                if (!File.Exists(Path.Combine(plugins, "NcmaRenderer.dll"))) graphicsFailure = "build";
+            }
+            if (graphicsFailure != null || !options.Headless && renderer == "null") { exit = 7; reason = "renderer_unimplemented"; }
             else
             {
                 if (project.Configuration.Plugins.Length != 0) throw new NotSupportedException("project_plugin_overrides_unimplemented");
@@ -128,16 +150,28 @@ public sealed partial class PlayerRunner
                 if (!options.Headless)
                 {
                     phase = "dependencies";
+#if !NCMA_SHIPPING
+                    if (game == null && requested is GraphicsBackend.Vulkan or GraphicsBackend.OpenGL &&
+                        File.Exists(Path.Combine(deployment, DeploymentManifest.FileName)))
+                    {
+                        checkpoint = "module_identity";
+                        DeploymentManifest.Validate(deployment);
+                    }
+#endif
                     checkpoint = "shaders";
-                    shaderFiles = RuntimeShaderFileSet.ForHost(AppContext.BaseDirectory,project.Root,project.Configuration.ShaderPackages);
+                    shaderFiles = RuntimeShaderFileSet.ForHost(deployment,project.Root,project.Configuration.ShaderPackages);
+                    if (shaderFiles == null ? requested != GraphicsBackend.Direct3D11 : shaderFiles.Backend != requested)
+                        throw new InvalidDataException("player_shader_backend");
+                    if (project.Configuration.ShaderPackages is { } selection)
+                        required = GameGraphicsLink.Requirements(selection);
                     if (uiPackage is not null && shaderFiles is not null) _ = shaderFiles.Get(ShaderProfile.Flat2D,false,false);
                     Ncma.Rendering.Scene.SceneEnvironmentPreflight.RequireShaderClosure(shaderFiles,startup);
                     if(game?.Content is { Levels: not null, Shadows: not null } ||
                        Ncma.Scene.Rendering.SceneShadowState.Read(startup)?.Quality==Ncma.Assets.SceneShadowQuality.High&&Ncma.Rendering.Scene.ScenePostProcessPreflight.HasGeometry(startup))
-                        shadowLibrary=RuntimeShadowLibrary.ForHost(AppContext.BaseDirectory,project.Root,project.Configuration.ShadowLibrary);
+                        shadowLibrary=RuntimeShadowLibrary.ForHost(deployment,project.Root,project.Configuration.ShadowLibrary);
                     if(game?.Content is { Levels: not null, Post: not null } ||
                        Ncma.Rendering.Scene.ScenePostProcessPreflight.HasSettings(startup)&&Ncma.Rendering.Scene.ScenePostProcessPreflight.HasGeometry(startup)) {
-                        postLibrary=RuntimePostProcessLibrary.ForHost(AppContext.BaseDirectory,project.Root,project.Configuration.PostProcessLibrary);
+                        postLibrary=RuntimePostProcessLibrary.ForHost(deployment,project.Root,project.Configuration.PostProcessLibrary);
                         if (Ncma.Rendering.Scene.ScenePostProcessPreflight.HasSettings(startup))
                             Ncma.Rendering.Scene.ScenePostProcessPreflight.ValidateFiles(startup,postLibrary);
                     }
@@ -174,7 +208,6 @@ public sealed partial class PlayerRunner
                 // No live ECS is constructed until the explicit cold scene dependencies resolve.
                 checkpoint = "scene";
                 var runtimeScene = baked.Image.Instantiate(baked.Components);
-                string plugins = Path.GetFullPath(pluginRoot ?? Path.Combine(AppContext.BaseDirectory, "plugins"));
                 checkpoint = "physics";
                 physics = game is null ? new(plugins, project.Configuration.PhysicsEnabled, characterSupport:hasPhysics) :
                     new(plugins, (game.Content.Box2D ? PhysicsSolvers.Box2D : PhysicsSolvers.None) |
@@ -184,7 +217,8 @@ public sealed partial class PlayerRunner
                 {
                     checkpoint = "renderer";
                     presentation = new(plugins, visible, pipelineFactory,options.PresentationCosts,loopCosts,options.FrameRateLimit,stages,options.WindowSize,options.WindowMode??Ncma.Platform.WindowMode.Windowed,resourceMemory,
-                        game?.Content.Identity.DisplayName, game?.Content.Display.Icon, game?.Content.Display.View == "Flat2D");
+                        game?.Content.Identity.DisplayName, game?.Content.Display.Icon, game?.Content.Display.View == "Flat2D",
+                        requested!.Value, required, validation);
                     presentation.Start(shaderFiles,postLibrary,postModules,shadowLibrary);
                     pacer=presentation.Pacer;
                     checkpoint = "presentation";
@@ -290,22 +324,45 @@ public sealed partial class PlayerRunner
                         recorder?.Simulated(play, simulationCosts, sceneRuntime, game);
 #endif
                         loopCosts?.Phase(LoopCostPhase.Presentation);
+                        checkpoint = "present";
                         try{presentation!.Present(play,frameCapture);}
                         catch when(confirmGraphicsRecovery is not null&&play.State is PlayState.Running or PlayState.Paused){
+                            checkpoint = "recovery";
+                            game?.Flow?.CancelPendingPresentation();
                             loopCosts?.Phase(LoopCostPhase.Recovery);
                             // Only presentation failures enter this path. Never replay input or the
                             // already committed gameplay frame, and never recover a faulted script.
-                            for(int attempt=0;;attempt++){
-                                if(attempt==16||clock.Elapsed.TotalSeconds>=options.MaxRuntimeSeconds)throw;
-                                var review=presentation!.ReviewGraphicsRecovery(true);
-                                bool approved=confirmGraphicsRecovery(new(review,attempt!=0,presentation.FirstGraphicsFailure,presentation.FirstNativeFailure));CheckRun();
-                                if(!approved)throw;
-                                try{presentation.RebuildGraphics(review);}
-                                catch{CheckRun();continue;}
+                            // Each stage can request at most one additional, fresh approval.
+                            // Never retry a device creation, program or presentation failure.
+                            string? retryStage = null;
+                            for (int attempt = 0; ; attempt++) {
+                                if (attempt >= 3 || clock.Elapsed.TotalSeconds >= options.MaxRuntimeSeconds) throw;
+                                var review = presentation!.ReviewGraphicsRecovery(true);
+                                bool approved = confirmGraphicsRecovery(new(review, retryStage != null,
+                                    presentation.FirstGraphicsFailure, presentation.FirstNativeFailure) { RetryStage = retryStage });
+                                CheckRun();
+                                if (!approved) throw;
+                                try { presentation.RebuildGraphics(review); }
+                                catch (Exception e) when (retryStage == null && presentation.GraphicsStage == "retirement" &&
+                                    e is RendererInUseException or PluginException { Result: PluginResult.Busy })
+                                {
+                                    CheckRun();
+                                    retryStage = "retire";
+                                    continue;
+                                }
+                                catch (InvalidOperationException) when (retryStage != "prepare" && presentation.MayReviewPreparationFailure)
+                                {
+                                    CheckRun();
+                                    retryStage = "prepare";
+                                    continue;
+                                }
+                                CheckRun();
+                                presentation.Present(play);
                                 CheckRun();previous=clock.Elapsed.TotalSeconds;break;
                             }
                             loopOutcome=LoopCostOutcome.Recovered;
                         }
+                        checkpoint = "runtime";
                         CheckRun();
                     }
                     if (status.State == PlayState.Faulted) { exit = 5; reason = "gameplay_fault"; break; }
@@ -342,7 +399,7 @@ public sealed partial class PlayerRunner
                 digest = Convert.ToHexString(SHA256.HashData(play.Scene.CaptureCheckpoint().CopyBytes()));
                 if (presentation is not null)
                 {
-                    rendered = presentation.TotalSubmittedFrames;
+                    rendered = presentation.TotalPresentedFrames;
                     validationErrors = presentation.TotalValidationErrors; validationWarnings = presentation.TotalValidationWarnings;
                     if (validationErrors != 0 || validationWarnings != 0) { exit = 5; reason = "graphics_validation_failed"; }
                 }
@@ -356,6 +413,8 @@ public sealed partial class PlayerRunner
                 gameFailure = checkpoint;
                 gameSite = GameLaunch.FailureSite(e);
             }
+            if (checkpoint is "renderer" or "shaders" or "presentation" or "present" or "recovery")
+                graphicsFailure = checkpoint == "renderer" ? presentation?.GraphicsStage ?? checkpoint : checkpoint;
             Exception? diagnosticError=e;
             for(int diagnosticDepth=0;diagnosticError is not null&&diagnosticDepth<8;diagnosticDepth++,diagnosticError=diagnosticError.InnerException){
                 if(diagnosticError is PluginException{NativeDiagnostic:{} diagnostic}){LastNativeFailureDiagnostic??=diagnostic;break;}
@@ -379,10 +438,38 @@ public sealed partial class PlayerRunner
             costs=presentation?.LastPresentationCosts;
             output=presentation?.CaptureOutput();
             LastPresentationFailure=presentation?.FirstGraphicsFailure??presentation?.SurfaceStatus?.Failure;
-            LastNativeFailureDiagnostic??=presentation?.FirstNativeFailure;
+            // A failure while rebuilding must not replace the failure that prompted recovery.
+            LastNativeFailureDiagnostic = presentation?.FirstNativeFailure ?? LastNativeFailureDiagnostic;
+            if (requested is { } backend)
+            {
+                GraphicsFrameTotals? frames = null;
+                try
+                {
+                    frames = presentation?.FrameTotals();
+                    if (frames is { } totals) rendered = totals.Presented;
+                }
+                catch (Exception e) when (e is PluginException or InvalidOperationException or NotSupportedException)
+                {
+                    // Closing the owners still takes priority if the diagnostic API itself fails.
+                    graphicsFailure ??= "frame_status";
+                    if (exit == 0) { exit = 5; reason = "graphics_status_failed"; }
+                }
+                graphics = PlayerGraphicsReport.Capture(backend, presentation?.Compiled, presentation?.Identity, required,
+                    graphicsFailure, LastNativeFailureDiagnostic, presentation?.Recoveries ?? 0) with { Frames = frames };
+            }
             memory?.Observe(MemoryCheckpoint.BeforeShutdown);
             if(presentation is not null)presentation.ObserveResourceMemory(RendererMemoryCheckpoint.BeforeShutdown);else resourceMemory?.Observe(RendererMemoryCheckpoint.BeforeShutdown,null);
-            if(!TryShutdown())errors.Add(_failedService!);
+            if (!TryShutdown())
+            {
+                errors.Add(_failedService!);
+                if (_failedService == "presentation_shutdown_failed" && graphics != null)
+                {
+                    LastNativeFailureDiagnostic ??= (_shutdownFailure as PluginException)?.NativeDiagnostic;
+                    graphics = graphics with { FirstFault = LastNativeFailureDiagnostic,
+                        FailedStage = graphics.FailedStage ?? "shutdown",
+                        Guidance = graphics.Guidance ?? "图形资源尚未释放，请关闭游戏后重试并保留诊断报告。" };
+                }
+            }
             else {memory?.Observe(MemoryCheckpoint.AfterShutdown);resourceMemory?.Observe(RendererMemoryCheckpoint.AfterShutdown,null);}
             } finally { streamReport=loopStream?.Complete(); }
         }
@@ -394,7 +481,7 @@ public sealed partial class PlayerRunner
         var report = new PlayerReport(2, options.Headless ? "headless" : "graphical", renderer, project?.Configuration.ProjectId ?? Guid.Empty,
             status?.SessionId ?? Guid.Empty, status?.WorldId ?? Guid.Empty, options.Ticks, status?.Tick ?? 0, options.FixedDelta,
             status?.State ?? PlayState.Stopped, exit, reason, fault, errors.ToArray(), null, digest, count,
-            clock.Elapsed.TotalSeconds, modules, rendered, validationErrors, validationWarnings) { PresentationCosts=costs, SimulationCosts=simulationCosts, LoopCosts=loopCosts?.Capture(), FrameRateLimit=options.FrameRateLimit, PresentationStages=stages?.Capture(), Output=output, MemoryCheckpoints=memory?.Capture(), ResourceMemory=resourceMemory?.Capture() };
+            clock.Elapsed.TotalSeconds, modules, rendered, validationErrors, validationWarnings) { Graphics=graphics, PresentationCosts=costs, SimulationCosts=simulationCosts, LoopCosts=loopCosts?.Capture(), FrameRateLimit=options.FrameRateLimit, PresentationStages=stages?.Capture(), Output=output, MemoryCheckpoints=memory?.Capture(), ResourceMemory=resourceMemory?.Capture() };
         var route = game?.Route(status, rendered);
         if (game is not null) report = report with { Tick = report.Tick + game.PriorTicks, Game = new(game.Content.Identity.PlanHash,
             game.PriorCues + game.Services.CuesPlayed, game.PriorDrops + game.Services.CuesDropped, game.PriorSaves + game.Services.SavesCommitted,

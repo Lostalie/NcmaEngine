@@ -3,12 +3,16 @@ using Ncma.Editor.Services;
 using Ncma.Export;
 using Ncma.Gui;
 using Ncma.Platform;
+using Ncma.Runtime;
 
 namespace Ncma.Editor.App;
 
 internal sealed unsafe partial class EditorPresenter
 {
     private bool _exportOpen;
+    private ExportLaunch? _previousTrial;
+    private bool _trialHistorical;
+    private static readonly string[] GraphicsTargets = ["Direct3D11", "Vulkan", "OpenGL"];
     private GameExportWorkspace? _export;
     private ExportOptions? _exportOptions;
     private int _exportProfile, _exportPage;
@@ -25,6 +29,7 @@ internal sealed unsafe partial class EditorPresenter
 
     private void ClearExport()
     {
+        if (_previousTrial != null) _trialHistorical = true;
         ResetGameReview();
         if (_authoring != null && _export != null && !_export.IsSelectionCurrent) _export = null;
         _export?.Discard();
@@ -86,6 +91,18 @@ internal sealed unsafe partial class EditorPresenter
                 case "extensions_export_profile":
                     ChangeProduct(action.Index);
                     break;
+                case "extensions_export_renderer":
+                    if ((uint)action.Index >= GraphicsTargets.Length) break;
+                    ClearExport();
+                    _exportOptions = options! with { Renderer = GraphicsTargets[action.Index], UseNeutralView = false };
+                    break;
+                case "extensions_export_migrate":
+                    if (_export?.Plan?.Render.RequiresMigration != true) break;
+                    ClearExport();
+                    _exportOptions = options! with { UseNeutralView = !options!.UseNeutralView };
+                    if (_authoring != null) RequireSaved();
+                    _exportLines = DescribePlan(_export.Preflight(_exportOptions)).Select(line => BoundMessage(line, 512)).ToArray();
+                    break;
                 case "extensions_export_mode":
                     ClearExport();
                     _exportOptions = options! with { RuntimeMode =
@@ -127,6 +144,17 @@ internal sealed unsafe partial class EditorPresenter
     private IEnumerable<string> DescribePlan(ExportPlan plan)
     {
         var p = plan.Profile;
+        yield return $"编辑器预览 DX11    /    目标 {plan.Render.Backend}    /    {plan.TargetRecipe}";
+        yield return "设备要求    " + plan.Render.Backend.Requirement() + "    ·    实机能力由独立 Player 核验";
+        yield return $"画面提供者    {plan.Render.PluginId}    →    {plan.Render.BuildUnit}";
+        foreach (var demand in plan.Graphics)
+            yield return $"{demand.File}    ·    {demand.Profile}  蒙皮 {demand.Skinning}  高质量阴影 {demand.HighShadows}  后处理 {demand.PostProcessing}";
+        if (_export!.DependenciesReview is { } reviewed)
+        {
+            yield return "设备特性    " + reviewed.Graphics.Required;
+            yield return "程序摘要    " + reviewed.Graphics.Programs;
+            foreach (var item in reviewed.Graphics.Files) yield return $"图形文件    {item.Path}  ·  {item.Bytes:N0} B  {item.Sha256}";
+        }
         yield return "计划 SHA256  " + plan.Hash;
         yield return $"输入  {plan.Inputs.Length} 项 · {plan.InputBytes:N0} B   |   " +
             (plan.Previous is null ? "所选原始数据估计（不含宿主）" : "上次实测包体") + $" {plan.EstimatedBytes:N0} B";
@@ -172,7 +200,7 @@ internal sealed unsafe partial class EditorPresenter
         void Button(ulong key, string name, string intent, bool enabled = true, int index = 0, Visual visual = Visual.Default) =>
             AddStyled(GuiItemKind.Button, 88, key, name, Act(intent, index), enabled: enabled, visual: visual);
 
-        BeginProjectDialog(432, "构建设置", "Windows x64   /   Direct3D 11", width, height);
+        BeginProjectDialog(432, "构建设置", "Windows x64   /   编辑器预览 DX11", width, height);
         PollGameExport();
         if (GameBusy)
         {
@@ -197,6 +225,27 @@ internal sealed unsafe partial class EditorPresenter
         Button(4, "上一配置", "profile", _exportProfile > 0, _exportProfile - 1);
         Line(); Button(5, "下一配置", "profile", _exportProfile + 1 < profiles.Length, _exportProfile + 1);
         Line(); Button(6, (options.RuntimeMode ?? p.RuntimeMode.Value) == "SelfContained" ? "自包含" : "框架依赖", "mode");
+        string selectedBackend = options.Renderer ?? p.Renderer.Value;
+        Note(ref label, "目标后端    " + selectedBackend + "    ·    更改后需重新构建并试跑，编辑器始终使用 DX11");
+        for (int i = 0; i < GraphicsTargets.Length; i++)
+        {
+            if (i > 0) Line();
+            Button(checked((ulong)(40+i)), GraphicsTargets[i], "renderer", GraphicsTargets[i] != selectedBackend, i);
+        }
+        if (_export.Plan?.Render.RequiresMigration == true)
+        {
+            Note(ref label, "旧画面提供者固定使用 DX11。本次可将内置提供者映射到 ncma.render.view.v1，项目与插件清单保留原样。", Visual.Warning);
+            Button(43, options.UseNeutralView ? "撤销本次适配" : "确认仅为本次构建适配", "migrate");
+        }
+        if (_previousTrial is { } trial)
+        {
+            var info = trial.Graphics;
+            Note(ref label, $"{(_trialHistorical ? "历史试跑" : "本次试跑")}    编辑器 DX11    请求 {info?.Requested ?? "未知"}    实际 {info?.Actual ?? "未创建设备"}    {trial.Reason}",
+                trial.Passed ? Visual.Heading : Visual.Warning);
+            if (GraphicsBackends.FailureGuidance(info?.FailedStage) is { } guidance)
+                Note(ref label, guidance, Visual.Warning);
+            if (info?.Adapter != null) Note(ref label, BoundMessage($"{info.Adapter}    API {info.ApiVersion}    驱动 {info.Driver}", 480));
+        }
         string entry = options.StartupScene ?? p.StartupScene.Value;
         Note(ref label, $"入口  {BoundMessage(entry, 240)}    /    {p.Configuration.Value}");
         if (p.Scenes.Value.Length > 1 && p.Purpose != BuildPurpose.LowSpec)

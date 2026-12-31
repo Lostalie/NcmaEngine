@@ -317,13 +317,14 @@ M9 先生成只读导出计划，随后构建运行内容、生成独立 Player�
 
 [实施计划](M13_IMPLEMENTATION_PLAN.md) · [诊断与构建操作](M13_WORKSPACE.md) · [测试预算](M13_BUDGETS.md) · [验证记录](M13_VERIFICATION.md)。
 
-### M14 图形后端规划
+### M14 图形后端
 
-当前 Windows 交付使用 DX11。[M14 实施计划](M14_IMPLEMENTATION_PLAN.md)保留一套渲染框架，按 DX11、Vulkan、桌面 OpenGL 的顺序扩展独立 Player。项目通过[画面提供者](../managed/Ncma.Export/RuntimeRenderPlan.cs)选择纯 2D 或 3D 加 HUD，发布配置用 `renderer` 指定图形后端。后端由引擎提供，插件管理器不增加单独的 API 开关。
+[M14 开发版](M14_WORKSPACE.md)的 Windows x64 独立 Player 在启动时绑定 DX11、Vulkan 或桌面 OpenGL。项目通过[画面提供者](../managed/Ncma.Export/RuntimeRenderPlan.cs)选择纯 2D 或 3D 加 HUD，发布配置用 `renderer` 指定图形后端。后端由引擎提供，插件管理器不增加单独的 API 开关。
 
-- **构建时**根据画面模式和目标能力选择渲染库、着色器变体及许可，分别核对编译、入包和实际加载。原有配置默认使用 DX11。每份新成品只绑定一个后端。
-- **运行时**由 C# 组织渲染图和资源寿命，原生模块负责设备、窗口表面、同步和批量提交。设备失效后由宿主决定是否重建同一后端。图形恢复不重放玩法，也不改变 World 所有权。
-- **验证时**编辑器主界面保留 DX11，独立试跑记录目标后端、实际设备和呈现结果。用[两份样例的六组对照](M14_IMPLEMENTATION_PLAN.md#m147-联合验收)验证图像、异常与回收，桌面结果只作为新平台的对照。
+- **选择与构建**　[后端定义](../managed/Ncma.Runtime/GraphicsBackend.cs)集中处理配置名、开发参数、配方与 C ABI 编号。旧画面模块的 `ncma.render.dx11` 继续有效。新版 `ncma.render.view.v1` 在[形成计划](../managed/Ncma.ProjectModel/ExportPlan.cs)时解析为所选后端的一个构建单元。[图形依赖选择](../managed/Ncma.Editor.Services/GameRenderInputs.cs)检查所有场景和动态引用。[运行清单](../managed/Ncma.Application.Runtime/GameGraphicsLink.cs)将选择与所需特性、程序和加载器身份绑定。
+- **程序与设备**　DX11 沿用 NCS1 / NPH1。另两个目标用[离线编译器](../managed/Ncma.Shader.Cook/PortableCompiler.cs)从相同 HLSL 生成按环境隔离的 SPIR-V，写入 NCS2 / NPH2。每个 SDK 内只有一个 `plugins/NcmaRenderer.dll`。实际渲染模块保留 Renderer v1 结构，经[设备查询](../engine/source/plugins/contracts/NcmaRendererDevice.h)报告编译后端、能力、设备代次和驱动。Platform 1.5 仅为 OpenGL 请求上下文。
+- **提交与恢复**　C# 组织渲染图、资产和帧寿命。原生 [DX11](../engine/source/plugins/renderer/RendererPlugin.cpp) 和 [Vulkan / OpenGL 共享实现](../engine/source/plugins/portable/Renderer.cpp)持有设备对象，按批处理图形命令。设备失效后由[宿主确认](../managed/Ncma.Player.App/PlayerGraphicsRecovery.cs)是否重建同一后端。已提交、已呈现、放弃和待定帧分别计数。图形恢复保留已提交的玩法状态及 World 所有权，撤销尚未提交的切关。
+- **验证时**编辑器主界面保留 DX11，独立试跑记录目标后端、实际设备和呈现结果。用[两份样例的六组对照](M14_VERIFICATION.md)验证图像、异常与回收，桌面结果只作为新平台的对照。
 
 ### M15 新平台交付规划
 

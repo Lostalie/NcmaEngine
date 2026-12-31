@@ -23,7 +23,7 @@ internal sealed class GameToolchain : IDisposable
         WorkflowToolchain? held = null;
         try
         {
-            Kit = WindowsGameSdk.Open(tools.Kit, plan.SourceRoot, plan.Options.OutputDirectory);
+            Kit = WindowsGameSdk.Open(tools.Kit, plan.SourceRoot, plan.Options.OutputDirectory, plan.Render.Backend);
             var solvers = SolverPackagingRules.Select(Kit, plan.Physics, tools.Solvers);
             string root = PluginOfflinePack.InstalledRoot;
             Dotnet = Path.Combine(root, "dotnet.exe");
@@ -62,7 +62,7 @@ internal sealed class GameToolchain : IDisposable
             }
 
             var files = packages.ToImmutable();
-            string stamp = WorkflowEvidenceRules.Digest(new { recipe = "game-sdk-offline-v2", solvers.Key, Kit.Hash, Kit.Physical,
+            string stamp = WorkflowEvidenceRules.Digest(new { recipe = "game-sdk-offline-v2", plan.TargetRecipe, solvers.Key, Kit.Hash, Kit.Physical,
                 Framework.ToolStamp, Framework.PackStamp, sdk.Fingerprint, apphost.Sha256, files, facts });
             Evidence = new(Framework.Sdk, Framework.Version, Kit.Hash, apphost.Sha256, Framework.PackStamp, files, stamp, solvers);
         }

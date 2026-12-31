@@ -156,7 +156,7 @@ public sealed class AuthoringProject
         var result = new BuildProfile(profile.File, ProjectId, profileId,
             Get("platform", "Windows", f => f.OneOf("Windows")),
             Get("rid", "win-x64", f => f.OneOf("win-x64")),
-            Get("renderer", "Direct3D11", f => f.OneOf("Direct3D11")),
+            Get("renderer", "Direct3D11", f => f.OneOf("Direct3D11", "Vulkan", "OpenGL")),
             Get("configuration", "Release", f => f.OneOf("Release", "Debug")),
             Get("runtimeMode", purpose == BuildPurpose.Development ? "FrameworkDependent" : "SelfContained",
                 f => f.OneOf("FrameworkDependent", "SelfContained")),

@@ -26,6 +26,8 @@ static GuiEvent Event(EditorPresenter view, ulong id, uint phase = 3, double num
         Frame = frame.Frame, ViewGeneration = frame.ViewGeneration, DocumentGeneration = frame.DocumentGeneration,
         Revision = frame.Revision, TextLength = (uint)textBytes };
 }
+if(args.Length>0 && args[0] is "--m14-export" or "--m14-replay" or "--m14-soak" or "--m14-refuse")
+    return WindowsGameTests.GraphicsMatrix(args);
 if(args.Length==4 && args[0] is "--m13-package-review" or "--m13-trace-review")
     return M13Tests.Review(args);
 if(args.Length==1&&args[0]=="--m13-replay-child") return WindowsGameTests.ReplayChild();

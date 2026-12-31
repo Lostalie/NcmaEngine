@@ -2,7 +2,9 @@ using System.Collections.Immutable;
 using Ncma.Application;
 using Ncma.Assets;
 using Ncma.Characters;
+using Ncma.Editor.Services;
 using Ncma.Rendering;
+using Ncma.Runtime;
 using Ncma.Rendering.Scene;
 using Ncma.Scene;
 using Ncma.Scene.Rendering;
@@ -22,13 +24,29 @@ internal sealed class GameRenderInputs(ExportPlan plan, string product)
     // Reuse the same scene rules for the review and for the baked images.
     // Include the selected camera and UI UUIDs in the immutable approval digest.
     internal static ImmutableArray<ExportLevelView> Review(PluginAnalysis analysis, string profileId, string? entry,
-        Dictionary<string,byte[]> inputs, List<string> issues)
+        Dictionary<string,byte[]> inputs, List<string> issues, out ImmutableArray<ExportSceneGraphics> graphics)
     {
         var closure = analysis.Resolve(profileId);
         var rows = closure.Profile.Levels;
-        if (rows.IsEmpty) return [];
         var physics = new RuntimePhysicsPlan(analysis.Project, closure);
         var render = new RuntimeRenderPlan(closure, physics);
+        var requirements = ImmutableArray.CreateBuilder<ExportSceneGraphics>();
+        if (render.View != RuntimeView.None)
+        {
+            foreach (var file in closure.Profile.Scenes.Value)
+            {
+                try
+                {
+                    var scene = analysis.Project.CaptureScene(file);
+                    if (rows.IsEmpty) _ = SelectCamera(scene, render.View, physics.Jolt);
+                    requirements.Add(Inspect(file, scene, render.View));
+                }
+                catch (Exception e) when (e is InvalidDataException or ArgumentException or NotSupportedException)
+                { issues.Add($"场景 [{file}] {e.Message}"); }
+            }
+        }
+        graphics = requirements.ToImmutable();
+        if (rows.IsEmpty) return [];
         var result = ImmutableArray.CreateBuilder<ExportLevelView>(rows.Length);
         foreach (var row in rows)
         {
@@ -108,6 +126,47 @@ internal sealed class GameRenderInputs(ExportPlan plan, string product)
         return cameras[0].Id;
     }
 
+    private static ExportSceneGraphics Inspect(string file, ISceneContent snapshot, RuntimeView view)
+    {
+        if (view == RuntimeView.Flat2D) return new(file, "Flat2D", false, false, false);
+        ScenePostProcessPreflight.ValidateValues(snapshot, PostProcessModules.Official());
+        return new(file, SceneAssetPreparation.HasEnabledEnvironment(snapshot) ? "SceneEnvironment" : "Scene3D",
+            snapshot.Objects.Any(o => o.Components.Any(c => c.TypeId == SkinnedMeshData.TypeId)),
+            SceneShadowState.Read(snapshot)?.Quality == SceneShadowQuality.High,
+            ScenePostProcessPreflight.HasSettings(snapshot));
+    }
+
+    private static ShaderPackageSelection SelectPrograms(ExportPlan plan, GameKit kit)
+    {
+        var packages = ShaderPackageSelection.Decode(kit.Files["assets/shaders/defaults.json"]);
+        return packages with { Packages = [.. packages.Packages.Where(package =>
+            package.Profile == "Flat2D" || plan.Graphics.Any(row => row.HighShadows || row.PostProcessing ||
+                (row.Profile == package.Profile && row.Skinning == package.Skinning)))] };
+    }
+
+    internal static GameGraphicsReview Describe(ExportPlan plan, GameKit kit, ImmutableArray<CookAsset> assets,
+        Dictionary<string,byte[]> inputs)
+    {
+        var selection = SelectPrograms(plan, kit);
+        bool shadows = plan.Graphics.Any(row => row.HighShadows);
+        bool post = plan.Graphics.Any(row => row.PostProcessing);
+        var files = selection.Packages.Select(row => row.Path).ToHashSet(StringComparer.Ordinal);
+        files.UnionWith(["plugins/NcmaRenderer.dll", "plugins/NcmaPlatform.dll", "plugins/glfw3.dll", "licenses/glfw-LICENSE.md.txt"]);
+        if (plan.Graphics.Any(row => row.Skinning)) files.Add("plugins/NcmaAnimationKernel.dll");
+        if (assets.Any(a => a.Kind == "Ui" && Ncma.Ui.UiCodec.Decode(inputs[a.File]).Elements.Any(e => e.Font != Guid.Empty)))
+            files.Add("plugins/NcmaText.dll");
+        if (plan.Render.Backend == GraphicsBackend.Vulkan) files.UnionWith([GameGraphicsLink.Loader, GameGraphicsLink.Notice]);
+        foreach (string path in kit.Files.Keys)
+            if ((post && path.StartsWith("assets/postprocess/", StringComparison.Ordinal)) ||
+                (shadows && path.StartsWith("assets/shadows/", StringComparison.Ordinal))) files.Add(path);
+        string Hash(string path) => CookGraph.Hash(kit.Files[path]);
+        var link = GameGraphicsLink.For(plan.Render.Backend, plan.Render.View.ToString(), Hash("plugins/NcmaRenderer.dll"), selection,
+            shadows ? new(1, Hash(ShadowLibrarySelection.IndexPath)) : null,
+            post ? new(1, Hash(PostProcessLibrarySelection.IndexPath)) : null);
+        return new(link.Required, link.Programs, [.. files.Order(StringComparer.Ordinal)
+            .Select(path => new WorkflowEvidenceFile(path, kit.Files[path].LongLength, Hash(path)))]);
+    }
+
     internal void Observe(RuntimeSceneSnapshot snapshot)
     {
         CharacterComponents.RequireComposition(snapshot);
@@ -115,13 +174,14 @@ internal sealed class GameRenderInputs(ExportPlan plan, string product)
         var selected = SelectCamera(snapshot, plan.Render.View, plan.Physics.Jolt);
         if (entry) camera = selected;
         RecordLevel(snapshot, selected);
+        var current = Inspect(plan.Profile.Scenes.Value[scene - 1], snapshot, plan.Render.View);
+        if (plan.Graphics[scene - 1] != current)
+            throw new InvalidDataException($"export_graphics_changed:{current.File}");
         if (selected == null) return;
-        bool skinned = snapshot.Objects.Any(o => o.Components.Any(c => c.TypeId == SkinnedMeshData.TypeId));
-        skin |= skinned;
-        shadows |= SceneShadowState.Read(snapshot)?.Quality == SceneShadowQuality.High;
-        post |= ScenePostProcessPreflight.HasSettings(snapshot);
-        ScenePostProcessPreflight.ValidateValues(snapshot, PostProcessModules.Official());
-        shaders.Add((SceneAssetPreparation.HasEnabledEnvironment(snapshot) ? "SceneEnvironment" : "Scene3D", skinned));
+        skin |= current.Skinning;
+        shadows |= current.HighShadows;
+        post |= current.PostProcessing;
+        shaders.Add((current.Profile, current.Skinning));
     }
 
     internal GameContent Write(CookFiles output, GameKit kit, CookResult cooked, ExportScriptModel model,
@@ -147,12 +207,12 @@ internal sealed class GameRenderInputs(ExportPlan plan, string product)
 
         void Copy(string key) => output.Put(key, kit.Files[key]);
         string Index(string path) => CookGraph.Hash(kit.Files[path]);
-        var packages = ShaderPackageSelection.Decode(kit.Files["assets/shaders/defaults.json"]);
         // High PCF and the post library validate all precompiled variants at admission.
-        var selected = packages with { Packages = [.. packages.Packages.Where(package =>
-            package.Profile == "Flat2D" || shadows || post || shaders.Contains((package.Profile, package.Skinning)))] };
+        var selected = SelectPrograms(plan, kit);
         foreach (var file in selected.Packages) Copy(file.Path);
         using var checkedShaders = RuntimeShaderFileSet.Load(product, selected);
+        if (checkedShaders.Backend != plan.Render.Backend)
+            throw new InvalidDataException("export_shader_backend");
         _ = checkedShaders.Get(ShaderProfile.Flat2D, false, false);
         foreach (var key in shaders)
         {
@@ -177,6 +237,7 @@ internal sealed class GameRenderInputs(ExportPlan plan, string product)
         Copy("plugins/glfw3.dll");
         Copy("plugins/NcmaRenderer.dll");
         Copy("plugins/NcmaPlatform.dll");
+        if (plan.Render.Backend == GraphicsBackend.Vulkan) Copy(GameGraphicsLink.Loader);
         if (fonts) Copy("plugins/NcmaText.dll");
         if (skin) Copy("plugins/NcmaAnimationKernel.dll");
         if (plan.Physics.Mask != solvers.Requested || plan.Physics.Enabled != (solvers.Source != null))
@@ -200,7 +261,8 @@ internal sealed class GameRenderInputs(ExportPlan plan, string product)
         var v = brand.Version;
         string version = FormattableString.Invariant($"{v.Major}.{v.Minor}.{v.Patch}");
         var window = p.Window.Value;
-        return new(p.Levels.IsEmpty ? 1 : 2, new(p.ProjectId, p.ProfileId, plan.Hash, brand.DisplayName, version, p.DataSlot,
+        bool portable = plan.Render.Backend != GraphicsBackend.Direct3D11;
+        return new((p.Levels.IsEmpty ? 1 : 2) + (portable ? 2 : 0), new(p.ProjectId, p.ProfileId, plan.Hash, brand.DisplayName, version, p.DataSlot,
             p.Purpose.ToString(), p.RuntimeMode.Value),
             new(window.Width, window.Height, window.Fullscreen, p.Quality.Value, plan.Render.View.ToString(),
                 camera, icon, p.Quality.Value == "Low" ? 30 : 60),
@@ -208,6 +270,8 @@ internal sealed class GameRenderInputs(ExportPlan plan, string product)
             shadowIndex, postIndex, plan.Physics.Box2D, plan.Physics.Jolt,
             [.. plan.Modules.Select(m => m.Key).Order(StringComparer.Ordinal)], model.Names)
         {
+            Graphics = portable ? GameGraphicsLink.For(plan.Render.Backend, plan.Render.View.ToString(),
+                Index("plugins/NcmaRenderer.dll"), selected, shadowIndex, postIndex) : null,
             Levels = p.Levels.IsEmpty ? null : [.. levels],
             PhysicsLink = solvers.Proof == null ? null : new(solvers.Binary, solvers.Sha256!, solvers.Key)
         };

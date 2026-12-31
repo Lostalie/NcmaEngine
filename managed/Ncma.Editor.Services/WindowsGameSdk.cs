@@ -2,6 +2,8 @@ using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Ncma.Application;
+using Ncma.Rendering;
+using Ncma.Runtime;
 using Ncma.Assets.Authoring;
 using Ncma.Editor.Services;
 
@@ -28,8 +30,16 @@ public static class WindowsGameSdk
         "PlayerPresentation PlayerLevelView PlayerLevelInput PlayerLevels PlayerReport PlayerReportJsonContext PlayerRunner PlayerRunnerLifetime PlayerSceneLoading " +
         "PlayerWindowSize Program").Split(' ');
 
-    internal static IEnumerable<string> Required()
+    public static string TargetFolder(string root, GraphicsBackend backend) =>
+        backend == GraphicsBackend.Direct3D11 ? root : Path.Combine(root, "backends", GraphicsBackends.Parse(backend.ToString()).ToString());
+
+    internal static IEnumerable<string> Required(GraphicsBackend backend = GraphicsBackend.Direct3D11)
     {
+        if (backend == GraphicsBackend.Vulkan)
+        {
+            yield return GameGraphicsLink.Loader;
+            yield return GameGraphicsLink.Notice;
+        }
         foreach (string name in Libraries) yield return "lib/" + name;
         foreach (string name in Host) yield return $"host/{name}.cs";
         foreach (string name in Analyzers) yield return $"analyzers/{name}.dll";
@@ -39,14 +49,25 @@ public static class WindowsGameSdk
         foreach (string area in new[] { "shaders", "shadows", "postprocess" }) yield return $"assets/{area}/defaults.json";
     }
 
-    private static void VerifyNative(Dictionary<string, byte[]> payload)
+    private static void VerifyNative(Dictionary<string, byte[]> payload, GraphicsBackend backend)
     {
         SolverPackagingRules.Validate(payload);
         foreach (string name in Native)
         {
             string file = name + ".dll";
-            GameNativeImports.Verify(file, payload["plugins/" + file]);
+            GameNativeImports.Verify(file, payload["plugins/" + file], backend);
         }
+        if (backend == GraphicsBackend.Vulkan)
+        {
+            GameNativeImports.Verify("vulkan-1.dll", payload[GameGraphicsLink.Loader], backend);
+            if (CookGraph.Hash(payload[GameGraphicsLink.Loader]) != GameGraphicsLink.LoaderHash ||
+                CookGraph.Hash(payload[GameGraphicsLink.Notice]) != GameGraphicsLink.NoticeHash)
+                throw new InvalidDataException("export_sdk_vulkan_runtime");
+        }
+        string marker = ShaderInventory.Check(backend, payload);
+        if (backend != GraphicsBackend.Direct3D11 &&
+            payload["plugins/NcmaRenderer.dll"].AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(marker + "\0")) < 0)
+            throw new InvalidDataException($"export_sdk_program_identity:{backend}");
     }
 
     private static bool Asset(string name) =>
@@ -62,11 +83,12 @@ public static class WindowsGameSdk
     }
 
     // Invoked by the trusted SDK creation tool, never by an authoring project.
-    public static string Create(string playerSources, string libraries, string generators, string deployment, string output)
+    public static string Create(string playerSources, string libraries, string generators, string deployment, string output,
+        GraphicsBackend backend = GraphicsBackend.Direct3D11)
     {
         using var pins = new WorkflowPhysicalPins(1024);
         foreach (string input in new[] { playerSources, libraries, generators, deployment }) pins.Directory(input);
-        var names = new SortedSet<string>(Required(), StringComparer.Ordinal);
+        var names = new SortedSet<string>(Required(backend), StringComparer.Ordinal);
         foreach (string solver in SolverPackagingRules.Options)
         {
             string folder = Path.Combine(deployment, "solvers", solver);
@@ -101,7 +123,7 @@ public static class WindowsGameSdk
             payload.Add(name, Read(pins, Path.GetFullPath(source)));
             if (payload.Values.Sum(row => row.LongLength) > GameKit.Budget) throw new IOException("export_sdk_size");
         }
-        VerifyNative(payload);
+        VerifyNative(payload, backend);
         pins.VerifyObserved();
         string parent = Path.GetDirectoryName(GamePayload.DirectoryPath(output, true))!;
         pins.Directory(parent);
@@ -113,9 +135,11 @@ public static class WindowsGameSdk
         return CookGraph.Hash(index);
     }
 
-    internal static GameKit Open(string folder, string projectRoot, string target)
+    internal static GameKit Open(string folder, string projectRoot, string target, GraphicsBackend backend = GraphicsBackend.Direct3D11)
     {
-        string root = GamePayload.DirectoryPath(folder);
+        string requested = TargetFolder(folder, backend);
+        if (!Directory.Exists(requested)) throw new DirectoryNotFoundException($"export_sdk_backend_missing:{backend}:{requested}");
+        string root = GamePayload.DirectoryPath(requested);
         static bool Within(string a, string b) => (a + "\\").StartsWith(b + "\\", StringComparison.OrdinalIgnoreCase);
         if (Within(root, projectRoot) || Within(projectRoot, root) || Within(root, target) || Within(target, root))
             throw new IOException("export_sdk_location");
@@ -125,7 +149,7 @@ public static class WindowsGameSdk
         var entries = JsonSerializer.Deserialize<WorkflowEvidenceFile[]>(index) ?? throw new InvalidDataException("export_sdk_index");
         if (entries.Length > 512) throw new IOException("export_sdk_count");
         var payload = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        var required = Required().ToHashSet(StringComparer.Ordinal);
+        var required = Required(backend).ToHashSet(StringComparer.Ordinal);
         long size = 0;
         var ids = new List<string> { pins.ObservedIdentity(root) };
         foreach (var item in entries)
@@ -141,7 +165,7 @@ public static class WindowsGameSdk
         }
         if (required.Count != 0 || !index.AsSpan().SequenceEqual(GameKit.Inventory(payload)))
             throw new InvalidDataException("export_sdk_inventory");
-        VerifyNative(payload);
+        VerifyNative(payload, backend);
         pins.VerifyObserved();
         return new(root, payload, CookGraph.Hash(index), WorkflowEvidenceRules.Digest(ids));
     }

@@ -21,7 +21,7 @@ internal static partial class WindowsGameTests
     }
 
     private static void RunRelocated(string evidence, Guid projectId, string profile, GamePayload payload,
-        string extracted, string user, bool soak, Action<JsonElement,ulong> inspect, Action<string> replay)
+        string extracted, string user, bool soak, Action<JsonElement,ulong> inspect, Action<string> replay, bool resume = false, string? probeScratch = null)
     {
         string root = GamePayload.DirectoryPath(extracted);
         Check(GamePayload.Verify(root, projectId, profile, payload.Identity).PlanHash == payload.PlanHash,
@@ -38,6 +38,13 @@ internal static partial class WindowsGameTests
         foreach (var key in new[] { "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "ProgramFiles", "ProgramData" })
             if (Environment.GetEnvironmentVariable(key) is { Length: > 0 } value) start.Environment[key] = value;
         start.Environment["PATH"] = Environment.SystemDirectory;
+        start.Environment["NCMA_GAME_PROBE"] = probeScratch == null ? "1" : "isolated";
+        if (probeScratch != null)
+        {
+            Check(user.StartsWith(GamePayload.IsolatedProbeDirectory(probeScratch,projectId) + Path.DirectorySeparatorChar,
+                StringComparison.Ordinal), "probe slot");
+            start.Environment["TEMP"] = start.Environment["TMP"] = probeScratch;
+        }
         var clock = Stopwatch.StartNew();
         using var proc = Process.Start(start) ?? throw new Exception("Player start");
         long origin = proc.StartTime.ToFileTimeUtc();
@@ -91,7 +98,7 @@ internal static partial class WindowsGameTests
                     }
                     runtimeOrigin = selfContained ? "bundled" : "shared-net8";
                     Console.WriteLine($"  verified coreclr + hostpolicy: {runtimeOrigin}");
-                    if (ready.Run.HasValue) EnterPublishedLevel(proc,exe,ready,user);
+                    if (ready.Run.HasValue) EnterPublishedLevel(proc,exe,ready,user,resume ? TrialAction.Reopen : TrialAction.New);
                     running = clock.Elapsed.TotalSeconds;
                 }
                 if (now >= next)
@@ -140,7 +147,10 @@ internal static partial class WindowsGameTests
               data.GetProperty("reason").GetString() == "window_closed" &&
               data.GetProperty("exitCode").GetInt32() == 0 &&
               data.GetProperty("shutdownErrors").GetArrayLength() == 0 &&
-              game.GetProperty("dx11DebugLayerEnabled").ValueKind == JsonValueKind.False &&
+              data.GetProperty("graphics").GetProperty("requested").GetString()==data.GetProperty("graphics").GetProperty("actual").GetString() &&
+              data.GetProperty("graphics").GetProperty("validation").ValueKind == JsonValueKind.False &&
+              game.GetProperty("dx11DebugLayerEnabled").ValueKind == (data.GetProperty("renderer").GetString()=="d3d11"
+                  ? JsonValueKind.False : JsonValueKind.Null) &&
               game.GetProperty("nativeFailureCode").ValueKind == JsonValueKind.Null &&
               data.GetProperty("validationErrors").GetUInt64() == 0 &&
               data.GetProperty("validationWarnings").GetUInt64() == 0 &&
@@ -151,7 +161,7 @@ internal static partial class WindowsGameTests
         using var receipt = File.Open(Path.Combine(evidence, "relocated.json"), FileMode.CreateNew, FileAccess.Write, FileShare.None);
         JsonSerializer.Serialize(receipt, new
         {
-            soak, runtimeOrigin, payload.Identity, payload.PlanHash, ready, ReportHash = CookGraph.Hash(reportBytes), frames, tick, timing,
+            soak, runtimeOrigin, graphics=data.GetProperty("graphics"), payload.Identity, payload.PlanHash, ready, ReportHash = CookGraph.Hash(reportBytes), frames, tick, timing,
             Exit = proc.ExitCode, SampleCount = samples.Count, Final = samples[^1], PeakPrivate = samples.Max(s => s.PrivateBytes),
             PeakWorkingSet = samples.Max(s => s.WorkingSet), MaxHandles = samples.Max(s => s.Handles)
         });

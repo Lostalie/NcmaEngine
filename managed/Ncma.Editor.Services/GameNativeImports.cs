@@ -1,5 +1,6 @@
 using System.Reflection.PortableExecutable;
 using System.Text;
+using Ncma.Runtime;
 
 namespace Ncma.Export;
 
@@ -7,17 +8,29 @@ namespace Ncma.Export;
 // a VC runtime installed there would otherwise mask an incomplete game on a clean machine.
 internal static class GameNativeImports
 {
-    // The DX11 recipe has no redistributable directory, no delay imports, and only
-    // two possible sibling imports. Both siblings are included in every game.
+    // System libraries shared by the three recipes. API-specific imports are admitted separately.
     private static readonly HashSet<string> Allowed = new(StringComparer.OrdinalIgnoreCase)
     {
         "kernel32.dll", "user32.dll", "advapi32.dll", "gdi32.dll", "shell32.dll", "ole32.dll",
-        "dwrite.dll", "d2d1.dll", "d3d11.dll", "dxgi.dll", "d3dcompiler_47.dll",
+        "dwrite.dll", "d2d1.dll",
         "glfw3.dll", "NcmaPlatform.dll"
     };
 
-    internal static void Verify(string file, byte[] bytes)
+    internal static void Verify(string file, byte[] bytes, GraphicsBackend backend = GraphicsBackend.Direct3D11)
     {
+        bool renderer = file == "NcmaRenderer.dll";
+        if (renderer && bytes.AsSpan().IndexOf("ncma_test_graphics_fault"u8) >= 0)
+            throw new InvalidDataException("export_sdk_test_renderer");
+        bool loader = file == "vulkan-1.dll" && backend == GraphicsBackend.Vulkan;
+        var importsSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool Permit(string dependency) => dependency.ToLowerInvariant() switch
+        {
+            "d3d11.dll" or "dxgi.dll" or "d3dcompiler_47.dll" => renderer && backend == GraphicsBackend.Direct3D11,
+            "bcrypt.dll" => renderer && backend is GraphicsBackend.Vulkan or GraphicsBackend.OpenGL,
+            "vulkan-1.dll" => renderer && backend == GraphicsBackend.Vulkan,
+            "cfgmgr32.dll" => loader,
+            _ => Allowed.Contains(dependency)
+        };
         using var stream = new MemoryStream(bytes, writable: false);
         using var pe = new PEReader(stream);
         var header = pe.PEHeaders;
@@ -45,6 +58,10 @@ internal static class GameNativeImports
             if (name == 0 && (lookup | timestamp | forwarder | addresses) == 0)
             {
                 if (reader.RemainingBytes != 0 || reader.Offset == descriptor) throw InvalidTable(file);
+                if (renderer && (importsSeen.Contains("d3d11.dll") != (backend == GraphicsBackend.Direct3D11) ||
+                    importsSeen.Contains("vulkan-1.dll") != (backend == GraphicsBackend.Vulkan) ||
+                    importsSeen.Contains("bcrypt.dll") != (backend != GraphicsBackend.Direct3D11)))
+                    throw new InvalidDataException($"export_sdk_renderer_imports:{backend}:{file}");
                 return;
             }
             if (name <= 0 || addresses == 0) throw InvalidTable(file);
@@ -56,7 +73,8 @@ internal static class GameNativeImports
             string dependency = Encoding.ASCII.GetString(ascii, 0, length);
             if (!dependency.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'))
                 throw InvalidTable(file);
-            if (!Allowed.Contains(dependency))
+            importsSeen.Add(dependency);
+            if (!Permit(dependency))
                 throw new InvalidDataException($"export_sdk_native_dependency:{file}:{dependency}");
         }
         throw InvalidTable(file);

@@ -97,6 +97,8 @@ internal sealed partial class PlayerPresentation
         (_state.FramebufferWidth, _state.FramebufferHeight, _state.ScaleX);
     internal AdapterDescription? DeviceDescription => _renderer?.DescribeFrameDevice();
     internal FrameTimingPair? FrameTiming => _renderer?.ReadFrameTiming();
+    internal string ProfileDeviceDiagnostics() =>
+        _loader.Modules.Single(m=>m.Kind==Ncma.Interop.ModuleKind.Renderer).ReadDiagnostics();
     internal RendererResourceLedger? ProfileLedger => _renderer?.CaptureResourceLedger();
     internal RenderResourceCache? ProfileCache => _view.Cache;
 

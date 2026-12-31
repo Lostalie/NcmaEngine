@@ -88,7 +88,7 @@ internal sealed partial class GameLaunch : IDisposable
         return code;
     }
 
-    internal GameLaunch(string root, ShippingLink linked, string localData, bool preview = false)
+    internal GameLaunch(string root, ShippingLink linked, string localData, bool preview = false, bool isolated = false)
     {
         var seal = GamePayload.Verify(root);
         PayloadIdentity = seal.Identity;
@@ -112,7 +112,7 @@ internal sealed partial class GameLaunch : IDisposable
         Content = GameContent.Read(Read(GameContent.FileName, GameContent.MaxBytes), linked.ContentHash, seal);
         var id = Content.Identity;
         var display = Content.Display;
-        Source = new(root, new(1, id.ProjectId, id.DisplayName, "", "", "Direct3D11", [], Content.Box2D || Content.Jolt,
+        Source = new(root, new(1, id.ProjectId, id.DisplayName, "", "", Content.Backend.ToString(), [], Content.Box2D || Content.Jolt,
             display.Camera, null, Content.Shaders, Content.Post, null, Content.Shadows), "");
         scripts = linked.Scripts;
         components = CompositionRegistry.Build(linked.Roots);
@@ -169,8 +169,9 @@ internal sealed partial class GameLaunch : IDisposable
             }
             images[i] = image;
         }
-        var storage = new GameStorage(id, localData, preview && Content.Levels != null);
-        Options = new(null, false, "d3d11", null, 1d / 60, double.PositiveInfinity, storage.Report, false, false)
+        if (isolated) localData = GamePayload.IsolatedProbeDirectory(Path.GetTempPath(), id.ProjectId);
+        var storage = new GameStorage(id, localData, preview);
+        Options = new(null, false, Content.Backend.PlayerKey(), null, 1d / 60, double.PositiveInfinity, storage.Report, false, false)
         {
             FrameRateLimit = display.FrameLimit,
             WindowSize = new((uint)display.Width, (uint)display.Height),
@@ -240,11 +241,11 @@ internal sealed partial class GameLaunch : IDisposable
     {
         ObserveCadence(status, presentation);
         if (ready || status.Tick < 2) return;
-        ulong submitted = presentation.TotalSubmittedFrames;
-        if (submitted < 3) return;
+        ulong presented = presentation.TotalPresentedFrames;
+        if (presented < 3) return;
         using var process = System.Diagnostics.Process.GetCurrentProcess();
         ReadModules(process);
-        Signal(process, status, submitted);
+        Signal(process, status, presented);
     }
 
     private void ReadModules(System.Diagnostics.Process process)
@@ -261,6 +262,18 @@ internal sealed partial class GameLaunch : IDisposable
         process.Modules.Cast<System.Diagnostics.ProcessModule>()
             .Where(m => string.Equals(Path.GetDirectoryName(m.FileName), Path.Combine(Source.Root, "plugins"), StringComparison.OrdinalIgnoreCase))
             .Select(m => m.ModuleName).Order(StringComparer.Ordinal).ToArray();
+
+    internal void SignalFailure(PlayerReport result)
+    {
+        if (result.ReportError != null || result.ExitCode == 0 || result.Graphics?.FailedStage == null) return;
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        var notice = new GameReady(process.Id, process.StartTime.ToFileTimeUtc(), Content.Identity.PlanHash,
+            result.SessionId, result.Tick, result.RenderedFrames, Path.GetFileName(Options.Report));
+        string path = Path.Combine(Path.GetDirectoryName(Options.Report)!, $"failed-{process.Id}-{notice.StartFileTime}.json");
+        using var stream = File.Open(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        System.Text.Json.JsonSerializer.Serialize(stream, notice);
+        stream.Flush(true);
+    }
 
     private void Signal(System.Diagnostics.Process process, PlayStatus status, ulong submitted)
     {

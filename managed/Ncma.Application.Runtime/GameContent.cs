@@ -18,6 +18,8 @@ public sealed partial record GameContent(int Schema, GameIdentity Identity, Game
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GamePhysicsLink? PhysicsLink { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GameGraphicsLink? Graphics { get; init; }
     public const string FileName = "game.runtime.json";
     public const int MaxBytes = 2 * 1024 * 1024;
     private static readonly JsonSerializerOptions Json = new()
@@ -54,7 +56,26 @@ public sealed partial record GameContent(int Schema, GameIdentity Identity, Game
         Require(FileName, expectedHash);
         Require("assets/packages.index", game.PackagesHash);
         Require("plugins/NcmaPlatform.dll");
-        Require("plugins/NcmaRenderer.dll");
+        Require("plugins/NcmaRenderer.dll", game.Graphics?.RendererHash);
+        if (game.Graphics?.RuntimeHash is { } runtime)
+        {
+            Require(GameGraphicsLink.Loader, runtime);
+            Require(GameGraphicsLink.Notice, GameGraphicsLink.NoticeHash);
+        }
+        else if (inventory.ContainsKey(GameGraphicsLink.Loader) || inventory.ContainsKey(GameGraphicsLink.Notice))
+            throw new InvalidDataException("game_extra_graphics_runtime");
+        if (game.Shadows != null) Require(ShadowLibrarySelection.IndexPath, game.Shadows.IndexHash);
+        if (game.Post != null) Require(PostProcessLibrarySelection.IndexPath, game.Post.IndexHash);
+        if (game.Graphics != null)
+        {
+            var variants = game.Shaders.Packages.Select(row => row.Path).ToHashSet(StringComparer.Ordinal);
+            foreach (string path in inventory.Keys)
+                if ((path.StartsWith("assets/shaders/", StringComparison.Ordinal) && !variants.Contains(path)) ||
+                    (game.Shadows == null && path.StartsWith("assets/shadows/", StringComparison.Ordinal)) ||
+                    (game.Post == null && path.StartsWith("assets/postprocess/", StringComparison.Ordinal)) ||
+                    (game.Display.View == "Flat2D" && path == "plugins/NcmaAnimationKernel.dll"))
+                    throw new InvalidDataException("game_extra_graphics_file:" + path);
+        }
         if (game.Box2D || game.Jolt) Require("plugins/NcmaPhysics.dll");
         else if (inventory.ContainsKey("plugins/NcmaPhysics.dll")) throw new InvalidDataException("game_extra_physics");
         if (game.PhysicsLink is { } link)
@@ -79,7 +100,7 @@ public sealed partial record GameContent(int Schema, GameIdentity Identity, Game
             throw new InvalidDataException("game_solver_link");
         static bool Label(string? name) => !string.IsNullOrWhiteSpace(name) && name.Length <= 256 &&
             name.Trim() == name && !name.Any(char.IsControl);
-        if (Schema is not (1 or 2) || Identity is null || Display is null || Identity.ProjectId == Guid.Empty ||
+        if (Schema is not (1 or 2 or 3 or 4) || Identity is null || Display is null || Identity.ProjectId == Guid.Empty ||
             !Label(Identity.ProfileId) || !Label(Identity.DisplayName) || !Version.TryParse(Identity.Version, out var version) ||
             version.Major < 1 || version.Build < 0 || version.Revision >= 0 ||
             Identity.RuntimeMode is not ("SelfContained" or "FrameworkDependent") ||
@@ -111,6 +132,7 @@ public sealed partial record GameContent(int Schema, GameIdentity Identity, Game
                 throw new InvalidDataException("game_scene_contract");
             AssetRecordCodec.ValidateHash(scene.Sha256);
         }
+        ValidateGraphics();
         ValidateLevels();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

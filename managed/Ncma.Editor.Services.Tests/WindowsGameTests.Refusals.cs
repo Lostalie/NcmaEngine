@@ -63,8 +63,8 @@ internal static partial class WindowsGameTests
         var staged = Build(workspace, plan, tools);
         var product = Inspect(project, mode, staged);
         string fixture = Path.GetFullPath(Path.Combine(testOutput, "..", "m2", "fixtures", "NcmaFixtureWrongMajor.dll"));
-        string user = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "NcmaGames", project.ProjectId.ToString("N"), "game");
+        Directory.CreateDirectory(Path.Combine(project.Base, "NcmaProbe-" + project.ProjectId.ToString("N")));
+        string user = Slot(project.ProjectId, false, project.Base);
         Check(!Directory.Exists(user) && !Directory.Exists(project.Target), "expected a new project");
         using var sources = new WorkflowPhysicalPins(2048, 4096);
         sources.File(Path.Combine(staged.Staging, GamePayload.IndexName), product.Identity);
@@ -159,6 +159,8 @@ internal static partial class WindowsGameTests
         foreach (string key in new[] { "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "ProgramFiles", "ProgramData" })
             if (Environment.GetEnvironmentVariable(key) is { Length: > 0 } value) start.Environment[key] = value;
         start.Environment["PATH"] = Environment.SystemDirectory;
+        start.Environment["NCMA_GAME_PROBE"] = "isolated";
+        start.Environment["TEMP"] = start.Environment["TMP"] = project.Base;
         bool arguments = test == BadStart.DevelopmentArgs;
         if (arguments)
             foreach (var option in new[] { "--headless", "--ticks", "1", "--project", "absent.ncmaproject", "--report", "invalid.json" })

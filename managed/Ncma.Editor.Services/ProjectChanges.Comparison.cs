@@ -25,9 +25,9 @@ public sealed partial class ProjectChanges
         {
             var diagnostics = new List<string>();
             ExportLibraries.Capture(saved,id,diagnostics);
-            var levels = GameRenderInputs.Review(saved.Analysis,id,null,files,diagnostics);
+            var levels = GameRenderInputs.Review(saved.Analysis,id,null,files,diagnostics,out var graphics);
             var plan = new ExportPlan(project.Root,saved.Revision,saved.Analysis,new(id,""),[],"",null,
-                saved.Issues.Any(GameExportWorkspace.NeedsCompiler),diagnostics,levels);
+                saved.Issues.Any(GameExportWorkspace.NeedsCompiler),diagnostics,levels,graphics);
             var p = plan.Profile;
             yield return $"入口    {p.StartupScene.Value}";
             yield return $"存档槽    {p.DataSlot}";

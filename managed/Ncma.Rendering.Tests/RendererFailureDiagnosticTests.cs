@@ -2,6 +2,7 @@ using System.Text.Json;
 using Ncma.Interop;
 using Ncma.Platform;
 using Ncma.Rendering;
+using Ncma.Runtime;
 
 internal static unsafe partial class Program
 {
@@ -20,6 +21,8 @@ internal static unsafe partial class Program
             catch(PluginException e){Pass(e.Result==PluginResult.UnsupportedFeature&&e.NativeDiagnostic is null,"Pre-admission rejection keeps original typed exception and no stale GPU diagnostic");}
             using(var renderer=new RendererSession(native,window,64,64,pureUi:true))
             {
+                Pass(renderer.Device is { PureUi:true, Backend:Ncma.Runtime.GraphicsBackend.Direct3D11, ApiVersion.Major:11, Generation:>0 } &&
+                    renderer.Device.Supports(DeviceFeatures.Rgba8|DeviceFeatures.Sync|DeviceFeatures.Validation),"DX11 live query25 identity and checked debug layer");
                 Pass(renderer.ReadFirstFailure() is null,"Healthy device diagnostic is empty");
                 Pass(Task.Run(()=>{try{_ = renderer.ReadFirstFailure();return false;}catch(PluginException e){return e.Result==PluginResult.WrongThread;}}).GetAwaiter().GetResult(),"Foreign thread cannot read live native diagnostics");
                 var frame=RenderFrame.Reference(53,64,64);var graph=new ClearPipeline(.2f,.3f,.4f).Build(64,64).Compile(renderer.Capabilities);

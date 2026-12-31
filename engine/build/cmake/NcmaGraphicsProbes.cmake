@@ -1,0 +1,28 @@
+# Explicit test targets only. Derive the inputs from the corresponding renderer
+# and keep the DLL, PDB and import library outside all staging and SDK directories.
+function(ncma_graphics_probe api source)
+    set(target "NcmaProbe${api}")
+    set(out "${CMAKE_BINARY_DIR}/m2/probes/${api}")
+    get_target_property(files ${source} SOURCES)
+    get_target_property(includes ${source} INCLUDE_DIRECTORIES)
+    get_target_property(defines ${source} COMPILE_DEFINITIONS)
+    get_target_property(options ${source} COMPILE_OPTIONS)
+    get_target_property(libraries ${source} LINK_LIBRARIES)
+    add_library(${target} SHARED EXCLUDE_FROM_ALL ${files} tests/plugins/RendererFaultProbe.cpp)
+    target_include_directories(${target} PRIVATE ${includes} tests/plugins)
+    target_compile_definitions(${target} PRIVATE ${defines} NCMA_GRAPHICS_PROBE)
+    target_compile_options(${target} PRIVATE ${options})
+    target_link_libraries(${target} PRIVATE ${libraries})
+    set_target_properties(${target} PROPERTIES OUTPUT_NAME NcmaRenderer
+        RUNTIME_OUTPUT_DIRECTORY "${out}" ARCHIVE_OUTPUT_DIRECTORY "${out}"
+        PDB_OUTPUT_DIRECTORY "${out}" MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    if(api STREQUAL "Direct3D11")
+        add_dependencies(${target} NcmaClosedShaders)
+    endif()
+endfunction()
+ncma_graphics_probe(Direct3D11 NcmaRenderer)
+foreach(api IN ITEMS Vulkan OpenGL)
+    if(TARGET NcmaRenderer${api})
+        ncma_graphics_probe(${api} NcmaRenderer${api})
+    endif()
+endforeach()

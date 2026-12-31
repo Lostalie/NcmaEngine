@@ -90,12 +90,25 @@ typedef struct NcmaPlatformApiV1_4 {
     NcmaPlatformApiV1_3 base;
     NcmaCreateWindowV1 create_maximized_window;
 } NcmaPlatformApiV1_4;
+/* Optional 1.5. mode 0=windowed, 1=borderless pixels, 2=maximized.
+   Desktop Core 4.6 only. Renderer owns making current and unbinding on this thread.
+   Existing window creation calls always request GLFW_NO_API. */
+typedef struct NcmaGlWindowDescriptionV1 {
+    NcmaWindowDescriptionV1 window;
+    uint32_t mode,debug,reset_notification,reserved;
+} NcmaGlWindowDescriptionV1;
+typedef uint32_t (NCMA_CALL *NcmaCreateGlWindowV1)(uint64_t,const NcmaGlWindowDescriptionV1*,uint64_t*,NcmaErrorV1*);
+typedef struct NcmaPlatformApiV1_5 {
+    NcmaPlatformApiV1_4 base;
+    NcmaCreateGlWindowV1 create_gl_window;
+} NcmaPlatformApiV1_5;
 /* Poll requires capacity >=4096; capacity errors do not pump/drain. Overflow returns no transient
    events, current held/focus, and overflow=1. Input text is Unicode scalars, never gameplay key bits.
    Callback events are recorded even outside Poll. WindowState uses logical points vs framebuffer
    pixels; pointer coordinates are logical points. All pointers only valid during synchronous call. */
 #ifdef __cplusplus
 }
+static_assert(sizeof(NcmaGlWindowDescriptionV1)==48 && sizeof(NcmaPlatformApiV1_5)==176 && offsetof(NcmaPlatformApiV1_5,create_gl_window)==168);
 static_assert(sizeof(NcmaInputEventV1) == 40);
 static_assert(sizeof(NcmaWindowStateV1) == 136);
 static_assert(sizeof(NcmaWindowDescriptionV1) == 32);

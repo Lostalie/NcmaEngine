@@ -4,9 +4,11 @@ using Ncma.Interop;
 using Ncma.Platform;
 using Ncma.Rendering;
 using Ncma.Application;
+using Ncma.Runtime;
 namespace Ncma.Player.App;
 
-internal sealed partial class PlayerPresentation(string plugins, bool visible, Func<float,float,bool,RenderPipeline>? pipelineFactory = null, bool presentationCosts=false, Ncma.Application.LoopCostCapture? loopCosts=null,int? frameRateLimit=null,PresentationStageCapture? stages=null,PlayerWindowSize? windowSize=null,WindowMode windowMode=WindowMode.Windowed,RendererMemoryCapture? resourceMemory=null,string? gameName=null,string? gameIcon=null,bool flat=false) : IDisposable
+internal sealed partial class PlayerPresentation(string plugins, bool visible, Func<float,float,bool,RenderPipeline>? pipelineFactory = null, bool presentationCosts=false, Ncma.Application.LoopCostCapture? loopCosts=null,int? frameRateLimit=null,PresentationStageCapture? stages=null,PlayerWindowSize? windowSize=null,WindowMode windowMode=WindowMode.Windowed,RendererMemoryCapture? resourceMemory=null,string? gameName=null,string? gameIcon=null,bool flat=false, GraphicsBackend backend=GraphicsBackend.Direct3D11,
+    DeviceFeatures required=0, bool? enableValidation=null) : IDisposable
 {
     private readonly PluginLoader _loader = new();
     private readonly Ncma.Ui.Rendering.UiTextResources textResources = new();
@@ -14,18 +16,56 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
     private PlatformPrecisionWait? _precisionWait;
     internal Ncma.Application.FramePacer? Pacer { get; private set; }
     private RendererSession? _renderer;
-    internal bool? Dx11DebugLayerEnabled => _renderer?.Dx11DebugLayerEnabled;
-
+    private ulong _devicePresents;
+    internal bool? Dx11DebugLayerEnabled => backend==GraphicsBackend.Direct3D11 ? _renderer?.Dx11DebugLayerEnabled : null;
+    internal RendererDevice? Identity { get; private set; }
+    internal GraphicsBackend? Compiled { get; private set; }
+    internal int Recoveries { get; private set; }
+    internal string GraphicsStage { get; private set; } = "modules";
+#if NCMA_SHIPPING && NCMA_DISTRIBUTABLE
+    // The linked distributable host has no runtime switch for validation.
+    private readonly bool Validation = enableValidation is null or false ? false : throw new InvalidOperationException("shipping_validation");
+#else
+    private readonly bool Validation = enableValidation ?? true;
+#endif
     private RendererSession CreateRenderer(uint width, uint height)
     {
-        // This is an export-time choice, not a retry after a failed device creation.
-#if NCMA_SHIPPING && NCMA_DISTRIBUTABLE
-        const bool validation = false;
-#else
-        const bool validation = true;
-#endif
-        return new(_loader.Modules.Single(m => m.Kind == ModuleKind.Renderer), _window!,
-            width, height, validation: validation, pureUi: flat);
+        GraphicsStage = "device";
+        RendererSession renderer;
+        try
+        {
+            renderer = new RendererSession(_loader.Modules.Single(m => m.Kind == ModuleKind.Renderer), _window!,
+                width, height, validation: Validation, backend: backend.Wire(), pureUi: flat);
+        }
+        catch (PluginException e) when (e.Phase=="create_renderer" && e.Result==PluginResult.UnsupportedFeature)
+        {
+            GraphicsStage=GraphicsBackends.DeviceFailureStage(e.Message);
+            throw;
+        }
+        try
+        {
+            _devicePresents = 0;
+            Identity = renderer.Device;
+            GraphicsStage = "capabilities";
+            if (Identity == null && backend != GraphicsBackend.Direct3D11)
+                throw new NotSupportedException("renderer_identity_required");
+            Identity?.Require(required);
+            GraphicsStage = "programs";
+            return renderer;
+        }
+        catch { renderer.Dispose(); throw; }
+    }
+
+    private void CreateWindow(PlayerWindowSize requested)
+    {
+        GraphicsStage = "window";
+        var context = backend == GraphicsBackend.OpenGL
+            ? (Validation ? GraphicsContext.OpenGl46Debug : GraphicsContext.OpenGl46) : GraphicsContext.None;
+        _window = new(_loader.Modules.Single(m => m.Kind == ModuleKind.Platform),
+            gameName ?? $"NcmaPlayer — {backend.Key()} scene", requested.Width, requested.Height, visible, windowMode, context);
+        if (gameName is null || gameIcon is not null)
+            _window.SetIcon(Path.Combine(AppContext.BaseDirectory, gameIcon ?? "NcmaEngine.ico"));
+        _state = _window.State;
     }
     internal void ObserveResourceMemory(RendererMemoryCheckpoint checkpoint)=>resourceMemory?.Observe(checkpoint,_renderer);
     private RendererWindowSurface? _windowSurface;
@@ -51,18 +91,25 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
         VerifyGraphicsAccess();_shaderFiles=shaderFiles;_postLibrary=postLibrary;_postModules=postModules;_shadowLibrary=shadowLibrary;
         var requested=windowSize ?? PlayerWindowSize.Default;requested.Validate();
         if(windowMode is not (WindowMode.Windowed or WindowMode.BorderlessPixels))throw new ArgumentOutOfRangeException(nameof(windowMode));
+        if (shaderFiles == null ? backend != GraphicsBackend.Direct3D11 : shaderFiles.Backend != backend)
+            throw new InvalidDataException("player_shader_backend");
+        if (backend == GraphicsBackend.Vulkan && !File.Exists(Path.Combine(plugins, "vulkan-1.dll")))
+        {
+            GraphicsStage = "loader";
+            throw new DllNotFoundException("vulkan-1.dll");
+        }
         _loader.Load(plugins, [
-            new("ncma.platform", ModuleKind.Platform, "NcmaPlatform.dll", "NcmaPlatform.dll", 1, windowMode==WindowMode.BorderlessPixels?2u:frameRateLimit is null?0u:1u, []),
+            new("ncma.platform", ModuleKind.Platform, "NcmaPlatform.dll", "NcmaPlatform.dll", 1, backend==GraphicsBackend.OpenGL?5u:windowMode==WindowMode.BorderlessPixels?2u:frameRateLimit is null?0u:1u, []),
             new("ncma.renderer", ModuleKind.Renderer, "NcmaRenderer.dll", "NcmaRenderer.dll", 1, 2, ["ncma.platform"]) ]);
+        GraphicsStage = "module_identity";
+        Compiled = RendererSession.CompiledBackend(_loader.Modules.Single(m => m.Kind == ModuleKind.Renderer));
+        if (Compiled != backend) throw new InvalidDataException("player_renderer_backend");
         if(frameRateLimit is int fps) {
             Ncma.Application.FramePacer.ValidateRate(fps);
             _precisionWait=new(_loader.Modules.Single(m=>m.Kind==ModuleKind.Platform));
             Pacer=new(fps,_precisionWait.WaitMicroseconds);
         }
-        _window = new(_loader.Modules.Single(m => m.Kind == ModuleKind.Platform), gameName ?? "NcmaPlayer — DX11 scene", requested.Width, requested.Height, visible,windowMode);
-        if (gameName is null || gameIcon is not null)
-            _window.SetIcon(Path.Combine(AppContext.BaseDirectory, gameIcon ?? "NcmaEngine.ico"));
-        _state = _window.State;
+        CreateWindow(requested);
         var initial=new PlayerWindowSize(_state.FramebufferWidth,_state.FramebufferHeight);initial.Validate();
         _output=new(requested,initial,windowMode);
         _renderer = CreateRenderer(initial.Width, initial.Height);
@@ -70,6 +117,7 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
         shaderFiles?.InstallSelection(_renderer,()=>!_disposed);
         if(shadowLibrary is not null)_highShadows=shadowLibrary.Prepare(_renderer,shaderFiles??throw new ArgumentException("High shadows require checked scene shader files."),()=>!_disposed);
         if(postLibrary is not null)_postRuntime=new(_renderer,shaderFiles??throw new ArgumentException("Checked scene shaders required."),postLibrary,postModules??Ncma.Rendering.Scene.PostProcessModules.Official(),()=>!_disposed);
+        GraphicsStage = "ready";
         if (flat) return;
         _pipeline = new(_renderer);
         _view.Cache = new(_renderer);
@@ -204,6 +252,20 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
         renderer.Capture(pixels);
         capture(pixels, _state.FramebufferWidth, _state.FramebufferHeight);
     }
+    private void PresentWindow(RendererSession renderer)
+    {
+        renderer.Present();
+        loopCosts?.PresentReturned();
+        if (backend != GraphicsBackend.Direct3D11)
+        {
+            // A race with minimize or swapchain replacement can retire an image
+            // without ever presenting it. Only successful presents count as output.
+            ulong count = renderer.Stats.Presents;
+            if (count == _devicePresents) return;
+            _devicePresents = count;
+        }
+        _output!.Presented(_state.FramebufferWidth, _state.FramebufferHeight);
+    }
     private void PresentCore(PlaySession play,Action<byte[],uint,uint>? verificationCapture)
     {
         stages?.Phase(PresentationStage.Surface);
@@ -222,9 +284,7 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
             _view.Ui!.PrepareView(InterfaceView(_state));
             _view.Ui.Submit(++_frame, overlay: false);
             CaptureFrame(renderer, verificationCapture);
-            renderer.Present();
-            loopCosts?.PresentReturned();
-            _output!.Presented(_state.FramebufferWidth, _state.FramebufferHeight);
+            PresentWindow(renderer);
             return;
         }
         var world = play.Scene.World;
@@ -253,7 +313,7 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
                 stages?.Phase(PresentationStage.DiagnosticCapture);
                 CaptureFrame(renderer, verificationCapture);
                 stages?.Phase(PresentationStage.NativePresent);
-                renderer.Present();loopCosts?.PresentReturned();_output!.Presented(_state.FramebufferWidth,_state.FramebufferHeight);
+                PresentWindow(renderer);
             } catch(Exception clearFailure) {throw new AggregateException("Scene preparation and fail-closed clear failed.",preparationFailure,clearFailure);}
             throw;
         }
@@ -266,7 +326,7 @@ internal sealed partial class PlayerPresentation(string plugins, bool visible, F
         stages?.Phase(PresentationStage.GuiGpu);_view.Ui?.Submit(frame);
         stages?.Phase(PresentationStage.DiagnosticCapture);
         CaptureFrame(renderer, verificationCapture);
-        stages?.Phase(PresentationStage.NativePresent);renderer.Present();loopCosts?.PresentReturned();_output!.Presented(_state.FramebufferWidth,_state.FramebufferHeight);
+        stages?.Phase(PresentationStage.NativePresent);PresentWindow(renderer);
     }
     public void Dispose()
     {

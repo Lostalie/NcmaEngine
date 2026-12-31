@@ -34,6 +34,15 @@ internal unsafe struct PixelWindowDescription
     public uint Mode, Reserved;
 }
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+internal unsafe delegate uint CreateGlWindow(ulong context, GlWindowDescription* description, ulong* window, PluginError* error);
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct GlWindowDescription
+{
+    public WindowDescription Window;
+    public uint Mode, Debug, ResetNotification, Reserved;
+}
+public enum GraphicsContext { None, OpenGl46, OpenGl46Debug }
+[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
 internal unsafe delegate uint CreatePixelWindow(ulong context, PixelWindowDescription* description, ulong* window, PluginError* error);
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
 internal unsafe delegate uint CreateWindow(ulong context, WindowDescription* description, ulong* window, PluginError* error);
@@ -69,14 +78,18 @@ public sealed unsafe class PlatformWindow : IDisposable
     public double LastPollMilliseconds { get; private set; }
     internal PluginModule Module => _lease.Module;
     internal ulong Handle { get { Verify(); return _handle; } }
-    public PlatformWindow(PluginModule module, string title, uint width = 1280, uint height = 720, bool visible = true, WindowMode mode = WindowMode.Windowed)
+    public GraphicsContext Context { get; }
+    public PlatformWindow(PluginModule module, string title, uint width = 1280, uint height = 720, bool visible = true, WindowMode mode = WindowMode.Windowed, GraphicsContext context = GraphicsContext.None)
     {
         if(mode is not (WindowMode.Windowed or WindowMode.BorderlessPixels or WindowMode.Maximized))throw new ArgumentOutOfRangeException(nameof(mode));
         if (module.Kind != ModuleKind.Platform) throw new ArgumentException("Platform module required.");
-        if(mode==WindowMode.BorderlessPixels && (module.AbiMajor!=1||module.AbiMinor is <2 or >4))
-            throw new ArgumentException("Explicit Platform 1.2 through 1.4 required for borderless pixels.",nameof(module));
-        if(mode==WindowMode.Maximized && (module.AbiMajor!=1||module.AbiMinor!=4))
-            throw new ArgumentException("Explicit Platform 1.4 required for a maximized window.",nameof(module));
+        if(!Enum.IsDefined(context) || context!=GraphicsContext.None && (module.AbiMajor!=1 || module.AbiMinor!=5))
+            throw new ArgumentException("Desktop OpenGL requires Platform 1.5.",nameof(context));
+        Context=context;
+        if(mode==WindowMode.BorderlessPixels && (module.AbiMajor!=1||module.AbiMinor is <2 or >5))
+            throw new ArgumentException("Explicit Platform 1.2 through 1.5 required for borderless pixels.",nameof(module));
+        if(mode==WindowMode.Maximized && (module.AbiMajor!=1||module.AbiMinor is <4 or >5))
+            throw new ArgumentException("Explicit Platform 1.4 or later required for a maximized window.",nameof(module));
         _lease = module.AcquireLease();
         try {
             _create = module.ReadFunction<CreateWindow>(mode==WindowMode.Maximized ? 160 : 56);
@@ -89,7 +102,12 @@ public sealed unsafe class PlatformWindow : IDisposable
                 WindowDescription description = new() { StructSize = (uint)sizeof(WindowDescription), Width = width, Height = height,
                     Visible = visible ? 1u : 0u, Title = text, TitleLength = (uint)bytes.Length };
                 PluginError error = default; ulong handle = 0;
-                if(mode==WindowMode.BorderlessPixels) {
+                if(context!=GraphicsContext.None) {
+                    var createGl=module.ReadFunction<CreateGlWindow>(168);
+                    description.StructSize=(uint)sizeof(GlWindowDescription);
+                    GlWindowDescription gl=new(){Window=description,Mode=(uint)mode,Debug=context==GraphicsContext.OpenGl46Debug?1u:0u,ResetNotification=1};
+                    PluginModule.Check(module.Id,"create_gl_window",createGl(module.Context,&gl,&handle,&error),error);
+                } else if(mode==WindowMode.BorderlessPixels) {
                     var createPixels=module.ReadFunction<CreatePixelWindow>(144);
                     description.StructSize=(uint)sizeof(PixelWindowDescription);
                     PixelWindowDescription pixels=new(){Window=description,Mode=(uint)mode};
@@ -130,7 +148,7 @@ public sealed unsafe class PlatformWindow : IDisposable
     public void CancelClose()
     {
         Verify();
-        if(Module.AbiMajor!=1||Module.AbiMinor is not (3 or 4))throw new InvalidOperationException("Platform 1.3 or 1.4 close acknowledgement required.");
+        if(Module.AbiMajor!=1||Module.AbiMinor is <3 or >5)throw new InvalidOperationException("Platform 1.3 or later close acknowledgement required.");
         var cancel=Module.ReadFunction<RequestClose>(152);PluginError error=default;
         PluginModule.Check(Module.Id,"cancel_close",cancel(Module.Context,_handle,&error),error);
     }

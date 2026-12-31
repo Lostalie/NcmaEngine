@@ -1,4 +1,5 @@
 #pragma once
+#include "GraphicsValidation.h"
 #include "../contracts/NcmaEnvironmentGpu.h"
 #include "renderer/rhi/d3d11/D3D11RenderBackend.h"
 #include <array>
@@ -23,23 +24,8 @@ public:
     ~EnvironmentGpuKernel(){backend.DestroySampler(sampler);for(auto t:textures)backend.DestroyTexture(t);}
     EnvironmentGpuKernel(const EnvironmentGpuKernel&)=delete;
     EnvironmentGpuKernel& operator=(const EnvironmentGpuKernel&)=delete;
-    static bool Describe(const NcmaEnvironmentGpuDescriptionV1& d) noexcept {
-        auto power=[](uint32_t n,uint32_t high){return n>=2&&n<=high&&(n&(n-1))==0;};
-        if(d.struct_size!=40||d.version!=1||d.reserved||!power(d.cube_size,64)||
-            !power(d.irradiance_size,16)||!power(d.lut_size,64))return false;
-        uint32_t levels=0,count=6*d.irradiance_size*d.irradiance_size*4+d.lut_size*d.lut_size*2;
-        for(uint32_t size=d.cube_size;size;size/=2){levels++;count+=6*size*size*4;}
-        return d.levels==levels&&d.float_count==count;
-    }
-    static bool ValidValues(const NcmaEnvironmentGpuDescriptionV1& d,const std::vector<float>& values) noexcept {
-        if(!Describe(d)||values.size()!=d.float_count)return false;
-        const uint32_t diffuse=6*d.irradiance_size*d.irradiance_size*4,end=d.float_count-d.lut_size*d.lut_size*2;
-        for(uint32_t i=0;i<d.float_count;i++){
-            const float v=values[i],high=i<diffuse?65504*std::numbers::pi_v<float>:i<end?65504:2;
-            if(!std::isfinite(v)||v<0||v>high||(v==0&&std::signbit(v))||(i<end&&i%4==3&&v!=1))return false;
-        }
-        return true;
-    }
+    static constexpr auto Describe=EnvironmentLayout::Describe;
+    static constexpr auto ValidValues=EnvironmentLayout::ValidValues;
     bool Initialize(const NcmaEnvironmentGpuDescriptionV1& d,const std::vector<float>& values,std::string& error) {
         layout=d;layout.values=nullptr;
         const uint32_t diffuse=6*d.irradiance_size*d.irradiance_size*4;

@@ -25,7 +25,7 @@ public sealed class ProjectContext
             if ((ancestor.Attributes & FileAttributes.ReparsePoint) != 0) throw new ArgumentException("Project root traverses a reparse point.");
         if (configuration.SchemaVersion != 1 || configuration.ProjectId == Guid.Empty ||
             string.IsNullOrWhiteSpace(configuration.Name) || configuration.Name.Length > 256 ||
-            configuration.Renderer is not ("Direct3D11" or "Vulkan" or "Null") || configuration.Plugins is null ||
+            configuration.Renderer is not ("Direct3D11" or "Vulkan" or "OpenGL" or "Null") || configuration.Plugins is null ||
             configuration.Plugins.Length > 64 || configuration.SceneCamera == Guid.Empty) throw new ArgumentException("Invalid project configuration.");
         _configuration = configuration with { Plugins = (ProjectPlugin[])configuration.Plugins.Clone(), ShaderPackages = configuration.ShaderPackages?.CopyValidated(), PostProcessLibrary = configuration.PostProcessLibrary?.Validate(), UiPackage = configuration.UiPackage?.Validate(), ShadowLibrary = configuration.ShadowLibrary?.Validate() };
         StartupScenePath = Resolve(configuration.StartupScene, ".ncmascene");

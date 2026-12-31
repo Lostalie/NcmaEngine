@@ -106,6 +106,29 @@ internal static class ExportManifestTests
             }
         });
 
+        harness.Case("M14 legacy and explicit renderer names preserve the project and data slot", () =>
+        {
+            var baseline = AuthoringProject.Load(Path.Combine(island,Project)).ReadProfile(Demo);
+            Check(baseline.Renderer == new Setting<string>("Direct3D11",ValueOrigin.Default));
+            foreach (string api in new[] { "Direct3D11", "Vulkan", "OpenGL" })
+            {
+                string copy = Path.Combine(staging,"backend-" + api);
+                foreach (string source in Directory.EnumerateFiles(island,"*",SearchOption.AllDirectories))
+                {
+                    string path = Path.Combine(copy,Path.GetRelativePath(island,source));
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    File.Copy(source,path);
+                }
+                string file = Path.Combine(copy,Demo);
+                File.WriteAllText(file,Edit(n => n["renderer"] = api)(File.ReadAllText(file)));
+                var before = Snapshot(copy);
+                var selected = AuthoringProject.Load(Path.Combine(copy,Project)).ReadProfile(Demo);
+                Check(selected.Renderer == new Setting<string>(api,ValueOrigin.Profile) &&
+                    selected.ProjectId == baseline.ProjectId && selected.StartupScene == baseline.StartupScene &&
+                    selected.DataSlot == baseline.DataSlot && before.SequenceEqual(Snapshot(copy)));
+            }
+        });
+
         void Reject(string name, string input, string field, string code, Func<string, string> alter)
         {
             harness.Case("M9 reject " + name, () =>
@@ -162,7 +185,9 @@ internal static class ExportManifestTests
         Reject("profile-schema", Demo, "$.purpose", "unknown_field", Edit(n => n["schemaVersion"] = 1));
         Reject("identity", Demo, "$.projectId", "unknown_field", Edit(n => n["projectId"] = Guid.NewGuid().ToString()));
         Reject("secret", Demo, "$.apiKey", "unknown_field", Edit(n => n["apiKey"] = "fixture"));
-        Reject("backend", Demo, "$.renderer", "unsupported_value", Edit(n => n["renderer"] = "Vulkan"));
+        Reject("backend", Demo, "$.renderer", "unsupported_value", Edit(n => n["renderer"] = "VulkanMobile"));
+        Reject("backend-case", Demo, "$.renderer", "unsupported_value", Edit(n => n["renderer"] = "opengl"));
+        Reject("backend-null", Demo, "$.renderer", "string_required", Edit(n => n["renderer"] = null));
         Reject("unknown-window-field", Demo, "$.window.width", "duplicate_field",
             t => t.Replace("\"width\": 1280", "\"width\": 1280, \"width\": 720", StringComparison.Ordinal));
         Reject("command", Demo, "$.window.command", "unknown_field", Edit(n => n["window"]!["command"] = "fixture"));

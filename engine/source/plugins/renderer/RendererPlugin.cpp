@@ -1,7 +1,11 @@
 #include "ClosedShaderReference.h"
+#ifdef NCMA_GRAPHICS_PROBE
+#include "RendererFaultProbe.h"
+#endif
 #include "../contracts/NcmaRenderer.h"
 #include "../contracts/NcmaRendererFrame.h"
 #include "../contracts/NcmaRendererFault.h"
+#include "../contracts/NcmaRendererDevice.h"
 #include "../contracts/NcmaRendererTiming.h"
 #include "../contracts/NcmaRendererResourceLedger.h"
 #include "../PluginSupport.h"
@@ -54,6 +58,7 @@ struct TargetGpu {Rhi::D3D11RenderBackend& backend;Rhi::TextureHandle color,dept
     uint64_t depthPipeline=0;
     explicit TargetGpu(Rhi::D3D11RenderBackend& b):backend(b){}~TargetGpu(){backend.DestroyTexture(color);backend.DestroyTexture(depth);}};
 struct Renderer {
+    NcmaRendererDeviceV1 identity{};
     // Fixed closed reference contracts, renderer lifetime; no user shader/source cache.
     struct ShaderReference { std::string source,entry,target; ComPtr<ID3D11ShaderReflection> reflection; };
     std::vector<ShaderReference> shaderReferences;
@@ -139,6 +144,7 @@ uint32_t Instance(uint64_t context,uint64_t handle,NcmaErrorV1* error) {
 void StopRenderer(uint32_t result) noexcept {
     RecordFault(*renderer,NCMA_GPU_FAULT_EXECUTION,result);
     if(!renderer->failed)renderer->faultResult=result;
+    if(renderer->active)++renderer->abandonedFrames;
     renderer->failed=true; renderer->stats.state=2;renderer->active=false;
     // A capture/present/device failure can occur after submit, outside ExecutionScope.
     // Abort that frame so fail-stop still permits deterministic lease draining and shutdown.
@@ -323,12 +329,16 @@ uint32_t CreateImpl(uint64_t context,const NcmaRendererDescriptionV1* desc,uint6
         if(!desc||!output||desc->struct_size!=sizeof(*desc)||desc->validation>1||desc->vsync>1||
             desc->reserved[0]||desc->reserved[1]||desc->width==0||desc->height==0||desc->width>4096||desc->height>4096)
             return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
-        if(desc->backend!=1)return NcmaPlugin::Error(error,NCMA_UNSUPPORTED_FEATURE,"Only DX11 reference operation set is implemented.");
+        if(desc->backend!=NCMA_DEVICE_DX11)return NcmaPlugin::Error(error,NCMA_UNSUPPORTED_FEATURE,"Only DX11 reference operation set is implemented.");
         if(renderer)return NcmaPlugin::Error(error,NCMA_BUSY);
         auto candidate=std::make_unique<Renderer>();
         candidate->handle=NcmaPlugin::NewWindowsHandle();
         GLFWwindow* window=nullptr;
         valid=ncma_platform_borrow_window_v1(desc->platform_module,desc->window,&window,error);if(valid)return valid;
+        if(glfwGetWindowAttrib(window,GLFW_CLIENT_API)!=GLFW_NO_API) {
+            NcmaErrorV1 ignored{};ncma_platform_release_window_v1(desc->platform_module,desc->window,&ignored);
+            return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT,"DX11 requires a no-API window.");
+        }
         BusyScope scope;
         startupFault={sizeof(startupFault),1};
         try {
@@ -338,6 +348,12 @@ uint32_t CreateImpl(uint64_t context,const NcmaRendererDescriptionV1* desc,uint6
             info.EnableDefaultDepth=!pureUi;candidate->pureUi=pureUi;
             std::string message;
             if(!candidate->backend->Initialize(info,message)) throw std::runtime_error(message);
+#ifdef NCMA_GRAPHICS_PROBE
+            if(Ncma::FaultProbe::take(NCMA_GPU_FAULT_STARTUP)){
+                RecordFault(*candidate,NCMA_GPU_FAULT_STARTUP,NCMA_DEVICE_LOST,DXGI_ERROR_DEVICE_REMOVED,true);
+                throw std::runtime_error("Probe startup.");
+            }
+#endif
             if(desc->validation) {
                 HRESULT validation=candidate->backend->GetDevice()->QueryInterface(IID_PPV_ARGS(&candidate->validation));
 #ifdef NCMA_RENDERER_TEST_WAIT
@@ -356,6 +372,29 @@ uint32_t CreateImpl(uint64_t context,const NcmaRendererDescriptionV1* desc,uint6
                     "; feature_level=" + std::to_string(candidate->backend->GetDevice()->GetFeatureLevel()) +
                     "; validation=" + std::to_string(desc->validation) + "; vsync=" + std::to_string(desc->vsync) + "\n";
             }
+            auto& id=candidate->identity;
+            auto* device=candidate->backend->GetDevice();
+            id.struct_size=sizeof(id);id.version=1;id.backend=NCMA_DEVICE_DX11;id.generation=candidate->handle;
+            id.api_major=11;id.api_minor=device->GetFeatureLevel()>=D3D_FEATURE_LEVEL_11_1?1u:0u;
+            id.pure_ui=pureUi?1u:0u;id.samples=1;id.max_dimension=4096;
+            id.vendor_id=adapterDesc.VendorId;id.device_id=adapterDesc.DeviceId;
+            if(!WideCharToMultiByte(CP_UTF8,0,adapterDesc.Description,-1,id.adapter,sizeof(id.adapter),nullptr,nullptr))
+                throw std::runtime_error("DX11 adapter name unavailable.");
+            std::snprintf(id.driver,sizeof(id.driver),"%lld",driver.QuadPart);
+            auto format=[device](DXGI_FORMAT value,UINT bits) {
+                UINT flags=0;return SUCCEEDED(device->CheckFormatSupport(value,&flags)) && (flags&bits)==bits;
+            };
+            constexpr UINT sampled=D3D11_FORMAT_SUPPORT_TEXTURE2D|D3D11_FORMAT_SUPPORT_SHADER_SAMPLE;
+            id.features=NCMA_FEATURE_SYNC|NCMA_FEATURE_TIMESTAMPS|NCMA_FEATURE_READBACK|NCMA_FEATURE_RESET_NOTIFICATION;
+            if(candidate->validation)id.features|=NCMA_FEATURE_VALIDATION;
+            if(format(DXGI_FORMAT_R8G8B8A8_UNORM,sampled|D3D11_FORMAT_SUPPORT_RENDER_TARGET|D3D11_FORMAT_SUPPORT_BLENDABLE))
+                id.features|=NCMA_FEATURE_RGBA8|NCMA_FEATURE_LINEAR;
+            if(format(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB,sampled))id.features|=NCMA_FEATURE_SRGB;
+            if(format(DXGI_FORMAT_R16G16B16A16_FLOAT,sampled|D3D11_FORMAT_SUPPORT_RENDER_TARGET))id.features|=NCMA_FEATURE_HDR16;
+            if(format(DXGI_FORMAT_R16G16B16A16_FLOAT,sampled|D3D11_FORMAT_SUPPORT_TEXTURECUBE))id.features|=NCMA_FEATURE_CUBE;
+            if(format(DXGI_FORMAT_D32_FLOAT,D3D11_FORMAT_SUPPORT_DEPTH_STENCIL)&&format(DXGI_FORMAT_R32_FLOAT,sampled))
+                id.features|=NCMA_FEATURE_DEPTH32;
+            if(device->GetFeatureLevel()>=D3D_FEATURE_LEVEL_11_0)id.features|=NCMA_FEATURE_COMPUTE;
             D3D11_QUERY_DESC queryDesc{D3D11_QUERY_TIMESTAMP_DISJOINT,0};
             auto prepareQuery=[&](ID3D11Query** output) {
                 const HRESULT result=candidate->backend->GetDevice()->CreateQuery(&queryDesc,output);
@@ -448,6 +487,10 @@ uint32_t NCMA_CALL Submit(uint64_t context,uint64_t handle,const NcmaRenderFrame
         if(!output)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT,"Missing output.");
         BusyScope scope;std::string message;const auto started=std::chrono::steady_clock::now();
         ExecutionScope execution(frame->frame);
+#ifdef NCMA_GRAPHICS_PROBE
+        if(Ncma::FaultProbe::take(NCMA_GPU_FAULT_EXECUTION))
+            return Failure(error,"Probe EXECUTION.",NCMA_GPU_FAULT_EXECUTION,DXGI_ERROR_DEVICE_REMOVED,true);
+#endif
         // Prepare resource groups once, never a per-object managed/native call.
         for(const auto& [id,state]:initialized) {
             (void)state;
@@ -488,14 +531,18 @@ uint32_t NCMA_CALL Present(uint64_t context,uint64_t handle,NcmaErrorV1* error) 
                 renderer->frameTiming->Invalidate(NCMA_GPU_SAMPLE_FAILED);
             else renderer->frameTiming->End();
         }
+#ifdef NCMA_GRAPHICS_PROBE
+        if(Ncma::FaultProbe::take(NCMA_GPU_FAULT_PRESENT))
+            return Failure(error,"Probe PRESENT.",NCMA_GPU_FAULT_PRESENT,DXGI_ERROR_DEVICE_REMOVED,true);
+#endif
         HRESULT result;
 #ifdef NCMA_RENDERER_TEST_WAIT
         result=FAILED(testPresentResult)?testPresentResult:renderer->backend->GetSwapChain()->Present(renderer->vsync?1:0,0);
 #else
         result=renderer->backend->GetSwapChain()->Present(renderer->vsync?1:0,0);
 #endif
-        renderer->active=false;
         if(FAILED(result))return Failure(error,"Present failed.",NCMA_GPU_FAULT_PRESENT,result,true);
+        renderer->active=false;
         renderer->stats.presents++;renderer->stats.present_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
         Validation(*renderer);return NCMA_OK;});
 }
@@ -528,7 +575,7 @@ uint32_t NCMA_CALL AbandonRendererFrame(uint64_t context,uint64_t handle,uint64_
         if(renderer->skinKernel)renderer->skinKernel->InvalidateTiming(NCMA_GPU_SAMPLE_ABANDONED);
         if(renderer->uiTiming)renderer->uiTiming->Invalidate(NCMA_GPU_SAMPLE_ABANDONED);
         if(renderer->frameTiming)renderer->frameTiming->Invalidate(NCMA_GPU_SAMPLE_ABANDONED);
-        ++renderer->abandonedFrames;Validation(*renderer);return NCMA_OK;
+        Validation(*renderer);return NCMA_OK;
     });
 }
 uint32_t NCMA_CALL Resize(uint64_t context,uint64_t handle,uint32_t width,uint32_t height,NcmaErrorV1* error) noexcept {
@@ -569,6 +616,12 @@ uint32_t NCMA_CALL Destroy(uint64_t context,uint64_t handle,NcmaErrorV1* error) 
         if(renderer->borrows||!renderer->groups.empty()||!renderer->meshes.empty()||!renderer->uiTargets.empty()||!renderer->uiLeases.empty()||renderer->backend->GetLiveResourceCount()!=0||ui.images||ui.lists)return NcmaPlugin::Error(error,NCMA_BUSY);
         BusyScope scope;std::string message;
         if(const auto completion=CompleteGpu(error,true);completion!=NCMA_OK)return completion;
+#ifdef NCMA_GRAPHICS_PROBE
+        if(Ncma::FaultProbe::take(NCMA_GPU_FAULT_WAIT_TIMEOUT)){
+            RecordFault(*renderer,NCMA_GPU_FAULT_WAIT_TIMEOUT,NCMA_SHUTDOWN_TIMEOUT);
+            return NcmaPlugin::Error(error,NCMA_SHUTDOWN_TIMEOUT);
+        }
+#endif
         NcmaErrorV1 platformError{};
         valid=ncma_platform_release_window_v1(renderer->platform,renderer->window,&platformError);if(valid){*error=platformError;return valid;}
         renderer->ui.reset();renderer->backend->Shutdown();renderer.reset();return NCMA_OK;});
@@ -580,6 +633,10 @@ uint32_t NCMA_CALL Capture(uint64_t context,uint64_t handle,uint8_t* output,uint
         if(!output||capacity<*required){NcmaPlugin::Error(error,NCMA_BUFFER_TOO_SMALL);error->required_bytes=*required;return NCMA_BUFFER_TOO_SMALL;}
         if(renderer->failed)return NcmaPlugin::Error(error,renderer->faultResult);
         if(!renderer->active)return NcmaPlugin::Error(error,NCMA_BUSY);
+#ifdef NCMA_GRAPHICS_PROBE
+        if(Ncma::FaultProbe::take(NCMA_GPU_FAULT_READBACK))
+            return Failure(error,"Probe READBACK.",NCMA_GPU_FAULT_READBACK,DXGI_ERROR_DEVICE_REMOVED,true);
+#endif
         BusyScope scope;ComPtr<ID3D11Texture2D> source,target;auto* device=renderer->backend->GetDevice();auto* dc=renderer->backend->GetDeviceContext();
         HRESULT result=renderer->backend->GetSwapChain()->GetBuffer(0,IID_PPV_ARGS(&source));
         if(FAILED(result))return Failure(error,"Readback source failed.",NCMA_GPU_FAULT_READBACK,result,true);
@@ -795,11 +852,30 @@ uint32_t NCMA_CALL ReadResourceLedger(uint64_t context,uint64_t handle,NcmaRende
         *output=snapshot;return NCMA_OK;
     });
 }
+uint32_t NCMA_CALL ReadRendererDevice(uint64_t context,uint64_t handle,NcmaRendererDeviceV1* output,NcmaErrorV1* error) noexcept {
+    return NcmaPlugin::Guard(error,[&]() -> uint32_t {
+        auto valid=Instance(context,handle,error);if(valid)return valid;
+        if(!output)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
+        *output=renderer->identity;
+#ifdef NCMA_GRAPHICS_PROBE
+        if(Ncma::FaultProbe::take(Ncma::FaultProbe::WrongBackend))output->backend=2;
+        if(Ncma::FaultProbe::take(Ncma::FaultProbe::MissingFeature))output->features&=~uint64_t(NCMA_FEATURE_READBACK);
+        if(Ncma::FaultProbe::take(Ncma::FaultProbe::Diagnostic) && renderer->validation)
+            renderer->validation->AddApplicationMessage(D3D11_MESSAGE_SEVERITY_ERROR,"Ncma probe message");
+#endif
+        return NCMA_OK;
+    });
+}
 uint32_t NCMA_CALL QuerySceneRender(uint64_t context,uint32_t version,void* output,uint32_t capacity,NcmaErrorV1* error) noexcept {
     return NcmaPlugin::Guard(error,[&]() -> uint32_t {
         auto valid=Validate(context,error);if(valid)return valid;
-        if(version<1||version>24)return NcmaPlugin::Error(error,NCMA_ABI_MISMATCH);
+        if(version<1||version>25)return NcmaPlugin::Error(error,NCMA_ABI_MISMATCH);
         if(!output)return NcmaPlugin::Error(error,NCMA_INVALID_ARGUMENT);
+        if(version==25){
+            const NcmaRendererDeviceApiV1 api{sizeof(api),1,NCMA_DEVICE_DX11,0,ReadRendererDevice};
+            if(capacity<sizeof(api)){NcmaPlugin::Error(error,NCMA_BUFFER_TOO_SMALL);error->required_bytes=sizeof(api);return NCMA_BUFFER_TOO_SMALL;}
+            std::memcpy(output,&api,sizeof(api));return NCMA_OK;
+        }
         if(version==24){
             const NcmaRendererFrameTimingApiV1 api{sizeof(api),1,1,DescribeFrameAdapter,BeginGpuFrame,ReadGpuFrame};
             if(capacity<sizeof(api)){NcmaPlugin::Error(error,NCMA_BUFFER_TOO_SMALL);error->required_bytes=sizeof(api);return NCMA_BUFFER_TOO_SMALL;}

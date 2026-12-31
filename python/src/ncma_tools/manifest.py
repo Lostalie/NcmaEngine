@@ -215,8 +215,30 @@ def inspect_project(root: Path) -> dict[str, Any]:
                 "spawn_despawn_commands": True,
             },
         },
-        "render_backends": ["Direct3D11", "Vulkan"],
-        "render_backend_status": {"Direct3D11": "preview_implemented", "Vulkan": "probe_only"},
+        # Source capabilities, independent of the installed editor or local GPU.
+        # architecture.candidate preserves its historical M2 scope.
+        "render_backends": ["Direct3D11", "Vulkan", "OpenGL"],
+        "render_backend_status": {
+            "Direct3D11": "editor_and_player",
+            "Vulkan": "standalone_player",
+            "OpenGL": "standalone_player",
+        },
+        "rendering": {
+            "scope": "M14_windows_x64_development",
+            "editor_backend": "Direct3D11",
+            "default_renderer": "Direct3D11",
+            "player_recipes": {
+                "Direct3D11": "ncma.windows.dx11.v2",
+                "Vulkan": "ncma.windows.vulkan.v1",
+                "OpenGL": "ncma.windows.opengl.v1",
+            },
+            "render_views": ["Flat2D", "Scene3DWithHud"],
+            "backend_hot_switch": False,
+            "runtime_fallback": False,
+            "manual_acceptance_passed": False,
+            "guide": "docs/M14_WORKSPACE.md",
+            "report": "docs/M14_VERIFICATION.md",
+        },
         "scene": {
             "authoritative_owner": "C#_Runtime.World",
             "object_api": "GameObject",

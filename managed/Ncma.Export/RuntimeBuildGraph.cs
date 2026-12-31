@@ -44,7 +44,9 @@ public sealed partial class RuntimeBuildGraph
         Resolution = analysis.Resolve(profileId);
         Physics = new(project, Resolution);
         Rendering = new(Resolution, Physics);
-        Units = RuntimeBuildUnit.Resolve(project, Resolution, out pluginUnits);
+        if (Rendering.RequiresMigration)
+            throw new PluginConflict("render_provider_migration_required", [Resolution.Profile.File, Rendering.PluginId!]);
+        Units = RuntimeBuildUnit.Resolve(project, Resolution, Rendering, out pluginUnits);
     }
 
     private ComponentRegistry Compose(RuntimeCore core, ImmutableArray<RuntimeUnitBinding> inputs,

@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "reference": "Direct3D11",
+  "readback": "top-left RGBA8 display",
+  "ui": { "maximumChannelError": 0 },
+  "scene": {
+    "interiorChannelError": 3,
+    "maximumInteriorFractionOverLimit": 0.001,
+    "minimumContrastForEdge": 16,
+    "edgeRadiusPixels": 1,
+    "maximumUnmatchedEdgeFraction": 0.005,
+    "maximumTileFractionOverLimit": 0.01,
+    "tilePixels": 64,
+    "hudRect": [8,5,74,45],
+    "hudRgba": [51,102,204,255],
+    "hudMaximumChannelError": 1
+  },
+  "replay": {
+    "consoleMaximumChannelError": 1,
+    "guardHudMaximumChannelError": 1,
+    "minimumLuminanceRange": 120,
+    "minimumDistinctFrames": 5
+  }
+}

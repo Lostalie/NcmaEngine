@@ -1,11 +1,13 @@
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Ncma.Runtime;
 
 namespace Ncma.Export;
 
 public sealed record ExportOptions(string ProfileId, string OutputDirectory, string? StartupScene = null,
-    string? DisplayName = null, string? RuntimeMode = null);
+    string? DisplayName = null, string? RuntimeMode = null, string? Renderer = null, bool UseNeutralView = false);
+public sealed record ExportSceneGraphics(string File, string Profile, bool Skinning, bool HighShadows, bool PostProcessing);
 public sealed record ExportLevelView(string Id, Guid? Camera, Guid? UiDocument);
 public sealed record ExportInput(string File, long Length, string Sha256);
 public sealed record PreviousGame(string Identity, long Size, ImmutableArray<string> Modules, string DirectoryIdentity);
@@ -18,7 +20,9 @@ public sealed record ExportPlugin(string Id, string Version, string ManifestSha2
 // Cold, immutable plan. Never an authorization; neither a command line nor a live scene.
 public sealed class ExportPlan
 {
-    public const string Recipe = "ncma.windows.dx11.v2";
+    public const string Recipe = GraphicsBackends.Dx11Recipe;
+    public string TargetRecipe => Render.Backend.WindowsRecipe();
+    public ImmutableArray<ExportSceneGraphics> Graphics { get; }
     public ImmutableArray<ExportLevelView> LevelViews { get; }
     public string SourceRoot { get; }
     public string SourceRevision { get; }
@@ -54,8 +58,9 @@ public sealed class ExportPlan
 
     internal ExportPlan(string root, string revision, PluginAnalysis analysis, ExportOptions options,
         ImmutableArray<ExportInput> inputs, string parentIdentity, PreviousGame? previous, bool deferredScripts, IEnumerable<string> problems,
-        ImmutableArray<ExportLevelView> levelViews)
+        ImmutableArray<ExportLevelView> levelViews, ImmutableArray<ExportSceneGraphics> graphics)
     {
+        Graphics = graphics;
         LevelViews = levelViews;
         SourceRoot = root;
         SourceRevision = revision;
@@ -84,6 +89,11 @@ public sealed class ExportPlan
             if (runtime is not ("FrameworkDependent" or "SelfContained")) throw new ArgumentException("export_runtime_mode");
             p = p with { RuntimeMode = new(runtime, ValueOrigin.Review) };
         }
+        if (options.Renderer is { } renderer)
+        {
+            _ = GraphicsBackends.Parse(renderer);
+            p = p with { Renderer = new(renderer, ValueOrigin.Review) };
+        }
         if (!LevelViews.Select(l => l.Id).SequenceEqual(p.Levels.Select(l => l.Id)))
             throw new InvalidDataException("export_level_views");
         Profile = p;
@@ -95,8 +105,8 @@ public sealed class ExportPlan
         Plugins = [.. Closure.StartupOrder.Select(c => new ExportPlugin(c.Manifest.Id, $"{c.Manifest.Version.Major}.{c.Manifest.Version.Minor}.{c.Manifest.Version.Patch}",
             c.Manifest.ManifestSha256, c.Source.ToString(), c.Manifest.License))];
         Modules = [.. Closure.StartupOrder.SelectMany(c => c.Manifest.Modules.Where(m => m.Scope == ModuleScope.Runtime)
-            .Select(m => new ExportModule(c.Manifest.Id, m.Id, m.BuildUnit, m.NativeAbi)))];
-        Units = RuntimeBuildUnit.Resolve(analysis.Project, Closure, out _);
+            .Select(m => new ExportModule(c.Manifest.Id, m.Id, Render.ResolveUnit(m.BuildUnit), m.NativeAbi)))];
+        Units = RuntimeBuildUnit.Resolve(analysis.Project, Closure, Render, out _);
         ToolUnits = [.. Closure.StartupOrder.SelectMany(c => c.Manifest.Modules)
             .Where(m => m.Scope == ModuleScope.Tool).Select(m => m.BuildUnit).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
         var diagnostics = new SortedSet<string>(problems, StringComparer.Ordinal);
@@ -106,6 +116,10 @@ public sealed class ExportPlan
             diagnostics.Add("export_incomplete_scan");
         if (p.Configuration.Value != "Release" && p.Distributable) diagnostics.Add("shipping_requires_release");
         if (Render.View == RuntimeView.None) diagnostics.Add("export_renderer_required");
+        // A reviewed migration substitutes the engine-owned adapter for this build only.
+        // Source pins and their original hashes remain intact in the authoring snapshot.
+        if (Render.RequiresMigration && !options.UseNeutralView)
+            diagnostics.Add($"render_provider_migration_required:{Render.PluginId}:{RuntimeRenderPlan.SharedUnit}->{RuntimeRenderPlan.NeutralUnit}");
         if (Modules.Select(m => m.Key).Distinct(StringComparer.Ordinal).Count() != Modules.Length)
             diagnostics.Add("export_duplicate_runtime_module");
         Diagnostics = [.. diagnostics];
@@ -115,7 +129,7 @@ public sealed class ExportPlan
         EstimatedBytes = previous?.Size ?? inputs.Where(i => p.Scenes.Value.Contains(i.File) || p.DynamicAssets.Value.Contains(i.File)
             || p.AssetRoots.Value.Any(r => i.File.StartsWith(r + "/", StringComparison.Ordinal))).Sum(i => i.Length);
         InputHash = Digest(inputs);
-        RecipeHash = Digest(new { Recipe, Profile, LevelViews, ScriptRoot, RequiresScriptCompilation, Plugins, Modules, Units, ToolUnits, Physics.Box2D, Physics.Jolt, Render.View,
+        RecipeHash = Digest(new { Recipe = TargetRecipe, Profile, LevelViews, Graphics, ScriptRoot, RequiresScriptCompilation, Plugins, Modules, Units, ToolUnits, Physics.Box2D, Physics.Jolt, Render.View,
             providers = Closure.Providers.ToArray(), edges = Closure.Edges, fallbacks = Closure.Fallbacks });
         Hash = Digest(new { SourceRoot, SourceRevision, InputHash, RecipeHash, Options, ParentIdentity, Previous, Diagnostics });
     }

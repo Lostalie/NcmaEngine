@@ -141,6 +141,27 @@ class ProjectManifestTests(unittest.TestCase):
         self.assertEqual(manifest["schema_version"], 12)
         self.assertEqual(set(manifest["gameplay"]["backends"]), {"csharp"})
 
+    def test_m14_player_recipes_and_editor_scope(self) -> None:
+        manifest = inspect_project(ROOT)
+        self.assertEqual(manifest["render_backends"], ["Direct3D11", "Vulkan", "OpenGL"])
+        self.assertEqual(manifest["render_backend_status"], {
+            "Direct3D11": "editor_and_player", "Vulkan": "standalone_player", "OpenGL": "standalone_player",
+        })
+        rendering = manifest["rendering"]
+        self.assertEqual(rendering["scope"], "M14_windows_x64_development")
+        self.assertEqual(rendering["editor_backend"], "Direct3D11")
+        self.assertEqual(rendering["default_renderer"], "Direct3D11")
+        self.assertEqual(rendering["render_views"], ["Flat2D", "Scene3DWithHud"])
+        self.assertEqual(rendering["player_recipes"], {
+            "Direct3D11": "ncma.windows.dx11.v2", "Vulkan": "ncma.windows.vulkan.v1",
+            "OpenGL": "ncma.windows.opengl.v1",
+        })
+        for flag in ("backend_hot_switch", "runtime_fallback", "manual_acceptance_passed"):
+            self.assertIs(rendering[flag], False)
+        for path in ("guide", "report"):
+            self.assertTrue((ROOT / rendering[path]).is_file())
+        self.assertFalse(manifest["architecture"]["candidate"]["vulkan_renderer_implemented"])
+
     def test_independent_python_transport_targets_are_not_implemented(self) -> None:
         modules = inspect_project(ROOT)["python_modules"]
         self.assertEqual(modules["role"], "independent_ai_and_specialized_modules")

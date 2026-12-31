@@ -61,6 +61,8 @@ internal sealed unsafe partial class EditorPresenter
             if (_trialGame != null)
             {
                 var play = _trialGame.GetAwaiter().GetResult();
+                _previousTrial = play;
+                _trialHistorical = false;
                 _releaseNote = play.Passed ? $"试跑结束 · {play.Ticks} 步 / {play.Frames} 帧 · 编辑文档未写回" :
                     "试跑结束 · " + play.Reason;
             }
@@ -125,7 +127,9 @@ internal sealed unsafe partial class EditorPresenter
                 _exportOptions = _exportOptions! with { };
                 break;
             case "tools":
-                service.ReviewOffline(new(_kitPath, _packFeed == "" ? null : _packFeed, _solverPackaging));
+                var review = service.ReviewOffline(new(_kitPath, _packFeed == "" ? null : _packFeed, _solverPackaging));
+                _exportLines = DescribePlan(review.Plan).Select(line => BoundMessage(line, 512)).ToArray();
+                _exportPage = 0;
                 break;
             case "prepare":
                 _buildingGame = service.PrepareOffline((GameDependencyReview)captured);
@@ -188,7 +192,7 @@ internal sealed unsafe partial class EditorPresenter
                 "cook" => "正在烘焙场景和资源…",
                 "publish" => "正在构建 Windows 游戏包…",
                 "verify" => "正在核验文件与依赖…",
-                _ => _trialGame != null ? "关卡试跑中 · 在游戏窗口中操作，关闭窗口后返回编辑。" :
+                _ => _trialGame != null ? "独立 Player 试跑中 · 在游戏窗口中操作，关闭窗口后返回编辑。" :
                     _zipping != null ? "正在压缩并解压复验…" :
                     _publishingGame != null ? "正在核对并切换，请等待游戏窗口正常关闭…" : "正在核验工具链…"
             }, Visual.Heading);
@@ -221,16 +225,13 @@ internal sealed unsafe partial class EditorPresenter
             if (product.Step == ExportStep.Staged)
             {
                 Note(ref label, "构建仅生成候选包，尚未切换。");
-                if (!_export!.Profiles[_exportProfile].Levels.IsEmpty)
-                {
-                    Command(31, "审阅关卡试跑", "levels");
+                Command(31, "在目标后端试跑", "levels");
                     if (_levelReview != null)
                     {
                         Note(ref label, "试跑执行此包的游戏脚本，使用独立进度和设置。关闭游戏后原场景与选择保持不变。", Visual.Warning);
                         Note(ref label, "试跑摘要   " + _levelReview.Approval);
                         Command(32, "确认试跑候选包 · 60 秒内有效", "trial", primary:true);
                     }
-                }
                 Command(13, "审阅切换与启动验证", "review");
                 if (_installReview is not null)
                 {
@@ -242,6 +243,8 @@ internal sealed unsafe partial class EditorPresenter
             }
             if (product.Step == ExportStep.Completed)
             {
+                if (product.InstalledRun?.Graphics is { } actual)
+                    Note(ref label, $"游戏请求 {actual.Requested}    实际 {actual.Actual} {actual.ApiVersion}    {actual.Adapter}");
                 Note(ref label, $"目标启动   {product.InstalledRun!.Frames} 帧 / {product.InstalledRun.Ticks} Tick");
                 if (product.Target.OldIdentity != null) Note(ref label, "备份   " + BoundMessage(product.Backup, 360));
             }
@@ -259,6 +262,7 @@ internal sealed unsafe partial class EditorPresenter
             {
                 var tools = request.Tools;
                 Note(ref label, $".NET SDK {tools.Sdk}   ·   引用包 {tools.Net8}   ·   离线包 {tools.Packages.Length}");
+                Note(ref label, $"{request.Plan.TargetRecipe}    ·    图形文件 {request.Graphics.Files.Length} 项，详见预检清单");
                 Note(ref label, "游戏 SDK    " + tools.KitSha256);
                 Note(ref label, $"物理库  {tools.Solvers.Source ?? "无"}  ·  需要 {tools.Solvers.Requested} / 编译 {tools.Solvers.Binary}");
                 if (tools.Solvers.Reason != null) Note(ref label, "未选求解器仍随共享库入包  " + tools.Solvers.Reason, Visual.Warning);

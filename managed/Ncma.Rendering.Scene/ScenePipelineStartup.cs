@@ -100,7 +100,7 @@ public sealed partial class ScenePipelineStartup : IDisposable
                 {
                     graph = (factory(exposure, ambient, shadows) ?? throw new ArgumentException("Null scene pipeline."))
                         .Build(width, height) ?? throw new ArgumentException("Null scene graph.");
-                    var plan = graph.Compile(RenderCapabilities.SceneDx11);
+                    var plan = graph.Compile(renderer.SceneCapabilities);
                     if (!plan.RequiresSceneService || plan.Width != width || plan.Height != height ||
                         plan.Resources.Any(r => r.Role == RenderRole.SceneShadow) != shadows ||
                         plan.SceneOperations.Count(p => p.Operation == (uint)RenderOperation.SceneTone) != 1)

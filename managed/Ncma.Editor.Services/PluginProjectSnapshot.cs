@@ -61,7 +61,7 @@ internal sealed class PluginProjectSnapshot
         }
         var analysis = new PluginAnalysis(project, new(1, 0, 0),
             new Dictionary<string, int> { [RuntimePhysicsPlan.SharedUnit] = RuntimePhysicsPlan.AbiMajor,
-                [RuntimeRenderPlan.SharedUnit] = 1 }, scans);
+                [RuntimeRenderPlan.SharedUnit] = 1, [RuntimeRenderPlan.NeutralUnit] = 1 }, scans);
         Analysis = analysis;
         Saved = new(analysis);
         SettingsBytes = settings;

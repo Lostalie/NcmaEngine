@@ -41,7 +41,7 @@ public sealed unsafe partial class RendererSession
         }catch{Dispose();throw;}}
         public void Dispose(){foreach(var pin in _pins)if(pin.IsAllocated)pin.Free();}
     }
-    internal void ValidatePost(PostProcessPackage package){EnsurePost();using var pins=new PostPins(package);PluginError e=default;fixed(PostProgramNative* p=pins.Programs)PluginModule.Check(Module.Id,"validate_post",_postValidate!(Module.Context,Handle,p,(uint)pins.Programs.Length,&e),e);}
+    internal void ValidatePost(PostProcessPackage package){if(package.Backend!=Backend)throw new ArgumentException("Post program backend mismatch.");EnsurePost();using var pins=new PostPins(package);PluginError e=default;fixed(PostProgramNative* p=pins.Programs)PluginModule.Check(Module.Id,"validate_post",_postValidate!(Module.Context,Handle,p,(uint)pins.Programs.Length,&e),e);}
     internal void BindPost(ScenePipelineSession scene,PostProcessPlan? plan,PreparedPostProcessPrograms? programs,Func<bool> allowed)
     {
         ArgumentNullException.ThrowIfNull(allowed);BeginToneOperation();try{

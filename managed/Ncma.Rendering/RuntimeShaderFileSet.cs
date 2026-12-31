@@ -19,6 +19,7 @@ public sealed class RuntimeShaderFileSet : IDisposable
         ObjectDisposedException.ThrowIf(_disposed,this);
     }
     private RuntimeShaderFileSet() { }
+    public Ncma.Runtime.GraphicsBackend Backend { get { Verify(); return _packages.Values.First().Backend; } }
     public int Count { get { Verify(); return _packages.Count; } }
     public static RuntimeShaderFileSet Load(string root, ShaderPackageSelection? selection = null, CancellationToken cancellation = default)
         => LoadCore(root,selection,cancellation,false);
@@ -58,6 +59,7 @@ public sealed class RuntimeShaderFileSet : IDisposable
                     "SceneEnvironment" => ShaderProfile.SceneEnvironment, _ => throw new ArgumentException("Unknown selected shader profile.") };
                 if (package.Profile != profile || package.Shadows != entry.Shadows || package.Skinning != entry.Skinning)
                     throw new ArgumentException("Shader file differs from selected profile/features.");
+                if(result.Count!=0 && result.Backend!=package.Backend)throw new ArgumentException("Mixed shader backends.");
                 result._packages.Add((profile,entry.Shadows,entry.Skinning),package);
             }
             foreach (var package in result._packages.Values.Where(p => p.Skinning && !p.Shadows))
@@ -93,6 +95,7 @@ public sealed class RuntimeShaderFileSet : IDisposable
     public void InstallSelection(RendererSession renderer,Func<bool> allowed)
     {
         Verify(); ArgumentNullException.ThrowIfNull(renderer);
+        if(Backend!=renderer.Backend)throw new ArgumentException($"Shader backend {Backend} does not match {renderer.Backend}.");
         // Whole selection admission before publishing anything to the default service.
         foreach (var package in _packages.Values) {
             if (package.Profile == ShaderProfile.SceneEnvironment) EnvironmentShaderPreparation.Prepare(renderer,package,allowed);

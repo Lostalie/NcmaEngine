@@ -91,13 +91,13 @@ public sealed partial class GameExportWorkspace
             throw new InvalidOperationException("本机回环仅用于开发试验，请使用排除 game.network 的发布配置。");
         var problems = snapshot.Issues.Where(i => !NeedsCompiler(i)).Select(i => $"{i.Domain}:{i.File}:{i.Code}").ToList();
         ExportLibraries.Capture(snapshot, options.ProfileId, problems);
-        var levels = GameRenderInputs.Review(snapshot.Analysis, options.ProfileId, options.StartupScene, capture, problems);
+        var levels = GameRenderInputs.Review(snapshot.Analysis, options.ProfileId, options.StartupScene, capture, problems, out var graphics);
         inputs = capture;
         return new ExportPlan(root, Revision + ":" + sourceIdentity, snapshot.Analysis, options,
             [.. capture.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p =>
                 new ExportInput(p.Key, p.Value.LongLength, Convert.ToHexString(SHA256.HashData(p.Value))))],
             pins.ObservedIdentity(parent), prior is null ? null : new(prior.Identity, prior.Size, prior.Modules, pins.ObservedIdentity(destination)),
-            compiler, problems, levels);
+            compiler, problems, levels, graphics);
     }
 
     internal static bool NeedsCompiler(PluginScanIssue issue) => issue.Domain == UseKind.Script &&
@@ -115,7 +115,10 @@ public sealed partial class GameExportWorkspace
         string stamp = WorkflowEvidenceRules.Digest(new { id, scope = "offline-prepare-only-v1",
             plan.Hash, locations, tools.Evidence.Fingerprint });
         return DependenciesReview = new(id, plan, locations, tools.Evidence, stamp,
-            System.Diagnostics.Stopwatch.GetTimestamp());
+            System.Diagnostics.Stopwatch.GetTimestamp())
+        {
+            Graphics = GameRenderInputs.Describe(plan, tools.Kit, SelectedAssets, approvedInputs!)
+        };
     }
 
     public GameBuildOperation PrepareOffline(GameDependencyReview request)

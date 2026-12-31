@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Ncma.Interop;
+using Ncma.Runtime;
 namespace Ncma.Rendering;
 
 public enum GpuFailureOperation : uint
@@ -32,29 +33,29 @@ public sealed unsafe partial class RendererSession
         if(api.Size!=24||api.Version!=1||api.Caps!=1||api.Read==0)throw new InvalidOperationException("Renderer diagnostic query18/v1.");
         return Marshal.GetDelegateForFunctionPointer<ReadRendererFailureNative>(api.Read);
     }
-    private static NativeFailureDiagnostic? ReadFailure(PluginModule module,ulong renderer,ReadRendererFailureNative read)
+    private static NativeFailureDiagnostic? ReadFailure(PluginModule module,ulong renderer,ReadRendererFailureNative read,uint expectedBackend)
     {
         RendererFailureNative state=default;PluginError error=default;
         PluginModule.Check(module.Id,"read_renderer_failure",read(module.Context,renderer,&state,&error),error);
         if(state.Size!=48||state.Version!=1||(state.Flags&~7u)!=0||(renderer!=0&&state.Generation!=renderer))throw new InvalidOperationException("Invalid renderer failure identity/layout.");
         if(state.Flags==0)
         {
-            if(state.Result!=0||state.Frame!=0||state.Operation!=0||state.NativeCode!=0||state.DeviceReason!=0||state.Backend!=(renderer==0?0u:1u)||renderer==0&&state.Generation!=0)throw new InvalidOperationException("Invalid empty renderer failure.");
+            if(state.Result!=0||state.Frame!=0||state.Operation!=0||state.NativeCode!=0||state.DeviceReason!=0||state.Backend!=(renderer==0?0u:expectedBackend)||renderer==0&&state.Generation!=0)throw new InvalidOperationException("Invalid empty renderer failure.");
             return null;
         }
-        if((state.Flags&1)==0||state.Backend!=1||state.Generation==0||!Enum.IsDefined((GpuFailureOperation)state.Operation)||state.Operation==0||
+        if((state.Flags&1)==0||state.Backend!=expectedBackend||state.Generation==0||!Enum.IsDefined((GpuFailureOperation)state.Operation)||state.Operation==0||
             !Enum.IsDefined((PluginResult)state.Result)||state.Result==0||((state.Flags&2)==0&&state.NativeCode!=0)||((state.Flags&4)==0&&state.DeviceReason!=0)||
-            ((state.Flags&2)!=0&&state.NativeCode>=0))throw new InvalidOperationException("Invalid copied renderer failure values.");
+            ((state.Flags&2)!=0&&(expectedBackend==3 ? state.NativeCode<=0 : expectedBackend==2 ? state.NativeCode==0 : state.NativeCode>=0)))throw new InvalidOperationException("Invalid copied renderer failure values.");
         return new(state.Backend,state.Generation,state.Frame,state.Operation,(PluginResult)state.Result,(state.Flags&2)!=0?state.NativeCode:null,(state.Flags&4)!=0?state.DeviceReason:null);
     }
     /// <summary>First GPU failure in this device lifetime; may precede a later unrelated host exception.</summary>
     public NativeFailureDiagnostic? ReadFirstFailure()
     {
-        Verify();_readFailure??=QueryFailureApi(Module);return ReadFailure(Module,_handle,_readFailure);
+        Verify();_readFailure??=QueryFailureApi(Module);return ReadFailure(Module,_handle,_readFailure,Backend.Wire());
     }
     /// <summary>Copied last admitted startup failure; no device/World ownership or forced cleanup.</summary>
     public static NativeFailureDiagnostic? ReadStartupFailure(PluginModule module)
     {
-        ArgumentNullException.ThrowIfNull(module);return ReadFailure(module,0,QueryFailureApi(module));
+        ArgumentNullException.ThrowIfNull(module);return ReadFailure(module,0,QueryFailureApi(module),CompiledBackend(module).Wire());
     }
 }

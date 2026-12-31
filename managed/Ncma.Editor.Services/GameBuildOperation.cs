@@ -8,7 +8,11 @@ using Ncma.Runtime;
 namespace Ncma.Export;
 
 public sealed record GameDependencyReview(Guid Id, ExportPlan Plan, WindowsGameTools Locations, GameToolEvidence Tools,
-    string Fingerprint, long Created);
+    string Fingerprint, long Created)
+{
+    public required GameGraphicsReview Graphics { get; init; }
+}
+public sealed record GameGraphicsReview(DeviceFeatures Required, string Programs, ImmutableArray<WorkflowEvidenceFile> Files);
 public sealed record GameBuildReview(Guid Id, string Preparation, string PlanHash, string WorkingDirectory,
     string Fingerprint, long Created);
 
