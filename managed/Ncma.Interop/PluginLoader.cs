@@ -52,8 +52,10 @@ public sealed class PluginLoader : IDisposable
                 spec.Dependencies.Length > 64 || !specs.TryAdd(spec.Id, spec)) throw new ArgumentException("Invalid/duplicate plugin specification.");
             if (string.IsNullOrWhiteSpace(spec.Path) || Path.IsPathRooted(spec.Path) || spec.Path.Contains(':') ||
                 spec.Path.Split('/', '\\').Any(p => p is "" or "." or "..") ||
-                Path.GetFileName(spec.Path) != spec.FileName || !spec.FileName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("Plugin must match an explicit project-relative DLL filename.");
+                Path.GetFileName(spec.Path) != spec.FileName || (OperatingSystem.IsAndroid()
+                    ? spec.Kind != ModuleKind.Physics || spec.Id != "ncma.physics" || spec.Path != "libNcmaPhysics.so"
+                    : !spec.FileName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException("Plugin must match an explicit relative native library filename.");
             string path = Path.GetFullPath(Path.Combine(root, spec.Path));
             if (!path.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || !uniquePaths.Add(path))
                 throw new ArgumentException("Plugin path escapes root or conflicts.");
@@ -144,7 +146,7 @@ public sealed unsafe class PluginModule : IDisposable
       _dependencies = dependencies.Select(d => d.AcquireLease()).ToArray(); }
     internal static PluginModule Load(PluginSpecification spec, string path, PluginModule[] dependencies)
     {
-        nint library = NativeLibrary.Load(path, typeof(PluginModule).Assembly,
+        nint library = OperatingSystem.IsAndroid() ? NativeLibrary.Load(path) : NativeLibrary.Load(path, typeof(PluginModule).Assembly,
             DllImportSearchPath.UseDllDirectoryForDependencies | DllImportSearchPath.System32);
         try
         {

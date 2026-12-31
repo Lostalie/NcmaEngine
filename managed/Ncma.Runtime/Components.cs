@@ -35,6 +35,19 @@ public readonly partial record struct TransformData(Vector3 Position, Quaternion
         """;
     public static TransformData Identity => new(Vector3.Zero, Quaternion.Identity, Vector3.One);
 
+    // The browser interpreter can corrupt the middle Quaternion when invoking the
+    // Vector3 / Quaternion / Vector3 constructor via reflection. Decode only after
+    // the normal shape checks. Validation and canonical re-encoding still apply.
+    internal static TransformData DecodeBrowser(JsonElement data)
+    {
+        static Vector3 Vector(JsonElement v) => new(v.GetProperty("x").GetSingle(),
+            v.GetProperty("y").GetSingle(), v.GetProperty("z").GetSingle());
+        var rotation = data.GetProperty("rotation");
+        return new(Vector(data.GetProperty("position")),
+            new Quaternion(Vector(rotation), rotation.GetProperty("w").GetSingle()),
+            Vector(data.GetProperty("scale")));
+    }
+
     public static TransformData Validate(TransformData value)
     {
         static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
@@ -73,7 +86,10 @@ public sealed class ComponentRegistry
         : Registration(descriptor, runtimeAttachable) where T : struct, IComponent
     {
         internal T Validate(T value) => validate(value);
-        internal override object Decode(JsonElement data) => validate(data.Deserialize<T>(SceneJson.Options));
+        internal override object Decode(JsonElement data) => validate(
+            OperatingSystem.IsBrowser() && typeof(T) == typeof(TransformData)
+                ? (T)(object)TransformData.DecodeBrowser(data)
+                : data.Deserialize<T>(SceneJson.Options));
         internal override IComponentPool CreatePool() => new ComponentPool<T>();
         internal override bool Cacheable { get; } = StableComponentEncoding.IsStable(typeof(T));
     }

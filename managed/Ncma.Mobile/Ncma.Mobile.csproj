@@ -5,6 +5,14 @@
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(NcmaScene)' == 'true'">
+    <DefineConstants>$(DefineConstants);NCMA_MOBILE_SCENE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(NcmaScene)' == 'true'">
+    <ProjectReference Include="../Ncma.Characters/Ncma.Characters.csproj" />
+    <ProjectReference Include="../Ncma.Rendering.Scene/Ncma.Rendering.Scene.csproj" />
+    <Compile Include="../Ncma.Mobile.Scene/*.cs" Link="Scene/%(Filename)%(Extension)" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Ncma.Gameplay/Ncma.Gameplay.csproj" />
     <InternalsVisibleTo Include="Ncma.Android" />

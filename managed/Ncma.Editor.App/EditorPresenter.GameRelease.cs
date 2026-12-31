@@ -11,6 +11,7 @@ internal sealed unsafe partial class EditorPresenter
     private string _packFeed = "";
     private GameBuildOperation? _buildingGame;
     private Task<AndroidPackage>? _buildingAndroid;
+    private Task<MiniGamePackage>? _buildingMiniGame;
     private GameInstallReview? _installReview;
     private GamePreviewReview? _levelReview;
     private Task<ExportLaunch>? _trialGame;
@@ -22,7 +23,7 @@ internal sealed unsafe partial class EditorPresenter
     private Task<GameArchive>? _zipping;
     private GameArchive? _archive;
     private string _releaseNote = "";
-    private bool GameBusy => _buildingAndroid != null || _trialGame != null || _buildingGame != null || _publishingGame != null || _zipping != null;
+    private bool GameBusy => _buildingMiniGame != null || _buildingAndroid != null || _trialGame != null || _buildingGame != null || _publishingGame != null || _zipping != null;
 
     private void StopGameExport()
     {
@@ -54,12 +55,18 @@ internal sealed unsafe partial class EditorPresenter
     private void PollGameExport()
     {
         if (!GameBusy) return;
-        if (_buildingAndroid?.IsCompleted == false || _buildingGame?.Result.IsCompleted == false || _publishingGame?.IsCompleted == false ||
+        if (_buildingMiniGame?.IsCompleted == false || _buildingAndroid?.IsCompleted == false ||
+            _buildingGame?.Result.IsCompleted == false || _publishingGame?.IsCompleted == false ||
             _trialGame?.IsCompleted == false || _zipping?.IsCompleted == false) return;
         try
         {
             _releaseNote = "";
-            if (_buildingAndroid != null)
+            if (_buildingMiniGame != null)
+            {
+                var package=_buildingMiniGame.GetAwaiter().GetResult();
+                _miniNotice=$"已核验 {string.Join("、",package.Platforms)} · 共 {package.Bytes / 1048576.0:F1} MiB · {package.Path}";
+            }
+            else if (_buildingAndroid != null)
             {
                 var package=_buildingAndroid.GetAwaiter().GetResult();
                 _androidNotice=$"已生成测试 APK · {package.Bytes / 1048576.0:F1} MiB · {package.Path} · SHA-256 {package.Sha256}";
@@ -83,6 +90,10 @@ internal sealed unsafe partial class EditorPresenter
                 }
             }
         }
+        catch (OperationCanceledException) when (_buildingMiniGame != null)
+        {
+            _miniNotice="已取消小游戏构建。重新预检后可再次构建。";
+        }
         catch (OperationCanceledException) when (_buildingAndroid != null)
         {
             _androidNotice="已取消 APK 构建。重新预检后可再次构建。";
@@ -95,6 +106,7 @@ internal sealed unsafe partial class EditorPresenter
         {
             _trialGame = null;
             _buildingAndroid = null;
+            _buildingMiniGame = null;
             _buildingGame = null;
             _publishingGame = null;
             _zipping = null;
@@ -112,7 +124,7 @@ internal sealed unsafe partial class EditorPresenter
         "trial" => _levelReview,
         "launch" => _installReview,
         "restore" => _gameRecovery,
-        "cancel" => (object?)_buildingAndroid ?? (object?)_trialGame ?? (object?)_buildingGame ?? (object?)_publishingGame ?? _zipping,
+        "cancel" => (object?)_buildingMiniGame ?? (object?)_buildingAndroid ?? (object?)_trialGame ?? (object?)_buildingGame ?? (object?)_publishingGame ?? _zipping,
         _ => _exportOptions
     };
 
@@ -203,7 +215,8 @@ internal sealed unsafe partial class EditorPresenter
                 "cook" => "正在烘焙场景和资源…",
                 "publish" => "正在构建 Windows 游戏包…",
                 "verify" => "正在核验文件与依赖…",
-                _ => _buildingAndroid != null ? "正在编译 Android 游戏、生成测试签名并核验 APK…" :
+                _ => _buildingMiniGame != null ? "正在离线编译 C# WASM、生成小游戏分包并核验工程…" :
+                    _buildingAndroid != null ? "正在编译 Android 游戏、生成测试签名并核验 APK…" :
                     _trialGame != null ? "独立 Player 试跑中 · 在游戏窗口中操作，关闭窗口后返回编辑。" :
                     _zipping != null ? "正在压缩并解压复验…" :
                     _publishingGame != null ? "正在核对并切换，请等待游戏窗口正常关闭…" : "正在核验工具链…"

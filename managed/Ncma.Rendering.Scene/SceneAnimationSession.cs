@@ -197,6 +197,13 @@ public sealed class SceneAnimationSession : IDisposable,ICommittedStepObserver
         Costs=new(active,_models.Length,offset,sampled,Stopwatch.GetElapsedTime(start).TotalMilliseconds,checked(Costs.PoseGeneration+1));
     }
     internal ReadOnlySpan<GpuSkinPalette> Palette=>_palette.AsSpan(0,Costs.PaletteEntries);
+    // Hosts with a separate render thread own the copy, never the live pose or World.
+    public int CopyPalette(Span<GpuSkinPalette> destination)
+    {
+        Verify();
+        Palette.CopyTo(destination);
+        return Costs.PaletteEntries;
+    }
     internal bool TryBounds(Guid objectId,ulong pose,Matrix4x4 model,out MeshBounds bounds)
     {
         Verify();if(Costs.PoseGeneration!=pose)throw new InvalidOperationException("stale_pick_pose");int offset=0;

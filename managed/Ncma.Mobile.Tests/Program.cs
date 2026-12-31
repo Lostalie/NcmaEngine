@@ -241,9 +241,44 @@ static void Run(string[] args)
     {
         Tap(game, "flow.continue");
         Check(game.Page == "menu.title" && unknown.SequenceEqual(File.ReadAllBytes(save)), "unknown format not replaced");
+        foreach (var action in new[]{"flow.new.console","flow.recover"})
+        {
+            Tap(game,action);
+            if (game.Page=="menu.confirm") Tap(game,"flow.accept");
+            Check(game.Page=="menu.title" && unknown.SequenceEqual(File.ReadAllBytes(save)) &&
+                game.Notice.Contains("新版",StringComparison.Ordinal),"newer format blocks " + action);
+        }
     }
     var c = Content(second);
     var store = new MobileStorage(c, storage);
+    var newerRoot = Path.Combine(work,"newer");
+    var newerStore = new MobileStorage(c with { Version=c.Version+1 },newerRoot);
+    newerStore.Save(new ProgressData("console","amber",[1]));
+    newerStore.Save(new Preferences("新用户",.25f,1,1,false));
+    newerStore.Save(2,[4,5,6]);
+    var olderStore = new MobileStorage(c,newerRoot);
+    Reject(()=>olderStore.Save(new ProgressData("console",null,[])),"version guard protects progress");
+    Reject(()=>olderStore.Save(Preferences.Default),"version guard protects settings");
+    Reject(()=>olderStore.Save(2,[0]),"version guard protects script slots");
+    using (var game = Open(second,newerRoot))
+    {
+        Tap(game,"flow.new.console");
+        if (game.Page=="menu.confirm") Tap(game,"flow.accept");
+        Check(game.Page=="menu.title" && game.Notice.Contains("新版",StringComparison.Ordinal),
+            "newer version disables a destructive new game");
+    }
+    Check(newerStore.Load(false).Data.Checkpoint=="amber" && newerStore.Settings().Name=="新用户" &&
+        newerStore.Load(2) is [4,5,6],"newer files still readable by their writer");
+    var newerPath = Path.Combine(newerRoot,c.Project.ToString("N"),c.Slot,"checkpoint.dat");
+    var later = File.ReadAllText(newerPath);
+    File.WriteAllText(newerPath,"{\"FutureField\":true,"+later[1..]);
+    Reject(()=>olderStore.Save(new ProgressData("console",null,[])),"new envelope fields retain version protection");
+    File.WriteAllText(newerPath,later);
+    File.Move(newerPath,newerPath+".previous");
+    olderStore.Save(new ProgressData("console",null,[]));
+    olderStore.Save(new ProgressData("console","amber",[1]));
+    Check(File.ReadAllText(newerPath+".previous")==later,"rotation retains a future backup");
+    File.WriteAllBytes(save,valid); // End the forward-version fixture before testing writable aliases.
     Check(!new MobileStorage(c with { Slot = "demo" }, storage).HasSave, "Demo isolated");
     store.Save(new ProgressData("relay", "signal", [1]));
     Check(store.Load(false).Data is { Level: "console", Checkpoint: "amber" }, "level and checkpoint aliases");

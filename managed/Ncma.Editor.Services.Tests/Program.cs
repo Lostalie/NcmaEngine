@@ -26,8 +26,10 @@ static GuiEvent Event(EditorPresenter view, ulong id, uint phase = 3, double num
         Frame = frame.Frame, ViewGeneration = frame.ViewGeneration, DocumentGeneration = frame.DocumentGeneration,
         Revision = frame.Revision, TextLength = (uint)textBytes };
 }
-if (args is ["--m15-android-ui", var sample, var destination, "review" or "cancel" or "build"])
+if (args is ["--m15-android-ui", var sample, var destination, "review" or "cancel" or "build" or "build-initial" or "build-upgrade"])
     return WorkspaceStyleTests.AndroidPackageMenu(sample, destination, args[3]);
+if (args is ["--m15-android-scene-ui", var sceneSample, var sceneOutput, "review" or "cancel" or "build" or "build-initial" or "build-upgrade"])
+    return WorkspaceStyleTests.AndroidPackageMenu(sceneSample, sceneOutput, args[3], scene:true);
 if(args.Length>0 && args[0] is "--m14-export" or "--m14-replay" or "--m14-soak" or "--m14-refuse")
     return WindowsGameTests.GraphicsMatrix(args);
 if(args.Length==4 && args[0] is "--m13-package-review" or "--m13-trace-review")

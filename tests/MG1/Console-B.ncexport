@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "platform": "all",
+  "renderer": "MiniGameCanvas",
+  "profile": "release",
+  "versionCode": 2,
+  "progressFormat": 2
+}

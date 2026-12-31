@@ -21,6 +21,9 @@ internal sealed unsafe partial class EditorPresenter
     private AndroidReview? _androidReview;
     private AndroidBuildTools? _androidTools;
     private string _androidTarget = "", _androidNotice = "";
+    private MiniGameReview? _miniReview;
+    private MiniGameBuildTools? _miniTools;
+    private string _miniTarget = "", _miniNotice = "";
 
     private void SelectProduct(int index)
     {
@@ -40,6 +43,9 @@ internal sealed unsafe partial class EditorPresenter
         _androidReview = null;
         _androidTools = null;
         _androidNotice = "";
+        _miniReview = null;
+        _miniTools = null;
+        _miniNotice = "";
         _exportLines = [];
     }
 
@@ -63,7 +69,11 @@ internal sealed unsafe partial class EditorPresenter
             return true;
         }
         if (GameBusy) return true;
-        if (action.Kind is "extensions_export_android_stage" or "extensions_export_android_build")
+        if (action.Kind is "extensions_export_mini_stage" or "extensions_export_mini_build")
+        {
+            if (!_exportOpen || _miniReview == null || !ReferenceEquals(action.Operation,_miniReview)) return true;
+        }
+        else if (action.Kind is "extensions_export_android_stage" or "extensions_export_android_build")
         {
             if (!_exportOpen || _androidReview == null || !ReferenceEquals(action.Operation,_androidReview)) return true;
         }
@@ -131,6 +141,47 @@ internal sealed unsafe partial class EditorPresenter
                     var scenes = _export!.Profiles[_exportProfile].Scenes.Value;
                     _exportOptions = options! with { StartupScene = scenes[action.Index] };
                     break;
+                case "extensions_export_mini_target":
+                    ClearExport();
+                    if (text.Length>512 || text.Any(char.IsControl)) throw new ArgumentException("minigame_target_path");
+                    _miniTarget=text;
+                    break;
+                case "extensions_export_mini":
+                    ClearExport();
+                    if (_authoring != null) RequireSaved();
+                    var profileId = _export!.Profiles[_exportProfile].ProfileId;
+                    var mini = _miniTarget.Length==0 ? new MiniGameTarget(profileId,"wechat",1) :
+                        MiniGameTarget.Read(_miniTarget);
+                    if (mini.Profile!=profileId) throw new InvalidDataException("请先选择小游戏目标对应的发布配置。");
+                    _miniReview=_export.ReviewMiniGame(mini,options!.OutputDirectory);
+                    try { _miniTools=MiniGameBuildTools.Discover(); }
+                    catch (Exception e) when (e is not OutOfMemoryException)
+                    {
+                        _miniNotice="仅可导出构建输入。"+BoundMessage(e.Message,300);
+                    }
+                    break;
+                case "extensions_export_mini_stage":
+                case "extensions_export_mini_build":
+                    if (_authoring != null) RequireSaved();
+                    var approved = _miniReview!;
+                    if (_miniTarget.Length!=0 && MiniGameTarget.Read(_miniTarget)!=approved.Target)
+                        throw new InvalidOperationException("小游戏目标已变化，请重新预检。");
+                    if (action.Kind=="extensions_export_mini_build")
+                    {
+                        if (_miniTools==null) throw new InvalidOperationException("请重新核对小游戏工具链。");
+                        var cancel=new CancellationTokenSource();
+                        try { _buildingMiniGame=_export!.BuildMiniGame(approved,approved.Hash,_miniTools,cancel.Token); }
+                        catch { cancel.Dispose(); throw; }
+                        _gameCancel=cancel;
+                        _miniReview=null;
+                        _miniTools=null;
+                        _miniNotice="";
+                        break;
+                    }
+                    _export!.StageMiniGame(approved,approved.Hash);
+                    ClearExport();
+                    _miniNotice="已导出小游戏构建输入。使用 Build-MG1.ps1 打包，核对摘要 " + approved.Hash;
+                    break;
                 case "extensions_export_android_target":
                     ClearExport();
                     if (text.Length>512 || text.Any(char.IsControl)) throw new ArgumentException("android_target_path");
@@ -144,10 +195,10 @@ internal sealed unsafe partial class EditorPresenter
                         AndroidTarget.Read(_androidTarget);
                     if (target.Profile!=selected.ProfileId) throw new InvalidDataException("请先选择目标配置对应的发布配置。");
                     _androidReview=_export.ReviewAndroid(target,options!.OutputDirectory);
-                    try { _androidTools=AndroidBuildTools.Discover(); }
+                    try { _androidTools=AndroidBuildTools.Discover(target); }
                     catch (Exception e) when (e is not OutOfMemoryException)
                     {
-                        _androidNotice="仅可导出构建输入。"+BoundMessage(e.Message,300);
+                        _androidNotice=(target.Scene3D ? "暂时无法构建 3D 包。" : "仅可导出构建输入。")+BoundMessage(e.Message,300);
                     }
                     break;
                 case "extensions_export_android_stage":
@@ -252,7 +303,7 @@ internal sealed unsafe partial class EditorPresenter
         void Button(ulong key, string name, string intent, bool enabled = true, int index = 0, Visual visual = Visual.Default) =>
             AddStyled(GuiItemKind.Button, 88, key, name, Act(intent, index), enabled: enabled, visual: visual);
 
-        BeginProjectDialog(432, "构建设置", "Windows x64   /   Android 2D   /   编辑器预览 DX11", width, height);
+        BeginProjectDialog(432, "构建设置", "Windows x64   /   Android   /   小游戏   /   编辑器预览 DX11", width, height);
         PollGameExport();
         if (GameBusy)
         {
@@ -306,15 +357,43 @@ internal sealed unsafe partial class EditorPresenter
         Add(GuiItemKind.Text, 88, 8, "游戏名称（留空沿用配置）", Act("brand"), options.DisplayName ?? "");
         Add(GuiItemKind.Text, 88, 9, "游戏输出目录（绝对路径）", Act("output"), options.OutputDirectory);
         Button(10, "只读预检", "preview", options.OutputDirectory.Length != 0, visual: Visual.Primary);
-        Line(); Button(11, "放弃预检", "clear", _export.Plan is not null || _androidReview != null);
-        Note(ref label, "Android 2D  ·  使用已保存的发布配置和上方输出目录，忽略 Windows 临时选项。");
-        Add(GuiItemKind.Text, 88, 44, "Android .ncexport 路径（留空按项目生成版本 1）", Act("android_target"), _androidTarget);
+        Line(); Button(11, "放弃预检", "clear", _export.Plan is not null || _androidReview != null || _miniReview != null);
+        Note(ref label, "小游戏 2D  ·  使用已保存的发布配置和上方输出目录，忽略 Windows 临时选项。");
+        Add(GuiItemKind.Text, 88, 48, "小游戏 .ncexport 路径（留空默认微信版本 1）", Act("mini_target"), _miniTarget);
+        Button(49, "小游戏只读预检", "mini", options.OutputDirectory.Length != 0);
+        if (_miniReview is { } mg)
+        {
+            var platform = mg.Target.Platform switch { "wechat"=>"微信", "douyin"=>"抖音", "kuaishou"=>"快手", _=>"微信、抖音、快手" };
+            Note(ref label, $"{platform}  v{mg.Target.Version}  ·  Canvas 2D  {mg.Width} × {mg.Height}  ·  系统字体");
+            Note(ref label, $"入口 {mg.Entry}  ·  {mg.Scenes} 关卡  ·  {mg.Scripts} 脚本  ·  {mg.Items} 界面元素");
+            Note(ref label, $"存档 {mg.Slot} 格式 {mg.Target.ProgressFormat}  ·  内容 {mg.ContentBytes:N0} 字节（不含运行时）");
+            Note(ref label, mg.Hash);
+            if (_miniTools!=null)
+            {
+                Note(ref label, "仅编译可信项目。使用本机依赖缓存和测试标识，完成后导入对应平台目录。");
+                AddStyled(GuiItemKind.Button, 88, 51, "确认并离线构建小游戏", new("extensions_export_mini_build",Operation:mg),
+                    enabled:true,visual:Visual.Primary);
+            }
+            Note(ref label, "单独导出的构建输入包含项目源码，仅供本机打包。", Visual.Warning);
+            Add(GuiItemKind.Button, 88, 50, "导出小游戏构建输入", new("extensions_export_mini_stage",Operation:mg));
+        }
+        if (_miniNotice.Length!=0) Note(ref label, _miniNotice);
+        Note(ref label, "Android  ·  使用已保存的发布配置和上方输出目录。3D 请选择 AndroidVulkan 目标文件。");
+        Add(GuiItemKind.Text, 88, 44, "Android .ncexport 路径（留空生成 Canvas 2D 版本 1）", Act("android_target"), _androidTarget);
         Button(45, "Android 只读预检", "android", options.OutputDirectory.Length != 0);
         if (_androidReview is { } mobile)
         {
-            Note(ref label, $"{mobile.Target.ApplicationId}   v{mobile.Target.Version}   ·   Android Canvas   ·   ARM64 / x64");
+            bool scene=mobile.Target.Scene3D;
+            string renderer=scene ? "Vulkan 1.2 + Jolt · API 31+" : "Android Canvas · API 26+";
+            Note(ref label, $"{mobile.Target.ApplicationId}   v{mobile.Target.Version}   ·   {renderer}   ·   ARM64 / x64");
             Note(ref label, $"入口 {mobile.Entry}   ·   {mobile.Scenes} 关卡   ·   {mobile.Scripts} 脚本   ·   {mobile.Items} 界面元素");
-            Note(ref label, $"存档 {mobile.Slot} 格式 {mobile.Target.ProgressFormat}   ·   内容 {mobile.ContentBytes:N0} 字节（不含运行时）");
+            Note(ref label, $"存档 {mobile.Slot} 格式 {mobile.Target.ProgressFormat}   ·   内容 {mobile.ContentBytes:N0} 字节（不含运行时和模型包）");
+            if (scene)
+            {
+                Note(ref label,"仅支持单角色与无纹理不透明材质。使用原生动画内核与 GPU 蒙皮。");
+                Note(ref label,$"待烘焙源文件 {mobile.SceneSources.Length} 个，共 {mobile.SceneSources.Sum(s=>s.Bytes):N0} 字节。");
+                foreach (var item in mobile.SceneSources) Note(ref label,$"{item.File}   ·   {item.Bytes:N0} 字节");
+            }
             foreach (var resource in mobile.Resources) Note(ref label, resource);
             Note(ref label, mobile.Hash);
             if (_androidTools!=null)
@@ -325,7 +404,7 @@ internal sealed unsafe partial class EditorPresenter
                     enabled:true,visual:Visual.Primary);
                 Line();
             }
-            Add(GuiItemKind.Button, 88, 46, "仅导出构建输入", new("extensions_export_android_stage",Operation:mobile));
+            if (!scene) Add(GuiItemKind.Button, 88, 46, "仅导出构建输入", new("extensions_export_android_stage",Operation:mobile));
         }
         if (_androidNotice.Length!=0) Note(ref label, _androidNotice);
         Add(GuiItemKind.Button, 88, 33,

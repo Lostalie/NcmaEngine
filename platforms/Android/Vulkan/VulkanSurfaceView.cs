@@ -29,6 +29,7 @@ internal sealed class VulkanSurfaceView : SurfaceView, ISurfaceHolderCallback, C
 
     private readonly Func<nint, IWindowRenderer> create;
     private readonly Action<string> failed;
+    internal event Action<bool>? AvailabilityChanged;
     private readonly Choreographer clock = Choreographer.Instance!;
     private Session? session;
     private bool resumed, valid, closed;
@@ -49,7 +50,7 @@ internal sealed class VulkanSurfaceView : SurfaceView, ISurfaceHolderCallback, C
         Stop();
     }
 
-    public void SurfaceChanged(ISurfaceHolder holder, Android.Graphics.Format format, int width, int height)
+    public void SurfaceChanged(ISurfaceHolder holder, global::Android.Graphics.Format format, int width, int height)
     {
         valid = width > 0 && height > 0;
         // A resize may keep the same Surface object with different buffers.
@@ -115,6 +116,7 @@ internal sealed class VulkanSurfaceView : SurfaceView, ISurfaceHolderCallback, C
         try
         {
             using var renderer = create(window);
+            Post(() => { if (current==session && !current.Stopping) AvailabilityChanged?.Invoke(true); });
             while (!current.Stopping)
             {
                 current.Ready.WaitOne();
@@ -139,6 +141,7 @@ internal sealed class VulkanSurfaceView : SurfaceView, ISurfaceHolderCallback, C
     {
         if (session is not { } current) return;
         session = null;
+        AvailabilityChanged?.Invoke(false);
         clock.RemoveFrameCallback(this);
         current.Stopping = true;
         current.Ready.Set();

@@ -3,6 +3,7 @@ using System.Text.Json;
 namespace Ncma.Mobile;
 
 internal sealed record ProgressData(string Level, string? Checkpoint, byte[] Value, bool Completed = false);
+internal sealed class NewerSaveException() : IOException("save_requires_newer_player");
 internal sealed record Preferences(string Name, float Master, float Effects, float Interface, bool Muted)
 {
     public static Preferences Default { get; } = new("访客",1,1,1,false);
@@ -25,17 +26,44 @@ internal sealed class MobileStorage
 
     internal bool HasSave => File.Exists(Path.Combine(directory,Checkpoint));
     internal bool HasBackup => File.Exists(Path.Combine(directory,Checkpoint + ".previous"));
+    internal long Writes { get; private set; }
 
-    private Envelope Read(string key)
+    // A future envelope can add fields that this version's strict decoder rejects.
+    // Read the format and writer version before interpreting (or rotating) its body.
+    private JsonDocument ReadDocument(string key)
     {
         using var input = File.OpenRead(Path.Combine(directory,key));
         if (input.Length is 0 or > 2097152) throw new InvalidDataException("save_size");
-        var row = JsonSerializer.Deserialize<Envelope>(input, FlatContent.Json);
+        var doc=JsonDocument.Parse(input);
+        var root=doc.RootElement;
         int latest = key.StartsWith(Checkpoint,StringComparison.Ordinal) ? content.ProgressFormat : 1;
-        if (row is null || row.Format < 1 || row.Format > latest || row.Project != content.Project || row.Slot != content.Slot ||
+        if (root.ValueKind==JsonValueKind.Object && (Exceeds("Format",latest) || Exceeds("Version",content.Version)))
+        {
+            doc.Dispose();
+            throw new NewerSaveException();
+        }
+        return doc;
+
+        bool Exceeds(string field,int limit) => root.TryGetProperty(field,out var value) &&
+            value.ValueKind==JsonValueKind.Number && (!value.TryGetInt32(out var n) || n>limit);
+    }
+
+    private Envelope Read(string key)
+    {
+        using var doc=ReadDocument(key);
+        var row = doc.RootElement.Deserialize<Envelope>(FlatContent.Json);
+        if (row is null || row.Format < 1 || row.Project != content.Project || row.Slot != content.Slot ||
             row.Version < 1 || row.Version > content.Version || row.Data == null || FlatContent.Hash(row.Data) != row.Digest)
             throw new InvalidDataException("save_incompatible");
         return row;
+    }
+
+    private bool IsNewer(string key)
+    {
+        try { using var doc=ReadDocument(key); return false; }
+        catch (NewerSaveException) { return true; }
+        catch (JsonException) { return false; }
+        catch (InvalidDataException) { return false; }
     }
 
     private void Write(string key,byte[] bytes,bool backup=true,int format=1)
@@ -53,11 +81,14 @@ internal sealed class MobileStorage
             if (!Read(Path.GetFileName(temp)).Data.AsSpan().SequenceEqual(bytes)) throw new IOException("save_readback");
             if (File.Exists(path))
             {
+                if (IsNewer(key)) throw new NewerSaveException();
+                if (backup && File.Exists(path+".previous") && IsNewer(key+".previous")) backup=false;
                 // Recover preserves the unreadable original separately, never rotating it onto a good backup.
                 string before=backup ? path+".previous" : path+".before-"+Guid.NewGuid().ToString("N");
                 File.Replace(temp,path,before);
             }
             else File.Move(temp,path);
+            Writes++;
         }
         finally { if(File.Exists(temp)) File.Delete(temp); }
     }

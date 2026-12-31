@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "platform": "Android",
+  "renderer": "AndroidVulkan",
+  "profile": "release",
+  "applicationId": "org.ncma.m15.guard",
+  "versionCode": 2,
+  "progressFormat": 2
+}

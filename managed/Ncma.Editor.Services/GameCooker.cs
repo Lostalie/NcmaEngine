@@ -44,6 +44,31 @@ internal sealed class GameCooker
         this.token = token;
     }
 
+    // Android ships a single bounded package. Reuse the same cold import and
+    // generation closure as desktop, then validate the exact images the APK will open.
+    internal byte[] CookScenePackage(string scratch, string cacheDirectory, IEnumerable<RuntimeSceneSnapshot> scenes)
+    {
+        token.ThrowIfCancellationRequested();
+        var cache = new CookCache(cacheDirectory);
+        using (var work = new CookFiles(scratch, 1024L * 1024 * 1024))
+            Import(new AssetProjectPaths(scratch), work, cache);
+        using var prepared = RuntimeAssetLoader.Prepare(scratch, project, graph.Requests, true, token);
+        using var assets = prepared.AcquireLease();
+        byte[] bytes = RuntimeAssetPackage.Encode(assets);
+        using var reopened = RuntimeAssetPackage.PrepareMemory(bytes, project, CookGraph.Hash(bytes));
+        using var verified = reopened.AcquireLease();
+        if (verified.List().Any(a => a.Kind is AssetKind.Texture or AssetKind.Environment or AssetKind.AnimationGraph))
+            throw new InvalidDataException("android_scene_unavailable_asset");
+        if (verified.List().OfType<RuntimeMaterialAsset>().Any(m => m.Definition.Mode!=MaterialMode.Opaque))
+            throw new InvalidDataException("android_scene_material_mode");
+        foreach (var scene in scenes)
+        {
+            token.ThrowIfCancellationRequested();
+            using var presentation = SceneAssetPreparation.FromLease(scene, verified);
+        }
+        return bytes;
+    }
+
     internal CookResult Run(string scratch, string cacheDirectory, string destination, ComponentRegistry components,
         Action<RuntimeSceneSnapshot> validateScripts)
     {

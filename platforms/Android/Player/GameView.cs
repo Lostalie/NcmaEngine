@@ -4,7 +4,7 @@ using Ncma.Mobile;
 
 namespace Ncma.AndroidHost;
 
-internal sealed class GameView : View, Choreographer.IFrameCallback
+internal sealed partial class GameView : View, Choreographer.IFrameCallback
 {
     internal readonly MobileGame Game;
     private readonly Paint paint=new(PaintFlags.AntiAlias);
@@ -19,20 +19,25 @@ internal sealed class GameView : View, Choreographer.IFrameCallback
     private string? shown;
     private string? saved;
     private bool completed;
+    private bool firstTouch=true, firstPlay=true;
 
     internal GameView(MainActivity context, MobileGame game) : base(context)
     {
         Game=game;
         font=Typeface.CreateFromAsset(context.Assets,"ui.ttf")!;
         paint.SetTypeface(font);
+#if NCMA_MOBILE_SCENE
+        SetBackgroundColor(Color.Transparent);
+#else
         SetBackgroundColor(Color.Rgb(6,15,24));
+#endif
         Game.Visibility(false);
         Game.Surface(false);
         FocusableInTouchMode=true;
     }
     internal void SetForegroundState(bool value)
     {
-        if (closed) return;
+        if (closed || foreground==value) return;
         foreground=value;
         Game.Visibility(value);
         StopClock();
@@ -43,7 +48,9 @@ internal sealed class GameView : View, Choreographer.IFrameCallback
     {
         base.OnAttachedToWindow();
         attached=true;
+#if !NCMA_MOBILE_SCENE
         if (!closed) Game.Surface(true);
+#endif
         RequestApplyInsets();
         last=0;
     }
@@ -106,6 +113,11 @@ internal sealed class GameView : View, Choreographer.IFrameCallback
     public override bool OnTouchEvent(MotionEvent? e)
     {
         if(e==null || !attached || !foreground || closed || viewport.Scale<=0) return false;
+        if (firstTouch && e.ActionMasked==MotionEventActions.Down)
+        {
+            firstTouch=false;
+            MainActivity.MarkLaunch("input");
+        }
         int i=e.ActionIndex;
         if(e.ActionMasked==MotionEventActions.Cancel) Game.CancelAll();
         else if(e.ActionMasked==MotionEventActions.Move)
@@ -127,6 +139,10 @@ internal sealed class GameView : View, Choreographer.IFrameCallback
                 case MotionEventActions.Up:
                 case MotionEventActions.PointerUp: Game.Up(id,x,y); break;
             }
+#if NCMA_MOBILE_SCENE
+            if (e.ActionMasked==MotionEventActions.PointerDown && Game.SteeringAndLooking)
+                MainActivity.Log("touch=stick+camera");
+#endif
         }
         if (Game.Paused) StopClock();
         if (Game.Revision!=drawnRevision) Invalidate();
@@ -151,6 +167,9 @@ internal sealed class GameView : View, Choreographer.IFrameCallback
         queued=false;
         if (!CanTick) { last=0; return; }
         Game.Frame(last==0 ? 0 : (frameTimeNanos-last)*1e-9);
+#if NCMA_MOBILE_SCENE
+        PublishScene(false);
+#endif
         last=Game.Paused ? 0 : frameTimeNanos;
         if (drawnRevision!=Game.Revision) Invalidate();
         if (++frames%600==0) MainActivity.Log($"frames={frames} draws={draws} tick={Game.Tick}");
@@ -160,12 +179,16 @@ internal sealed class GameView : View, Choreographer.IFrameCallback
     {
         if(!attached || !foreground || closed || viewport.Scale==0) return;
         draws++;
+        if (draws==1) MainActivity.MarkLaunch("hud");
+#if NCMA_MOBILE_SCENE
+        if (Game.Paused || shown!=Game.Page || last==0) PublishScene(true);
+#endif
         if (shown!=Game.Page || saved!=Game.SavedCheckpoint || completed!=Game.Completed)
         {
             shown=Game.Page;
             saved=Game.SavedCheckpoint;
             completed=Game.Completed;
-            MainActivity.Log($"draw={shown} level={Game.Level} canvas={canvas.IsHardwareAccelerated} tick={Game.Tick} checkpoint={saved ?? "-"} completed={completed}");
+            MainActivity.Log($"draw={shown} level={Game.Level} canvas={canvas.IsHardwareAccelerated} tick={Game.Tick} checkpoint={saved ?? "-"} completed={completed} version={GameLink.Version}");
         }
         int checkpoint=canvas.Save();
         canvas.Translate(viewport.X,viewport.Y);
@@ -173,7 +196,15 @@ internal sealed class GameView : View, Choreographer.IFrameCallback
         canvas.ClipRect(0,0,Game.Width,Game.Height);
         foreach(var item in Game.Items)
             if(Game.Visible(item)) DrawItem(canvas,item);
+#if NCMA_MOBILE_SCENE
+        if (Game.Page=="menu.play") DrawControls(canvas);
+#endif
         canvas.RestoreToCount(checkpoint);
+        if (firstPlay && Game.Page=="menu.play")
+        {
+            firstPlay=false;
+            MainActivity.MarkLaunch("play");
+        }
         drawnRevision=Game.Revision;
         if (Game.Paused) StopClock();
         else Schedule();

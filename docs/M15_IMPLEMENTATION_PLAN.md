@@ -1,16 +1,16 @@
 # M15 · 新平台交付实施计划
 
-**2026-12-31 · Android 先行，仅 2D。** 已从《灯塔控制台》v2 工程导出 A、B、C 三版测试 APK，在 Android 15 x86_64 模拟器验证编辑器菜单打包、触控、安全区、强停续玩及存档升级。M15.6 的 ARM64 真机验收仍开放。见[开发版构建与实测记录](M15_ANDROID.md)。独立[可见窗口样例](M15_ANDROID_VULKAN.md#可见窗口与深度)用于验证移动图形能力。以下设计保留后续交付要求。
+**2026-12-31 · Android 先行，首发仅 2D。** [《灯塔控制台》A～D](M15_ANDROID.md)已在 API 35 x86_64 模拟器验证触控、保存、强停重开和升级。另有 [Vulkan《路灯守卫》A/B](M15_ANDROID_GUARD.md)用于验证 3D 交付路径。两者都能从编辑器生成开发签名测试包。M15.6 的 ARM64 真机验收保留。
 
 [版本路线](ROADMAP.md#m9-之后的版本路线) · [架构边界](ARCHITECTURE.md#m15-新平台交付规划) · [首发选择](#m151-首发选择) · [实施顺序](#实施顺序) · [改造位置](#m152-目标预检) · [真机验收](#m156-联合验收)
 
 ## 玩家和作者各走一遍
 
-**作者**在“文件 → 构建设置”中保留 Windows 配置，另选 Android 目标文件。先按保存的发布配置预检，确认后可直接生成测试 APK，也可仅导出构建输入。后台任务会校验输入摘要、签名、应用身份和成品。A、B、C 沿用同一应用身份，B 升级进度格式，C 保留格式并改进触控。
+**作者**在“文件 → 构建设置”里选择已保存的发布配置和独立的 Android 目标文件。先预检，再确认构建。Canvas 还可单独导出构建输入。Vulkan 在确认后才用本机工具将所选模型和材质烘焙到资源包。两条路径分别核对项目、内容、签名、版本和成品。
 
 | 范围 | 沿用的工程 | 真机上必须看见什么 |
 | --- | --- | --- |
-| 首发建议先验证 2D | [M12 灯塔控制台](M12_IMPLEMENTATION_PLAN.md#两份可玩的样例) · `Flat2D` | 从标题输入中文名，触摸点亮第一盏信号灯。看到保存成功后切后台，回来故意输错并重试。进程被回收后重开，再升级到 B 版，第一盏仍亮，能继续通关并回到标题 |
+| 首发仅 2D | [M12 灯塔控制台](M12_IMPLEMENTATION_PLAN.md#两份可玩的样例) · `Flat2D` | 从标题输入中文名，触摸点亮第一盏信号灯。看到保存成功后切后台，回来故意输错并重试。进程被回收后重开，再从 A 跨版升级到 D 版，第一盏仍亮，能继续通关并回到标题 |
 | 独立验证 3D | [M12 路灯守卫](M12_IMPLEMENTATION_PLAN.md#两份可玩的样例) · `Scene3DWithHud` | 左手移动、右手转镜头和攻击。在两盏不同材质的路灯之间保存和重试。切后台时松开手指，恢复后无持续移动或补发攻击。一次有效命中对应一次伤害、音效和 HUD 更新 |
 
 每个样例各自用同一项目生成桌面与目标版本，保留 `ProjectId`、脚本源、关卡和检查点 ID。不同平台可使用不同的输入映射、画质、纹理与着色器。首发若只验收 2D，支持表须明确写出“仅 2D”。如果首发游戏依赖 3D，第二行必须通过才能交付。跨设备同步存档另行规划。
@@ -36,12 +36,13 @@
 
 ## M15.1 首发选择
 
-**先验证 Android ARM64 和 x86_64 的 2D 测试包。** 沿用 C# 游戏代码、关卡与进度语义，使用硬件加速 Canvas 呈现二维界面。当前仅在 x86_64 模拟器完成运行验证。[Android Vulkan 独立测试](M15_ANDROID_VULKAN.md)已验证离屏回读、横屏可见窗口、深度遮挡、HUD、相机操作及恢复。后续接入实际游戏的资产、角色和物理。微信小游戏和 iOS 延后。
+**先验证 Android ARM64 和 x86_64 的 2D 测试包。** 两个 ABI 均已入包，运行实测仅限 x86_64 模拟器。Android Canvas 负责首发二维界面。[Android Vulkan](M15_ANDROID_VULKAN.md)已从窗口试验推进至受限的 [单角色 3D 项目](M15_ANDROID_GUARD.md)。[MG.1](MG1_MINIGAME.md)单独推进微信小游戏并同步验证抖音和快手。快手客户端验证和原生 iOS 延后。
 
 | 备选目标 | 第一份可验收产物 | 优先消除的风险 | 要单列的结果 |
 | --- | --- | --- | --- |
 | Android | 经授权签名的测试 APK，在指定 ARM64 真机安装和更新 | 托管运行时与 `arm64-v8a` 原生库能否配套，Vulkan 设备能力、显示表面重建、返回键和音频焦点 | 记录设备、Android 版本、GPU、驱动与实际后端。若需要 Google Play 分发，另验 AAB 及由它生成的安装包。[Android 构建](https://developer.android.com/build/building-cmdline) · [App Bundle](https://developer.android.com/guide/app-bundle) · [Vulkan](https://developer.android.com/games/develop/vulkan/overview) |
 | 微信小游戏 | 可导入开发者工具的小游戏工程，以及在指定微信客户端加载的体验版本 | 先确认 C# 游戏逻辑的目标编译路径。若采用 WebAssembly，逐项验证宿主接口、图形、批量调用、内存与首包加载。核对分包缺失、缓存过期及更新中断 | 按客户端、基础库、系统和机型记录。工具中可运行与手机实际可玩分开。API 与包体限制在选型时按实际版本复核。[微信小游戏示例](https://github.com/wechat-miniprogram/minigame-demo) |
+| 快手小游戏 | [独立快手分包工程](MG0_KUAISHOU.md)与指定快手客户端运行记录 | 核验包内 WASM 加载方式、系统随机数、SIMD、异常处理与横屏安全区 | 工具与客户端分开记录加载、触控、重启续玩和包体 |
 | iOS | 可在 macOS 上用 Xcode 构建的工程，以及经授权签名的真机应用 | 验证托管代码预编译、静态注册、原生链接、Metal 渲染与恢复。重点检查构建裁剪后脚本和组件仍能创建 | 记录设备、系统、Xcode、签名方式和升级结果。模拟器、真机、TestFlight 与商店发布分别记录。[Xcode 真机运行](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices) · [Metal](https://developer.apple.com/metal/) |
 
 选定前写清楚目标受众、最低设备与代表设备、系统或客户端范围、必需功能、分发方式、工具与授权条件、首屏和包体预算。缺少可行的 C# 执行路径、必需图形能力或验证设备时，列出缺口并重新评估。不能手写一份替代玩法来证明移植成功。
@@ -94,6 +95,8 @@
 
 ## M15.6 联合验收
 
+[本机 Android 交付包与复验说明](M15_ANDROID_KIT.md)包含《灯塔控制台》A → D 和《路灯守卫》A → B 的安装顺序、可见变化和存档核对方法。下文 A/B 泛指升级前后版本。
+
 冻结每个样例的源码版本、配置、插件、工具链、资源、输入回放、A/B 包摘要和设备清单。每条结果标明通过、失败、未测或不适用，并说明原因。必需项未测或失败时，该组合保持待验。自动记录和人工体验分开保存。每份记录注明 T01～T10 编号、构建摘要、实际设备、系统或客户端版本、请求与实际后端、操作步骤及对应日志。
 
 | 编号 | 操作 | 通过证据 |
@@ -111,12 +114,50 @@
 
 **首轮测量建议**　选型时先定设备、分辨率、画质和预算，再取数据。建议每档设备做 5 次冷启动、20 次前后台往返和 30 分钟持续游玩，首次安装或首次加载与已有缓存的启动分开记录。小游戏需区分宿主重用和实际冷启动。冷启动记中位数和最慢值，游玩记录帧耗时 P50、P95、P99，加载和暂停另计。30 FPS 档的参考帧间隔约为 33.33 ms，验收前需单独约定允许的超时比例和连续慢帧数。内存、包体、首包下载量和可操作时间按设备与分发方式分别定值。模拟器数据见[首轮记录](M15_ANDROID.md)，真机成绩单列。
 
-**最终交付**包括可复建的目标配方与样例、A/B 两版产物和摘要、授权范围内的安装或加载步骤、存档恢复指南、性能记录、已知问题及支持范围表。微信小游戏在 Android 与 iOS 客户端上的结果分别记录。原生应用与微信宿主分别验收。
+**最终交付**包括可复建的目标配方与样例、A/B 两版产物和摘要、授权范围内的安装或加载步骤、存档恢复指南、性能记录、已知问题及支持范围表。微信、抖音和快手小游戏在 Android 与 iOS 客户端上的结果分别记录。原生应用与各小游戏宿主分别验收。
 
 | 目标与范围 | 状态 | 成品与设备证据 | 首发前仍需确定 |
 | --- | --- | --- | --- |
-| Android 原生应用 | 首发，仅 2D | API 35 x86_64 模拟器，Canvas，测试 APK A → B | ARM64 真机、输入法、听感、设备性能和长期稳定性 |
-| 微信小游戏 | 候选，未验 | 无 | 玩法代码执行方式、宿主能力、客户端、首包和缓存预算 |
+| Android 原生应用 | 首发，仅 2D | [《灯塔控制台》](M15_ANDROID.md) · Canvas，API 35 x86_64，A → B → C 和 A → D | ARM64 真机、中文输入法、听感、系统回收和设备性能 |
+| Android Vulkan | 独立实验 | [《路灯守卫》](M15_ANDROID_GUARD.md) · API 35 x86_64，A → B，单角色移动、命中、恢复和续玩 | ARM64 GPU、设备丢失、实际显示与温升。完整 3D 范围另定 |
+| 微信小游戏 | [MG.1 项目构建](MG1_MINIGAME.md)优先 | 本机通过单目标、三端构建、第二份 C# 脚本和 A → B 续玩 | 微信工具与基础库、首包、分包、内存、客户端和恢复 |
+| 抖音小游戏 | MG.1 同步开发 | MG.1 本机升级续玩通过。[开发者工具 4.5.7、基础库 4.33.0](MG0_DOUYIN.md)仅覆盖 MG.0 旧包 | Android / iOS 客户端的 SIMD 与异常处理兼容性、存档恢复、启动、包体及内存 |
+| 快手小游戏 | MG.1 同步开发 | MG.1 本机升级续玩通过。[快手工具 2.0.6](MG0_KUAISHOU.md)已导入 MG.0 测试工程 | 客户端实测延期，运行时、实际启动、跨版本存档、包体及内存仍待验 |
 | iOS 原生应用 | 候选，未验 | 无 | 构建环境、签名条件、运行时、图形后端与设备 |
+
+### 本机联合验收记录
+
+本轮在 Windows x64 和专用 Android 15 x86_64 模拟器上执行。以下编号对应上表。模拟器结果与真实设备分开，ARM64 安装和性能仍待验证。
+
+| 编号 | 已完成的本机工作 | 证据与缺口 |
+| --- | --- | --- |
+| T01、T08 | 以 `out/m14/main2/Release/examples` 为升级前的工程。对照 Windows DX11 回放源，Console 的 17 份、Guard 的 40 份作者文件分别逐项同摘要。两份原工程各通过 capture、repeat、rebuild、transition 四种回放。Android 对照检查点、失败重试、通关重开，Guard 另验命中 | `out/m15/next/desktop-paired` 下每个样例的 `same-project.json` 和四份回放日志。[画面对照](../tests/M15/Test-AndroidReference.ps1)核验 2D 色块与 3D 地标。平台输入与后端不同，逐帧等价未验收 |
+| T01、T02 | 独立开发版 `out/m14/m15local/Release/android` 逐项校验编辑器 483 个、Player 244 个、SDK 371 个文件。新建样例执行桌面打开和导出 4 项、DX11 回放 8 项。Android 两种目标分别覆盖编辑器预检、取消、后台构建。19 个拒绝用例覆盖缺主光、材质、降级、混用目标、样例、签名记录、ABI 和采样。另验 4 条模拟器尺寸保护和 5 条中断保护路径 | `out/t14/m15device/logs` 下的 `Export-f9efa456`、`Replay-f08cf176` 和 `out/m15/next` 下的 `editor-verified3.log`、`editor-verified4.log`、`contracts-a361aa.log`。[失败用例](../tests/M15/Test-AndroidContracts.ps1)使用独立测试副本。尚需人工走查菜单 |
+| T03～T06 | 专用模拟器安装、触控、后台恢复、强停、覆盖升级和通关重开。2D 检查旧进度迁移，3D 检查材质更换和琥珀灯检查点。托管测试分别通过 60 项和 42 项 | `out/m15/next/console3-tests.log`、`guard4-tests.log` 和两份报告。实体触控、中文输入法、听感、带安全锁的唤醒、真实低内存回收、真实磁盘写满和断电未验 |
+| T04、T05 补测 | 两款游戏各在 1920 × 1080 和 2400 × 1080 切换，恢复后通关。2D 核对 60% 总音量跨版保持。熄屏前与唤醒后分别同为第 144、138 步。主动请求系统结束后台游戏进程后，新进程都从第一盏灯续玩 | `console-recovery2` 与 `guard-recovery` 下的 `result.json`、`screen-on.log`、`exit.txt`。2D 曾有一次启动超时、另一次首次点击未响应，详见 [2D 复验记录](M15_ANDROID.md#d-版本机复验)。两次均未计为成功 |
+| T07 | [成品复核](../scripts/AndroidBuildReceipt.ps1)验证每份 APK 的实际证书、包名与版本、目标 API、权限、内容及资源文件。逐个检查 68 份原生库的 ELF 头与目录对应，两个 ABI 的文件名集合一致。Vulkan 包另验 NCP1、许可和双架构原生库。保留两款游戏的独立存档，不申请联网权限 | 各版本 `build.json`，用 [升级预检](../scripts/Test-AndroidUpgrade.ps1)复核。ARM64 只核对产物 |
+| T09、T10 | [2D 的 D 版数据](M15_ANDROID.md#d-版本机复验)和 [3D 记录](M15_ANDROID_GUARD.md#本机证据)分别统计启动、持续运行、恢复与采样内存 | 2D 静止时按需重绘，3D 统计 Vulkan 提交间隔。模拟器无真实手机的显示时序、热状态和功耗数据 |
+
+**编辑器重建。** 使用 `Export-f9efa456` 新建的两份样例，分别生成保留各自项目 ID 的升级副本。[构建设置测试](../managed/Ncma.Editor.Services.Tests/WorkspaceAndroidTests.cs)通过 `build-initial` 和 `build-upgrade` 分别生成 Console A / D、Guard A / B。每一对都通过包级检查。将原工程的 A 与新工程的升级包配对时，即使应用 ID、签名、渲染器和存档槽相同，两次也都因项目 ID 不同被拒绝。记录在 `out/m15/next/regenerated/build.log`。这些重建包只验证构建与身份保护，下面归档的四份 APK 来自实际游玩的原工程。
+
+**Windows 回归。** 编辑器测试程序以 Release 重编，零警告、零错误，和独立开发版共用的 32 个 DLL 逐个同摘要。Runtime、Scene、Assets、Gameplay、Application、Interop、Physics、Animation 八组主机测试均正常退出，见 `out/m15/next/engine-5e780aeb/check.txt` 和同目录日志。这些结果不包含真机或 GPU 人工验收。
+
+**对照口径。** Windows 回放的项目 ID、PlanHash、构建身份和实际 Direct3D11 后端必须一致。将 Android 内容区按 960 × 540 的逻辑坐标取样。2D 在前 480 行每隔 4 个像素比较一次，每通道差值不超过 6，至少 95% 的点符合要求。另以 3 为通道容差检查 12 个关键色点，D 的第一盏灯和按钮按新配色核对。3D 在指定区域每隔 2 像素识别两盏灯和角色，每个区域至少命中 160 个点，颜色区域中心的距离不超过 25 个逻辑像素。这组阈值只适用于两份样例。底部快捷键提示与触控说明、两种渲染器的光照及字体抗锯齿分开评价。
+
+**2026-12-31 交付记录。** `out/m15/next/M15-Android-local.zip` 共 47 个文件、61,825,213 字节。本机可直接打开 `out/m15/next/M15-Android-local/index.html`。该份 ZIP 的 SHA-256 为 `6C33041C498D799B390A94E08E146981B83B03B84B3885BAA2959D1378C59926`。重建包的时间戳和摘要可不同。
+
+完整解压后，逐项核对 `SHA256SUMS.txt`、四份 APK、68 份原生库、27 处报告链接或图片引用和 62 个内存点。独立复算 107,400 个 Vulkan 提交间隔，并从解压后的脚本再次核对两组升级兼容性。使用相同 HTML 和图片在本机浏览器切换两款游戏的版本，对照曲线与宽屏原图。将测试副本中的熄屏步数改动一步，归档器按预期拒绝生成包。
+
+**复建本地交付包。** 在仓库根目录用 PowerShell 7 指定四个构建目录和两次交互测试结果。路径可替换成自己复建的同项目产物。目标 ZIP 必须为新文件。[归档工具](../scripts/New-M15AndroidKit.ps1)复查 APK 与证书、测试记录及截图后只收录清单内文件，归档后再逐一回读核对摘要。有持续运行数据时附带离线 `index.html`。额外的 `-GuardCold`、`-ConsoleWide` 与 `-GuardWide` 分别接收新版冷启动、两款游戏各自的宽屏与中断补测目录。`-WindowsRoot` 指向已完成配对回放的目录。只复建基础交付包可略去这四项。
+
+```powershell
+$run = 'out/m15/next'
+./scripts/New-M15AndroidKit.ps1 -ConsoleA 'out/m15/apk-A' -ConsoleD "$run/console-D3" `
+    -GuardA "$run/guard-A4" -GuardB "$run/guard-B4" `
+    -ConsoleRun "$run/console-run3" -GuardRun "$run/guard-run4" `
+    -GuardCold "$run/guard-b4-cold" -ConsoleWide "$run/console-recovery2" -GuardWide "$run/guard-recovery" `
+    -WindowsRoot "$run/desktop-paired" `
+    -Destination "$run/M15-Android-local.zip"
+```
 
 [Windows 原有验收](ROADMAP.md#接下来的验收顺序)、[M10 人工签收](M10_VERIFICATION.md#人工签收)、M11～M14 各自的测试与交付记录继续独立跟踪。M15 不自动关闭这些事项。

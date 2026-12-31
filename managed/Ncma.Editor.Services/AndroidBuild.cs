@@ -7,12 +7,13 @@ namespace Ncma.Editor.Services;
 public sealed record AndroidPackage(string Path, long Bytes, string Sha256, string Certificate);
 
 /// <summary>Locate the trusted engine checkout from the running binary, never the opened project or working directory.</summary>
-public sealed class AndroidBuildTools
+public sealed partial class AndroidBuildTools
 {
     private sealed record Settings(string PowerShell, string AndroidSdk, string JavaSdk, string OfflineSource,
         string? PackageCache, string? WorkloadRoot);
     private readonly Settings settings;
     private readonly string script, scriptHash, config, configHash, repo;
+    private string? sceneToolHash;
     internal string Scratch => Path.GetDirectoryName(config)!;
     public string Description => $"API 34 · Build Tools 35.0.0 · {settings.AndroidSdk} · JDK {settings.JavaSdk}";
 
@@ -23,6 +24,20 @@ public sealed class AndroidBuildTools
                 File.Exists(Path.Combine(at.FullName, "scripts", "Build-Android.ps1")))
                 return new(at.FullName);
         throw new InvalidOperationException("请从引擎源码工作区运行编辑器，也可单独导出构建输入。");
+    }
+
+    public static AndroidBuildTools Discover(AndroidTarget target)
+    {
+        var result=Discover();
+        if (target.Scene3D)
+        {
+            string manifest=Path.Combine(result.Scratch,"scene-tools.json");
+            if (!File.Exists(manifest))
+                throw new InvalidDataException("请先运行 scripts/Build-AndroidSceneNative.ps1 准备 Vulkan、Jolt 与模型导入工具。");
+            using var pins=new WorkflowPhysicalPins();
+            result.sceneToolHash=pins.Observe(manifest,16384).Sha256;
+        }
+        return result;
     }
 
     private AndroidBuildTools(string root)
@@ -52,7 +67,8 @@ public sealed class AndroidBuildTools
             if (!File.Exists(WorkflowPhysicalPins.Absolute(file))) throw new FileNotFoundException("缺少工具 " + file);
     }
 
-    internal async Task<AndroidPackage> Run(AndroidReview review, string stage, string parentIdentity, CancellationToken stop)
+    internal async Task<AndroidPackage> Run(AndroidReview review, string stage, string parentIdentity, CancellationToken stop,
+        string? sceneHash = null)
     {
         using var pins = new WorkflowPhysicalPins();
         pins.File(config, configHash);
@@ -63,12 +79,18 @@ public sealed class AndroidBuildTools
         var start = new ProcessStartInfo(settings.PowerShell)
         {
             WorkingDirectory = repo, UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardError = true, RedirectStandardOutput = true
+            RedirectStandardError = true, RedirectStandardOutput = true,
+            StandardErrorEncoding = System.Text.Encoding.UTF8, StandardOutputEncoding = System.Text.Encoding.UTF8
         };
         foreach (string arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-File", script,
             "-EditorBuild", "-Stage", stage, "-ApprovedHash", review.Hash, "-Output", review.Destination,
             "-OfflineSource", settings.OfflineSource, "-JavaSdk", settings.JavaSdk, "-AndroidSdk", settings.AndroidSdk })
             start.ArgumentList.Add(arg);
+        if (sceneHash != null)
+        {
+            start.ArgumentList.Add("-SceneDerivedHash");
+            start.ArgumentList.Add(sceneHash);
+        }
         var env = start.Environment;
         env["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         env["DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE"] = "true";
@@ -105,7 +127,8 @@ public sealed class AndroidBuildTools
             r.GetProperty("target").Deserialize<AndroidTarget>(FlatContent.Json) != review.Target ||
             r.GetProperty("project").GetGuid() != review.Project || r.GetProperty("slot").GetString() != review.Slot ||
             r.GetProperty("plan").GetString() != review.Hash || r.GetProperty("content").GetString() != review.ContentHash ||
-            r.GetProperty("renderer").GetString() != "AndroidCanvas" ||
+            r.GetProperty("renderer").GetString() != review.Target.Renderer ||
+            (sceneHash != null && r.GetProperty("scene").GetString() != sceneHash) ||
             certificate is not { Length: 64 } || !certificate.All(char.IsAsciiHexDigit))
             throw new InvalidDataException("android_receipt_mismatch");
         var actual = pins.Observe(apk, 64 * 1024 * 1024);
@@ -122,8 +145,15 @@ public sealed partial class GameExportWorkspace
     {
         Verify();
         cancellationToken.ThrowIfCancellationRequested();
-        var parent = mobile?.Source.ParentIdentity ?? throw new InvalidOperationException("android_unreviewed");
-        var stage = WriteAndroidInputs(review, approvedHash, tools.Scratch);
-        return Task.Run(() => tools.Run(review, stage, parent, cancellationToken), cancellationToken);
+        var batch = mobile?.Capture ?? throw new InvalidOperationException("android_unreviewed");
+        var projectRoot = Path.GetDirectoryName(source)!;
+        var stage = WriteMobileInputs(review, approvedHash, tools.Scratch);
+        return Task.Run(() =>
+        {
+            string? scene = review.Target.Scene3D
+                ? tools.CookScene(projectRoot, review, stage, batch.Source, batch.SceneInputs!, batch.Content, cancellationToken)
+                : null;
+            return tools.Run(review, stage, batch.Source.ParentIdentity, cancellationToken, scene);
+        }, cancellationToken);
     }
 }

@@ -1,0 +1,27 @@
+#version 450
+// Device::dispatch binds the engine's 80 byte SkinUploadData, 128 byte
+// GpuSkinPalette and 48 byte geometry stream, shared by both graphics passes.
+layout(local_size_x=64) in;
+layout(std140,binding=0) uniform Batch { uint count; uint offset; };
+struct Source { vec4 p; vec4 n; vec4 tangent; uvec4 joints; vec4 weights; };
+struct Joint { mat4 model; mat4 normalMatrix; };
+struct Vertex { vec4 p; vec4 n; vec4 tangent; };
+layout(std430,binding=1) readonly buffer Inputs { Source source[]; };
+layout(std430,binding=2) readonly buffer Bones { Joint bones[]; };
+layout(std430,binding=3) writeonly buffer Output { Vertex skinned[]; };
+void main() {
+    uint id=gl_GlobalInvocationID.x;
+    if(id>=count) return;
+    Source s=source[id];
+    vec3 p=vec3(0), n=vec3(0), t=vec3(0);
+    for(uint i=0;i<4;i++) {
+        float w=s.weights[i];
+        if(w<=0.) continue;
+        Joint joint=bones[offset+s.joints[i]];
+        p+=w*(joint.model*vec4(s.p.xyz,1.)).xyz;
+        n+=w*(mat3(joint.normalMatrix)*vec3(s.p.w,s.n.xy));
+        t+=w*(mat3(joint.model)*s.tangent.xyz);
+    }
+    n=normalize(n);
+    skinned[id]=Vertex(vec4(p,n.x),vec4(n.yz,s.n.zw),vec4(normalize(t),s.tangent.w));
+}

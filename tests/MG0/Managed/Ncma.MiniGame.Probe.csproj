@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RelayContent Condition="'$(RelayContent)' == ''">$(MSBuildThisFileDirectory)Relay-A.ncma</RelayContent>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <BlazorEnableTimeZoneSupport>false</BlazorEnableTimeZoneSupport>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <WasmMainJSPath>reference.mjs</WasmMainJSPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../managed/Ncma.Gameplay/Ncma.Gameplay.csproj" />
+    <!-- Compile the original player and behaviour unchanged. Only this test assembly
+         includes the headless partial class that supplies the diagnostic presentation. -->
+    <Compile Include="../../../managed/Ncma.Mobile/*.cs" Link="Mobile/%(Filename)%(Extension)" />
+    <Compile Include="../../../managed/Ncma.Mobile.Shared/FlatContent.cs" Link="Mobile/FlatContent.cs" />
+    <Compile Include="../../M12/Console.cs" Link="Relay/Console.cs" />
+    <EmbeddedResource Include="$(RelayContent)" LogicalName="Relay.content" />
+    <TrimmerRootAssembly Include="Ncma.MiniGame.Probe" />
+    <!-- Generated components still inspect fields and serialize by reflection. -->
+    <TrimmerRootAssembly Include="Ncma.Runtime" />
+    <TrimmerRootAssembly Include="Ncma.Scene" />
+  </ItemGroup>
+  <Target Name="RequireFixture" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(RelayContent)')" Text="Provide the M15 A sample via -p:RelayContent=.../Assets/content.ncma." />
+  </Target>
+</Project>

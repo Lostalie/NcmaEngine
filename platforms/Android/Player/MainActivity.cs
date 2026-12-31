@@ -18,17 +18,21 @@ namespace Ncma.AndroidHost;
 public sealed class MainActivity : Activity, AudioManager.IOnAudioFocusChangeListener
 {
     private GameView? view;
+#if NCMA_MOBILE_SCENE
+    private VulkanSurfaceView? surface;
+#endif
     private AlertDialog? dialog;
     private SoundPool? pool;
     private AudioManager? manager;
     private AudioFocusRequestClass? focus;
-    private bool audible, resumed;
+    private bool audible, resumed, focused;
     private readonly Dictionary<string,int> sounds=[];
     private readonly HashSet<int> loaded=[];
 
     protected override void OnCreate(Bundle? saved)
     {
         base.OnCreate(saved);
+        MarkLaunch("activity");
         try
         {
             byte[] Read(string name)
@@ -36,7 +40,8 @@ public sealed class MainActivity : Activity, AudioManager.IOnAudioFocusChangeLis
                 using var stream=Assets!.Open(name);
                 using var buffer=new MemoryStream();
                 stream.CopyTo(buffer);
-                if(buffer.Length>FlatContent.MaxBytes) throw new InvalidDataException(name);
+                if(buffer.Length>(name=="scene.ncpak" ? 64*1024*1024 : FlatContent.MaxBytes))
+                    throw new InvalidDataException(name);
                 return buffer.ToArray();
             }
             string storage=FilesDir!.AbsolutePath;
@@ -46,8 +51,14 @@ public sealed class MainActivity : Activity, AudioManager.IOnAudioFocusChangeLis
             long code=OperatingSystem.IsAndroidVersionAtLeast(28) ? info.LongVersionCode : info.VersionCode;
 #pragma warning restore CS0618, CA1422
             if (code!=GameLink.Version) throw new InvalidDataException("android_version");
+#if NCMA_MOBILE_SCENE
+            var game=MobileGame.OpenScene(Read,GameLink.Identity,PackageName,GameLink.Version,storage,GameLink.Create,Play,
+                SceneLink.Identity,ApplicationInfo!.NativeLibraryDir!,SceneLink.PoseIdentity,MarkLaunch);
+#else
             var game=MobileGame.Open(Read,GameLink.Identity,PackageName,GameLink.Version,storage,GameLink.Create,Play);
+#endif
             game.EditName+=Edit;
+            MarkLaunch("game");
             manager=GetSystemService(AudioService) as AudioManager;
             using var attributesBuilder=new AudioAttributes.Builder();
             attributesBuilder.SetUsage(AudioUsageKind.Game);
@@ -70,8 +81,24 @@ public sealed class MainActivity : Activity, AudioManager.IOnAudioFocusChangeLis
                 sounds.Add(key,pool.Load(cache,1));
             }
             view=new GameView(this,game);
+#if NCMA_MOBILE_SCENE
+            var exchange=view.Stream;
+            surface=new(this,window=>new VulkanSceneRenderer(window,exchange),reason=>
+            {
+                Log("Vulkan failed " + reason);
+                view.SetForegroundState(false);
+                SetContentView(new TextView(this){Text="无法显示 3D 场景。\n"+reason,TextSize=19});
+            });
+            surface.AvailabilityChanged+=view.OnSurfaceState;
+            var layers=new FrameLayout(this);
+            layers.AddView(surface);
+            layers.AddView(view);
+            SetContentView(layers);
+#else
             SetContentView(view);
+#endif
             Log("created " + GameLink.Identity + " " + Build.SupportedAbis?.FirstOrDefault());
+            MarkLaunch("views");
         }
         catch(Exception e)
         {
@@ -80,10 +107,15 @@ public sealed class MainActivity : Activity, AudioManager.IOnAudioFocusChangeLis
         }
     }
     internal static void Log(string message)=>global::Android.Util.Log.Info("NcmaMobile",message);
+    internal static void MarkLaunch(string stage) =>
+        Log($"launch={stage} elapsedMs={(SystemClock.ElapsedRealtime()-global::Android.OS.Process.StartElapsedRealtime)}");
     private void Play(string name,float volume)
     {
-        if(resumed && audible && pool!=null && sounds.TryGetValue(name,out var id) && loaded.Contains(id))
-            pool.Play(id,volume,volume,1,0,1f);
+        if(resumed && focused && audible && pool!=null && sounds.TryGetValue(name,out var id) && loaded.Contains(id))
+        {
+            int stream=pool.Play(id,volume,volume,1,0,1f);
+            if (name=="impact") Log($"cue=impact played={stream>0}");
+        }
     }
     private void Edit(string name)
     {
@@ -100,7 +132,11 @@ public sealed class MainActivity : Activity, AudioManager.IOnAudioFocusChangeLis
         builder.SetNegativeButton("取消",(_,_)=>{});
         builder.SetPositiveButton("确定",(_,_)=>{ if (resumed) view?.Game.SetName(edit.Text ?? ""); });
         dialog=builder.Create();
-        dialog!.DismissEvent+=(_,_)=>view?.Invalidate();
+        dialog!.DismissEvent+=(_,_)=>
+        {
+            view?.SetForegroundState(resumed && focused);
+            view?.Invalidate();
+        };
         dialog.Show();
         edit.RequestFocus();
         dialog.Window?.SetSoftInputMode(SoftInput.StateAlwaysVisible);
@@ -109,8 +145,20 @@ public sealed class MainActivity : Activity, AudioManager.IOnAudioFocusChangeLis
     {
         base.OnResume();
         resumed=true;
+#if NCMA_MOBILE_SCENE
+        surface?.SetResumed(true);
+#endif
         audible=focus!=null && manager?.RequestAudioFocus(focus)==AudioFocusRequest.Granted;
-        view?.SetForegroundState(true);
+        focused=HasWindowFocus;
+        view?.SetForegroundState(focused);
+    }
+    public override void OnWindowFocusChanged(bool hasFocus)
+    {
+        base.OnWindowFocusChanged(hasFocus);
+        focused=hasFocus;
+        if (!focused) pool?.AutoPause();
+        // An owned name dialog has already paused gameplay. It can still commit its input.
+        if (dialog?.IsShowing!=true) view?.SetForegroundState(resumed && focused);
     }
     public void OnAudioFocusChange(AudioFocus change)
     {
@@ -121,6 +169,9 @@ public sealed class MainActivity : Activity, AudioManager.IOnAudioFocusChangeLis
     {
         resumed=false;
         view?.SetForegroundState(false);
+#if NCMA_MOBILE_SCENE
+        surface?.SetResumed(false);
+#endif
         audible=false;
         if(focus!=null) manager?.AbandonAudioFocusRequest(focus);
         pool?.AutoPause();
@@ -141,6 +192,10 @@ public sealed class MainActivity : Activity, AudioManager.IOnAudioFocusChangeLis
     protected override void OnDestroy()
     {
         dialog?.Dismiss();
+#if NCMA_MOBILE_SCENE
+        surface?.Close();
+        surface=null;
+#endif
         view?.Close();
         pool?.Release();
         pool?.Dispose();

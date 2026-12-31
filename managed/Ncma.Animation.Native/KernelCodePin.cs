@@ -21,7 +21,15 @@ internal sealed class KernelCodePin : IDisposable
 
     internal KernelCodePin(string path)
     {
-        if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException("Animation code pin currently requires Windows.");
+        if (OperatingSystem.IsAndroid())
+        {
+            // The package manager extracts the selected ABI into a read-only
+            // installation directory. PoseKernel verifies the APK build digest.
+            LibraryPath = Path.GetFullPath(path);
+            _file = File.OpenRead(LibraryPath);
+            return;
+        }
+        if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException("Animation code pin requires Windows or Android.");
         if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\.\", StringComparison.Ordinal))
             throw new ArgumentException("Absolute animation library path required.");
         path = Path.GetFullPath(path);

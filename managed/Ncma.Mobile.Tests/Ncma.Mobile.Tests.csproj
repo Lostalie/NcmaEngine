@@ -9,6 +9,11 @@
   <ItemGroup>
     <ProjectReference Include="../Ncma.Mobile/Ncma.Mobile.csproj" />
     <ProjectReference Include="../Ncma.Editor.Services/Ncma.Editor.Services.csproj" />
-    <Compile Include="../../tests/M12/Console.cs" Link="Session.cs" />
+    <Compile Include="../../tests/M12/Console.cs" Link="Session.cs" Condition="'$(NcmaScene)' != 'true'" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(NcmaScene)' == 'true'">
+    <Compile Remove="Program.cs" />
+    <Compile Include="../../tests/M12/Guard.cs" Link="Session.cs" />
+    <Compile Include="../../tests/M15/GuardRuntime.cs" Link="GuardRuntime.cs" />
   </ItemGroup>
 </Project>

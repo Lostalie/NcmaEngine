@@ -15,7 +15,7 @@ try
     {
         using var stop = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
-        var result = await workspace.BuildAndroid(review, args[4], AndroidBuildTools.Discover(), stop.Token);
+        var result = await workspace.BuildAndroid(review, args[4], AndroidBuildTools.Discover(review.Target), stop.Token);
         Console.WriteLine(JsonSerializer.Serialize(result));
     }
     else Console.WriteLine(JsonSerializer.Serialize(review));

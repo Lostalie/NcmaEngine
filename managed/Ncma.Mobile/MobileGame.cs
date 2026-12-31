@@ -4,19 +4,19 @@ using Ncma.Scene;
 
 namespace Ncma.Mobile;
 
-/// <summary>Single-threaded, event-driven Flat2D player. The Android activity owns the clock and surface.</summary>
+/// <summary>Single-threaded gameplay owner. The platform host owns the clock and surface.</summary>
 public sealed partial class MobileGame : IDisposable
 {
     private readonly FlatContent content;
     private readonly MobileStorage storage;
     private readonly Func<string, Behaviour> factory;
     private readonly Action<string,float> audio;
-    private readonly Dictionary<string, RuntimeSceneImage> images = new(StringComparer.Ordinal);
-    private readonly ComponentRegistry components = CompositionRegistry.Build();
+    private readonly Dictionary<string, RuntimeSceneImage> images;
+    private readonly ComponentRegistry components;
     private Preferences prefs;
     private Active active = null!;
     private ProgressData? saved;
-    private bool unreadable, settingsBlocked, hidden, detached, disposed;
+    private bool unreadable, newerProgress, settingsBlocked, hidden, detached, disposed;
     private string? confirm;
     private string fromOptions = "";
     private ulong sequence;
@@ -39,24 +39,28 @@ public sealed partial class MobileGame : IDisposable
     public long Revision { get; private set; }
     public event Action<string>? EditName;
     internal IReadOnlyList<MobileItem> Items => content.Items;
-    public static MobileGame Open(Func<string,byte[]> asset, string identity, string applicationId, int version,
-        string storageRoot, Func<string,Behaviour> create, Action<string,float> audio)
+    private static FlatContent ReadPackage(Func<string,byte[]> asset, string identity, string applicationId, int version,
+        string recipe)
     {
-        var package = FlatContent.Open(asset("content.ncma"),identity,applicationId,version);
+        var package = FlatContent.Open(asset("content.ncma"),identity,applicationId,version,recipe);
         foreach (var f in package.Files)
         {
             var bytes = asset(f.Name);
             if (bytes.Length != f.Size || FlatContent.Hash(bytes) != f.Digest)
                 throw new InvalidDataException("android_resource:" + f.Name);
         }
-        return new(package,storageRoot,create,audio);
+        return package;
     }
 
-    private MobileGame(FlatContent package,string root,Func<string,Behaviour> create,Action<string,float> play)
+#if !NCMA_MOBILE_SCENE
+    public static MobileGame Open(Func<string,byte[]> asset, string identity, string applicationId, int version,
+        string storageRoot, Func<string,Behaviour> create, Action<string,float> audio) =>
+        new(ReadPackage(asset,identity,applicationId,version,FlatContent.Format),storageRoot,create,audio);
+#endif
+
+    private static Dictionary<string, RuntimeSceneImage> ReadLevels(FlatContent package, ComponentRegistry components)
     {
-        content=package;
-        audio=play;
-        factory=create;
+        var images=new Dictionary<string, RuntimeSceneImage>(StringComparer.Ordinal);
         foreach (var level in package.Levels)
         {
             var image=RuntimeSceneImage.Read(level.Image,level.Digest,components);
@@ -64,6 +68,27 @@ public sealed partial class MobileGame : IDisposable
             if (level.Points.Any(p=>!ids.Contains(p.Object))) throw new InvalidDataException("missing_anchor");
             images.Add(level.Id,image);
         }
+        return images;
+    }
+
+    private MobileGame(FlatContent package,string root,Func<string,Behaviour> create,Action<string,float> play
+#if NCMA_MOBILE_SCENE
+        , SceneDevice device,ComponentRegistry registry,Dictionary<string, RuntimeSceneImage> levels
+#endif
+        )
+    {
+        content=package;
+        audio=play;
+        factory=create;
+#if NCMA_MOBILE_SCENE
+        sceneDevice=device;
+        components=registry;
+        images=levels;
+        device.Launch?.Invoke("scenes");
+#else
+        components=CompositionRegistry.Build();
+        images=ReadLevels(package,components);
+#endif
         storage=new(content,root);
         try { prefs=storage.Settings(); }
         catch (Exception e) when(StorageFailure(e))
@@ -75,6 +100,11 @@ public sealed partial class MobileGame : IDisposable
         if (storage.HasSave)
         {
             try { saved=storage.Load(false).Data; }
+            catch (NewerSaveException)
+            {
+                newerProgress=unreadable=true;
+                Notice="请使用新版游戏读取此进度，已保留原件";
+            }
             catch (Exception e) when(StorageFailure(e))
             {
                 unreadable=true;
@@ -121,8 +151,11 @@ public sealed partial class MobileGame : IDisposable
         {
             active.Session.Resume();
             active.Session.BindUiInput(content.Project,(ulong)generation);
+            FocusControls();
         }
     }
+    partial void FocusControls();
+    partial void SubmitControls();
 
     public void Visibility(bool foreground)
     {
@@ -143,6 +176,7 @@ public sealed partial class MobileGame : IDisposable
         ObjectDisposedException.ThrowIf(disposed,this);
         if (!Playing) return;
         var owner=active;
+        SubmitControls();
         if (pending is { } item)
         {
             owner.Session.SubmitUiActions(owner.Session.CurrentUiInputStamp,
@@ -198,13 +232,15 @@ public sealed partial class MobileGame : IDisposable
         if (disposed) return;
         disposed=true;
         active.Dispose();
+        CloseDevice();
         touches.Clear();
     }
+    partial void CloseDevice();
 
     private sealed record Change(string Kind,ProgressData? Data=null,string? Detail=null);
 
     // Each scene owns its services. No callback from a prior level can apply a second transition.
-    private sealed class Active : IGameServices, IGameFlow, IDisposable
+    private sealed partial class Active : IGameServices, IGameFlow, IDisposable
     {
         private readonly MobileGame host;
         private readonly MobileLevel level;
@@ -229,8 +265,14 @@ public sealed partial class MobileGame : IDisposable
             foreach(var action in host.content.Items.Where(i=>i.Kind=="Button" && i.Action.Length>0 &&
                 !i.Action.StartsWith("flow.",StringComparison.Ordinal)).Select(i=>i.Action).Distinct())
                 Session.RegisterUiAction(action,GameplayUiActionKind.Activate);
+            PrepareScene();
             Session.Start(binding=>create(binding.TypeName));
+            BindPresentation();
         }
+        partial void PrepareScene();
+        partial void BindPresentation();
+        partial void ClosePresentation();
+        partial void CloseScene();
         internal void CommitHud()
         {
             foreach (var pair in writes)
@@ -272,12 +314,15 @@ public sealed partial class MobileGame : IDisposable
         public ReadOnlyMemory<byte> Progress => start?.Value ?? [];
         public GameBindings Bindings => GameBindings.Default;
         public string DisplayName => host.DisplayName;
+#if !NCMA_MOBILE_SCENE
         public float? Health => null;
         public bool TakeDamage(float amount) => false;
+        public ulong LandedHits => 0;
+#endif
         public bool HasProgress => host.storage.HasSave;
         public bool CanContinue => host.saved is { Completed:false };
         public bool Completed => host.Completed;
-        public bool CanRecover => host.storage.HasBackup;
+        public bool CanRecover => !host.newerProgress && host.storage.HasBackup;
         public string Notice => host.Notice;
         public IGameFlow Flow => this;
         public IGamePhysics2D? Physics2D => null;
@@ -286,7 +331,6 @@ public sealed partial class MobileGame : IDisposable
             get=>muted ?? host.prefs.Muted;
             set { if (host.active==this && host.Playing) muted=value; }
         }
-        public ulong LandedHits => 0;
         public bool PlayCue(string key,CuePriority priority=CuePriority.Action)
         {
             if (Cues.Count>=8 || !host.content.Files.Any(f=>f.Name==key+".wav")) return false;
@@ -312,6 +356,11 @@ public sealed partial class MobileGame : IDisposable
             }
             finally { muted=null; Cues.Clear(); slots.Clear(); }
         }
-        public void Dispose() => Session.Dispose();
+        public void Dispose()
+        {
+            ClosePresentation();
+            CloseScene();
+            Session.Dispose();
+        }
     }
 }

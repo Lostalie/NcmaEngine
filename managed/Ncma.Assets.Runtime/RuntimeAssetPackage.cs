@@ -180,6 +180,17 @@ public static class RuntimeAssetPackage
             }
         }
     }
+    // Packaged hosts (e.g. Android AssetManager) do not expose a filesystem handle.
+    // Hash and decode the same bounded, owned snapshot before issuing any leases.
+    public static RuntimeAssetSnapshot PrepareMemory(ReadOnlySpan<byte> source, Guid project, string expectedHash)
+    {
+        if (source.Length is < 18 or > MaxBytes) throw new InvalidDataException("Runtime package size.");
+        byte[] bytes = source.ToArray();
+        if (Hash(bytes) != expectedHash) throw new InvalidDataException("Runtime package identity.");
+        var decoded = Decode(bytes, project);
+        return new(new(decoded.Assets, [], decoded.Diagnostics, project));
+    }
+
     public static RuntimeAssetSnapshot Prepare(string root, string relative, Guid project, IEnumerable<AssetRef> required, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(required);

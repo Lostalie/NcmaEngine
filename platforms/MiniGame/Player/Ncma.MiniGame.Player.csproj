@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <BlazorEnableTimeZoneSupport>false</BlazorEnableTimeZoneSupport>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <WasmMainJSPath>host.js</WasmMainJSPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../managed/Ncma.Gameplay/Ncma.Gameplay.csproj" />
+    <Compile Include="../../../managed/Ncma.Mobile/*.cs" Link="Mobile/%(Filename)%(Extension)" />
+    <Compile Include="../../../managed/Ncma.Mobile.Shared/FlatContent.cs" Link="Mobile/FlatContent.cs" />
+    <Compile Include="$(MiniGameInputs)/GameLink.cs" Link="GameLink.cs" />
+    <Compile Include="$(MiniGameInputs)/Scripts/Game*.cs" Link="Scripts/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(MiniGameInputs)/Assets/content.ncma" LogicalName="Game.content" />
+    <TrimmerRootAssembly Include="Ncma.MiniGame.Player" />
+    <TrimmerRootAssembly Include="Ncma.Runtime" />
+    <TrimmerRootAssembly Include="Ncma.Scene" />
+  </ItemGroup>
+  <Target Name="RequireReview" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(MiniGameInputs)' == '' or !Exists('$(MiniGameInputs)/review.json')" Text="Use Build-MG1.ps1 with reviewed MiniGame inputs." />
+  </Target>
+</Project>

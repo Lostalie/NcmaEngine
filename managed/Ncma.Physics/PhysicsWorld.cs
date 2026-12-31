@@ -150,7 +150,8 @@ public sealed class PhysicsModuleHost : IDisposable {
     public PhysicsModuleHost(string pluginRoot,bool enabled=true,bool characterSupport=false) {
         if(!enabled)return;
         try {
-            _loader.Load(pluginRoot,[new("ncma.physics",ModuleKind.Physics,"NcmaPhysics.dll","NcmaPhysics.dll",1,characterSupport ? 2u : 1u,[])]);
+            string library = OperatingSystem.IsAndroid() ? "libNcmaPhysics.so" : "NcmaPhysics.dll";
+            _loader.Load(pluginRoot,[new("ncma.physics",ModuleKind.Physics,library,library,1,characterSupport ? 2u : 1u,[])]);
             Module=_loader.Modules.Single();
         }catch{_loader.Dispose();throw;}
     }

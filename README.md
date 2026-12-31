@@ -2,7 +2,9 @@
 
 NcmaEngine 是面向动作游戏和交互内容制作的 C# 引擎。编辑器负责制作场景、资产、动画和 UI，开发用 Player 负责独立运行项目。Windows x64 编辑器使用 DX11。M14 开发版支持为独立 Player 选择 DX11、Vulkan 或桌面 OpenGL。
 
-[M15 Android 2D 开发版](docs/M15_ANDROID.md)支持从编辑器直接生成测试 APK，沿用同一份 v2 项目和 C# 玩法。《灯塔控制台》已在 Android 15 模拟器跑通触控、保存和覆盖升级续玩。ARM64 真机仍待验证。
+[M15 Android 2D 开发版](docs/M15_ANDROID.md)沿用 v2 工程和 C# 玩法，可从编辑器生成测试 APK。《灯塔控制台》已在 Android 15 模拟器完成 A → D 升级续玩。可单独选择 [Android Vulkan 实验目标](docs/M15_ANDROID_GUARD.md)，运行《路灯守卫》的角色、物理、蒙皮与触控。首发范围仍为 2D，ARM64 真机另验。 参见[测试包与升级步骤](docs/M15_ANDROID_KIT.md)。
+
+[MG.1 微信、抖音与快手小游戏构建](docs/MG1_MINIGAME.md)支持从已保存的 Flat2D 项目编译 C# WASM、生成各端分包并离线复验升级续玩。固定样例与官方工具记录见 [MG.0](docs/MG0_MINIGAME.md)。
 
 | 想做什么 | 建议从这里开始 |
 | --- | --- |

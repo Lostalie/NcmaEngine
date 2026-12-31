@@ -185,13 +185,22 @@ public sealed partial class CharacterPlayRuntime : IDisposable, IWorldSystem, IC
     public void RemoveRoot(Guid objectId,Span<M4> models){VerifyRootPresentation();if(_graphRoots.Contains(objectId))_graphRoots.RemoveRoot(objectId,models);else _roots.RemoveRoot(objectId,models);}
     public RootMotionStatus InspectRootMotion(Guid objectId){VerifyRootPresentation();return _graphRoots.Contains(objectId)?_graphRoots.Inspect(objectId):_roots.Inspect(objectId);}
     // Pure presentation: interpolated committed target, never World/solver writes.
-    public static SceneCameraView? FollowView(PlaySession play, Guid camera, uint width, uint height)
+    public static SceneCameraView? FollowView(PlaySession play, Guid camera, uint width, uint height) =>
+        FollowView(play,camera,width,height,0,out _);
+    public static SceneCameraView? FollowView(PlaySession play, Guid camera, uint width, uint height,
+        float orbitYaw, out RenderFrameView? presentation)
     {
+        presentation=null;
+        if (!float.IsFinite(orbitYaw)) throw new ArgumentOutOfRangeException(nameof(orbitYaw));
         if (camera == Guid.Empty || play.State == PlayState.Faulted) return null;
         if (!play.Scene.World.TryFindEntity(camera, out var obj) || !play.Scene.World.Has<FollowCameraData>(obj) || !play.Scene.World.Has<CameraData>(obj)) return null;
-        var data = play.Scene.World.Get<FollowCameraData>(obj); var target = play.RenderView.Objects.FirstOrDefault(o => o.ObjectId == data.Target);
+        var data = play.Scene.World.Get<FollowCameraData>(obj);
+        presentation=play.RenderView;
+        var target = presentation.Objects.FirstOrDefault(o => o.ObjectId == data.Target);
         if (target is null) return null;
-        var position = target.Transform.Position + new V3(data.OffsetX, data.OffsetY, data.OffsetZ);
+        var offset = new V3(data.OffsetX, data.OffsetY, data.OffsetZ);
+        if (orbitYaw != 0) offset = V3.Transform(offset, Q.CreateFromAxisAngle(V3.UnitY,orbitYaw));
+        var position = target.Transform.Position + offset;
         var view = M4.CreateLookAt(position, target.Transform.Position + new V3(0, data.LookHeight, 0), V3.UnitY);
         if (!M4.Invert(view, out var cameraWorld) || !M4.Decompose(cameraWorld, out _, out var rotation, out _)) throw new ArgumentException("Invalid follow view.");
         return RenderSceneExtractor.CreateCamera(Guid.Empty, new(position, Q.Normalize(rotation), V3.One), play.Scene.World.Get<CameraData>(obj), width, height);

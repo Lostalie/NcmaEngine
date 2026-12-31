@@ -28,7 +28,8 @@ public sealed unsafe partial class PoseKernel : IDisposable
     public PoseKernel(string libraryPath,string expectedHash,bool blendSupport=false,bool layerSupport=false)
     {
         AssetRecordCodec.ValidateHash(expectedHash);
-        if(!Path.IsPathFullyQualified(libraryPath) || Path.GetFileName(libraryPath)!="NcmaAnimationKernel.dll")throw new ArgumentException("Explicit animation kernel filename/path required.");
+        string filename=OperatingSystem.IsAndroid() ? "libNcmaAnimationKernel.so" : "NcmaAnimationKernel.dll";
+        if(!Path.IsPathFullyQualified(libraryPath) || Path.GetFileName(libraryPath)!=filename)throw new ArgumentException("Explicit animation kernel filename/path required.");
         for(var part=new FileInfo(libraryPath) as FileSystemInfo;part is not null;part=part is FileInfo f?f.Directory:((DirectoryInfo)part).Parent)
             if((part.Attributes&FileAttributes.ReparsePoint)!=0)throw new ArgumentException("Animation kernel path traverses a reparse point.");
         if(IntPtr.Size!=8 || sizeof(Api)!=72 || sizeof(Error)!=528 || sizeof(PoseTrs)!=40 || sizeof(Key)!=48 || sizeof(Request)!=40 || sizeof(Matrix4x4)!=64)
@@ -36,7 +37,8 @@ public sealed unsafe partial class PoseKernel : IDisposable
         _pin=new(libraryPath);
         try{
             if(Convert.ToHexString(SHA256.HashData(_pin.Stream))!=expectedHash)throw new ArgumentException("Animation kernel hash mismatch.");
-            _library=NativeLibrary.Load(_pin.LibraryPath,typeof(PoseKernel).Assembly,DllImportSearchPath.UseDllDirectoryForDependencies|DllImportSearchPath.System32);
+            _library=OperatingSystem.IsAndroid() ? NativeLibrary.Load(_pin.LibraryPath) :
+                NativeLibrary.Load(_pin.LibraryPath,typeof(PoseKernel).Assembly,DllImportSearchPath.UseDllDirectoryForDependencies|DllImportSearchPath.System32);
             var get=(delegate* unmanaged[Cdecl]<uint,uint,void*,uint,Error*,uint>)NativeLibrary.GetExport(_library,"ncma_pose_get_api");
             Api api=default;Error error=default;Check(get(1,0,&api,72,&error),error);
             if(api.Size!=72 || api.Major!=1 || api.Minor!=0 || api.MaxBones!=1024 || api.Create==null || api.Close==null || api.Rig==null || api.Clip==null || api.Release==null || api.Sample==null || api.Stats==null)throw new ArgumentException("Pose API table rejected.");

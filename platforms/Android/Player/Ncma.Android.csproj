@@ -11,7 +11,11 @@
     <ApplicationDisplayVersion>1.0.$(NcmaVersionCode)</ApplicationDisplayVersion>
     <ApplicationTitle>$(NcmaLabel)</ApplicationTitle>
     <AndroidPackageFormats>apk</AndroidPackageFormats>
-    <PublishTrimmed>false</PublishTrimmed>
+    <!-- Keep game scripts, generated component modules and reflection-based DTOs intact. -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <AndroidLinkMode>SdkOnly</AndroidLinkMode>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
     <RunAOTCompilation>false</RunAOTCompilation>
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
     <DebugSymbols>false</DebugSymbols>
@@ -21,6 +25,18 @@
     <AndroidManifest>AndroidManifest.xml</AndroidManifest>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(NcmaScene)' == 'true'">
+    <SupportedOSPlatformVersion>31</SupportedOSPlatformVersion>
+    <DefineConstants>$(DefineConstants);NCMA_MOBILE_SCENE</DefineConstants>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AndroidManifest>../Vulkan/SceneManifest.xml</AndroidManifest>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(NcmaScene)' == 'true'">
+    <Compile Include="$(NcmaStage)/SceneLink.cs" Link="SceneLink.cs" />
+    <Compile Include="../Vulkan/*.cs" Link="Vulkan/%(Filename)%(Extension)" />
+    <AndroidNativeLibrary Include="$(NcmaStage)/lib/arm64-v8a/*.so" Abi="arm64-v8a" />
+    <AndroidNativeLibrary Include="$(NcmaStage)/lib/x86_64/*.so" Abi="x86_64" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../managed/Ncma.Mobile/Ncma.Mobile.csproj" />
     <ProjectReference Include="../Game.Logic/Game.Logic.csproj" />

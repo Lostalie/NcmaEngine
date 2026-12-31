@@ -44,7 +44,8 @@ public sealed partial class MobileGame
     {
         "flow.resume" => !active.Failed,
         "flow.continue" => saved is { Completed:false },
-        "flow.recover" => storage.HasBackup,
+        "flow.recover" => !newerProgress && storage.HasBackup,
+        _ when e.Action.StartsWith("flow.new.",StringComparison.Ordinal) => !newerProgress,
         _ => true
     };
     internal float Value(MobileItem e) => Volume(e.Action);
@@ -73,11 +74,16 @@ public sealed partial class MobileGame
             }
             return;
         }
+        if (Playing) ControlDown(id,x,y);
     }
+    partial void ControlDown(int id,float x,float y);
+    partial void ControlMove(int id,float x,float y);
+    partial void ControlEnd(int id,bool cancel);
+    partial void ResetControls();
     // A slider preview is never persisted until its own pointer is released.
     public void Move(int id,float x,float y)
     {
-        if (!touches.TryGetValue(id,out var item)) return;
+        if (!touches.TryGetValue(id,out var item)) { ControlMove(id,x,y); return; }
         if (item.Kind=="Slider")
         {
             if (Math.Abs(y-(item.Y+item.Height/2))>36) { Cancel(id); return; }
@@ -88,15 +94,16 @@ public sealed partial class MobileGame
     }
     public void Cancel(int id)
     {
-        if(!touches.Remove(id,out var item)) return;
+        if(!touches.Remove(id,out var item)) { ControlEnd(id,true); return; }
         dragValues.Remove(item.Action);
         Revision++;
     }
-    public void CancelAll() { touches.Clear(); dragValues.Clear(); pending=null; Revision++; }
+    public void CancelAll() { touches.Clear(); dragValues.Clear(); pending=null; ResetControls(); Revision++; }
     public void Up(int id,float x,float y)
     {
         Move(id,x,y);
-        if(!touches.Remove(id,out var e) || hidden || detached) return;
+        if(!touches.Remove(id,out var e)) { ControlEnd(id,false); return; }
+        if (hidden || detached) return;
         dragValues.Remove(e.Action);
         Revision++;
         if(!Visible(e) || !Available(e)) return;
@@ -184,6 +191,7 @@ public sealed partial class MobileGame
 
     private void Confirm(string action)
     {
+        if (newerProgress) { Notice="请使用新版游戏读取此进度，已保留原件"; return; }
         if(action=="flow.recover") { Continue(true); return; }
         Switch(new(action[9..],null,[]),true,unreadable);
         Notice="新游戏已保存";

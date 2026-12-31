@@ -328,11 +328,13 @@ M9 先生成只读导出计划，随后构建运行内容、生成独立 Player�
 
 ### M15 新平台交付规划
 
-**一个工程，多份目标配置。** [Windows 发布计划](../managed/Ncma.ProjectModel/ExportPlan.cs)继续负责原有桌面配置。M15 的 [Android 导出器](../managed/Ncma.Editor.Services/AndroidExport.cs)从已保存的配置读取同一项目、关卡、脚本和资源，在独立目标配置中指定应用 ID、版本号和进度格式。只有内置中立 Flat2D 视图可转为 Android Canvas。导出器不加载 Android 运行时，也不执行游戏脚本。
+**一个工程，多份目标配置。** [Windows 发布计划](../managed/Ncma.ProjectModel/ExportPlan.cs)保留桌面配置。[Android 导出器](../managed/Ncma.Editor.Services/AndroidExport.cs)从已保存的配置读取同一项目、关卡、脚本和资源。独立目标文件指定渲染器、应用 ID、版本号和进度格式。中立 `Flat2D` 映射到 `AndroidCanvas`，符合[场景约束](../managed/Ncma.Editor.Services/AndroidSceneExport.cs)的 `Scene3DWithHud` 可选实验目标 `AndroidVulkan`。只读预检不执行游戏脚本或原生导入器。
 
-[编辑器构建任务](../managed/Ncma.Editor.Services/AndroidBuild.cs)从自身引擎目录读取本地工具配置，按已审阅的快照生成隔离输入，后台编译并核验成品。签名材料只留在开发机。Android 2D 宿主按系统帧回调推进固定步，只在可见内容改变或系统要求时重绘。
+[编辑器构建任务](../managed/Ncma.Editor.Services/AndroidBuild.cs)从自身引擎目录读取工具配置，确认后复核快照和目标，隔离输入、后台编译并核验成品。签名密钥只留在开发机。Canvas 按可见状态变化或系统请求重绘。Vulkan 通过[场景构建服务](../managed/Ncma.Editor.Services/AndroidSceneBuild.cs)从可信 SDK 烘焙模型和材质，随包交付 NCP1、许可及每种 ABI 的场景、物理和动画库。两条路径分别编译，裁剪 Android 框架，Canvas APK 不携带这些 3D 文件。
 
-[Android Vulkan 试验](M15_ANDROID_VULKAN.md)复用 M14 设备、资源、场景深度和 UI 通道。[SurfaceView 宿主](../platforms/Android/Vulkan/VulkanSurfaceView.cs)在窗口有效且应用处于前台时持有一个原生窗口引用。渲染线程独占设备，按系统帧回调消费最新时间。暂停、尺寸变化或销毁时先停止提交并释放设备，再归还窗口。相机和网格数据独立于窗口寿命。共享设备层负责交换链方向与重建。独立样例通过测试专用 ABI 提交静态网格和相机参数，2D 游戏的导出配置和程序集不变。
+[《路灯守卫》](M15_ANDROID_GUARD.md)复用 M14 设备、资源、深度和交换链能力。游戏线程持有权威 World、Jolt 物理、角色姿态和关卡租约，每个固定步完成后提供[呈现快照](../managed/Ncma.Mobile.Scene/ScenePresentation.cs)。[窗口宿主](../platforms/Android/Vulkan/VulkanSurfaceView.cs)持有原生窗口引用，渲染线程只消费最近的快照，独占设备并提交蒙皮、阴影和场景绘制。暂停、尺寸改变或销毁时先停止提交并释放设备，再归还窗口。场景资源与游戏进度独立于窗口寿命。HUD 由 Canvas 绘制。[窗口和离屏诊断](M15_ANDROID_VULKAN.md)继续独立保留。
+
+[小游戏](MG1_MINIGAME.md)复用 2D 项目捕获与 C# 玩法，通过 WASM 和平台宿主转接画布、触控、键盘、声音与存储。入口与引擎分包分开生成。微信优先，抖音和快手分别构建。Android 原生包和小游戏各自保存进度，升级只在对应应用、平台、项目与数据槽内验证。
 
 - **构建时**按目标核对插件与模块、生成注册入口并准备内容。目标工具链负责生成对应安装包或小游戏工程。旧配置和旧清单继续按原规则读取。
 - **运行时**由目标宿主接收平台事件，管理图形表面、触控、声音和存储。C# 调度器在固定步边界处理操作，每个实例保留一个权威 World。宿主随目标交付，联网仍由开发层插件选择，批量计算内核按实际性能需求接入。
